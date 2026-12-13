@@ -17,8 +17,13 @@ This guide is written for skeptical cryptanalysts who want **independently check
    - `Blake3R3.blake3_col_skip_exact_census` proves `{8, 9, 11, 15}` are the exact `4` words skipping `Col 0..2`, `{8, 11}` are the exact `2` skipping `Col 0..3`, and **zero** words skip `5` column rounds.
    - On 256-bit folded `BLAKE3-r3` collisions (`Δv_3[i] = Δv_3[i+8]`): `{8, 11}` has **`W <= 28 UNSAT [drat-trim]`** (`W <= 36 UNSAT`), and `{8, 9, 11, 15}` has **`W <= 20 UNSAT [drat-trim]`** (`W <= 28 UNSAT`).
 3. **1.5-round real fixed-IV tail floor across all `65,535` 16-word MSB patterns:** `W(R1_Diag + R2) <= 4` is `UNSAT` (`0.73 s`); exact minimum is `W = 5` (`{m[3], m[4], m[6], m[7]}` MSB).
+4. **Sharp `TRUE FREE-CV` (`Δv_0[8..15] == 0`) concrete-pair vs `xdp^+` obstruction (Waves 77–78):**
+   - While `FREE-16` (all 16 state words free) admits `O(1)` probability-`1.000` full `512/512`-bit collisions at `3.0` rounds (`BLAKE3-r3`, `m[13] = 0x80000000` + simultaneous `3.5`-round `238/256`-bit near-collision, kernel-verified in `Blake3R3.blake3_3r_free16_full512_collision_and_3p5r_nearcol`), fixing the bottom 8 words (`IV[0..3], counter, block_len, flags`, even just `>= 2/8` equal bottom words!) triggers a concrete-pair impossibility that independent-addition `xdp^+` misses:
+     - `3.0r` `m[13] = 0x80000000 -> Δv_2 = {2: 0x80000000}` has `W_xdp(R1+R2) = 12` (`SAT`), yet bit-exact concrete-pair SAT proves it **`UNSAT [drat-trim 4.64 s]`** (`n_bot_eq = 0,1 SAT`, `2..8 UNSAT`!).
+     - On `TRUE FREE-CV` `2.0r` full `512`-bit (`official IV`), **ALL `16/16` single-word MSB differences** (`3.61–5.39 s`) AND `{m3,m7,m10,m13}` MSB (`3.34 s`) AND arbitrary `32`-bit single-word `m[0]` (`4.99 s`) / `m[6]` (`7.15 s`, **`drat-trim s VERIFIED`**) are **`UNSAT`** (`1.5r` `TRUE FREE-CV` full `512`-bit is `SAT` in `0.64 s`, kernel-verified in `Blake3R3.blake3_1p5r_freecv_official_iv_full512_collision`).
 
 ### Exact open escape hatches for `BLAKE3-r3`
+- **Different-length messages (`v[14]` = `block_len`, `LEN_A != LEN_B`, e.g., `62 vs 64` B — noted by `0xplemonade`):** Legally injects a nonzero `Δv_0[14]` into `R0_Col` even under real fixed `IV`, outside our `Δv_0 = 0` model (particularly relevant for 2-round `BLAKE3`).
 - **Non-MSB 32-bit differences** (`Δm` not restricted to `0x80000000`) allowing signed-modular carry cancellations inside `R0`/`R1`/`R2`.
 - **Direct folded-output cancellation (`Δv_3[i] = Δv_3[i+8] ≠ 0`)** rather than full 512-bit state cancellation (`Δv_{2.5} = 0`): the `W(R1+R2) <= 128` proof targets full-state cancellation at `R2.5`, not nonzero-difference cancellation through the final XOR fold `v[0..7] ^ v[8..15]`.
 - **Multi-message / neutral-bit / boomerangs** exploiting `R0_Col` degrees of freedom (`m[0..7]`) on unrestricted 16-word `Δm`.
@@ -80,8 +85,9 @@ This guide is written for skeptical cryptanalysts who want **independently check
     - **`SHA3-256` (`135 B`):** `dim = 5` (`2^5 = 32` `100%`-colliding pairs); **`SHA3-224` (`143 B`):** `dim = 8` (`2^8 = 256` pairs); **`TurboSHAKE128` (`167 B`):** **`dim = 75` (`2^{75}` pairs via the `107`-bit `Q_2` linearization phase transition `194 - 107 - 12 = 75`!!)** → **`134,217,728 / 134,217,728` (`100.000000%`!) in `3.34 s` (`40.18M` col/s!)** + kernel-verified **`248/256`-bit (`hw = 8`) `5`-round (`5/12`) `TurboSHAKE128` near-collision** (`Sha3R6.turboshake128_5r_248bit_near_collision`).
   - **Defensive boundary:** `SHA3-512` (`576`-bit rate) and `512`-bit sponges are **`UNSAT [drat-trim 0.11–0.21 s]`**.
 - **Open path to `5`-round and `6`-round `SHA3-256` collisions:**
-  1. Target a **non-6-bit-RHO-cycle `ΔB_1`** (e.g., `hw(ΔB_4) >= 3` or QSLG multi-row `L4`-aligned patterns satisfying `VALID_ROW0_DIG0` at Round 5/6) with `tools/sha3_bilinear_connector.py --mode 3r`!
-  2. Push the `2`-round differential `ΔM -> ΔA_1 -> L^{-1}(cyc[0])` below `rate_free` (`TurboSHAKE128` reached `eq0 + eq1 = 1,515` vs `1,336` free bits — `179` equations from a `1`-block `5r` full collision!).
+  1. **2-block `32`-bit half-lane symmetric internal-differential + VOW attacks (noted by `0xplemonade`):** Our `χ_5` Row-0 / `hw(ΔB_4) <= 2` barriers and 1-block connector proofs scope 1-block direct differential collisions (`ΔA_6[0..3] = 0`); 2-block symmetric internal-differential + VOW approaches completely bypass the 1-block barriers and are already publicly well below `2^{109}` on HashSmash.
+  2. Target a **non-6-bit-RHO-cycle `ΔB_1`** (e.g., `hw(ΔB_4) >= 3` or QSLG multi-row `L4`-aligned patterns satisfying `VALID_ROW0_DIG0` at Round 5/6) with `tools/sha3_bilinear_connector.py --mode 3r`!
+  3. Push the `2`-round differential `ΔM -> ΔA_1 -> L^{-1}(cyc[0])` below `rate_free` (`TurboSHAKE128` reached `eq0 + eq1 = 1,515` vs `1,336` free bits — `179` equations from a `1`-block `5r` full collision!).
 
 ---
 

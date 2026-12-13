@@ -13,7 +13,7 @@ Start with **[`GUIDE.md`](GUIDE.md)** for the concise cryptanalyst's map of **wh
 ## Quick Verification (Zero Trust Required)
 
 ```bash
-./verify_all.sh              # Compiles all 7 Lean 4 proof modules (46 #print-axioms headline theorems, 0 sorry)
+./verify_all.sh              # Compiles all 7 Lean 4.34.1 proof modules (48 #print-axioms headline theorems / 130 total decls, 0 sorry)
                              # + runs KAT & truth-table self-tests on all 4 Python tools & C sweeper
 ./verify_all.sh --with-sat   # Also replays live drat-trim UNSAT certificates + 4r SHA3-256 collisions
                              # (requires kissat/cadical and optionally drat-trim in PATH)
@@ -26,7 +26,7 @@ Start with **[`GUIDE.md`](GUIDE.md)** for the concise cryptanalyst's map of **wh
 | Path | What it provides |
 |---|---|
 | [`GUIDE.md`](GUIDE.md) | Succinct cryptanalyst's field guide: proved dead ends, exact open escape hatches, and tool recipes |
-| [`proofs/Blake3R3.lean`](proofs/Blake3R3.lean) | **6 headline `#print axioms` theorems (11 total decls):** all-width symbolic `G`-bijection & zero-`(a,b)` obstruction, exact 7-round `MSG_PERM` col-skip census, `{10,13}` obstruction, kernel-verified `2.0r` free-start full `512`-bit `BLAKE3` collision |
+| [`proofs/Blake3R3.lean`](proofs/Blake3R3.lean) | **8 headline `#print axioms` theorems (13 total decls):** all-width symbolic `G`-bijection & zero-`(a,b)` obstruction, exact 7-round `MSG_PERM` col-skip census, `{10,13}` obstruction, kernel-verified `2.0r` & `3.0r` (`BLAKE3-r3` + `3.5r` `238/256` near-col!) free-start full `512`-bit collisions, & kernel-verified `1.5r` `TRUE FREE-CV` (official prime-root `IV`) full `512`-bit collision |
 | [`proofs/Sha256R39R40.lean`](proofs/Sha256R39R40.lean) | **13 headline `#print axioms` theorems (42 total decls):** explicit `GF(2)` inverses proving `σ_1` bijective on **both** `SHA-256` (`2^{32}`) and `SHA-512` (`2^{64}`), exact max `15`-step quiet zone, `q = 14` forced re-ignition (`SHA-256` & `SHA-512`), period-3 `σ_1` eigen-loop, kernel-verified optimal `r39` (`NAF=3`) & `r40` (`15`-zero `NAF=6`) schedules, kernel-verified `23`-step `O(1)` full `SHA-256` collision |
 | [`proofs/Sha2Lmin9AndSha512.lean`](proofs/Sha2Lmin9AndSha512.lean) | **3 headline `#print axioms` theorems (14 total decls, `0` `Classical.choice`):** **universal all-bit-width symbolic proof** (`sha2_all_width_no_lc_le_8`) that NO `SHA-2`-architecture local collision exists for `L <= 8` (`L_min == 9` across `SHA-256`, `SHA-512`, `SHA-224`, `SHA-384`), unique `hw = 2` `SHA-256` `s0` fixed point (`Δ = 0x00040001`), & kernel-verified `21`-step real fixed-IV full `512/512`-bit `SHA-512` collision + simultaneous `480/512`-bit `22`-step near-collision (deriving FIPS 180-4 `H0_512`/`K512` from integer prime roots!) |
 | [`proofs/Sha2DoubleClaw.lean`](proofs/Sha2DoubleClaw.lean) | **5 headline `#print axioms` theorems (`0 sorry`, `0 native_decide`):** all-width disjoint-support modular `Ch` neutral-bit invariance (`ch_neutral_third_arg_mod_sub`), all-width exact 9-step Standard-IV connector (`sha2_all_width_9step_std_iv_connect`), full all-width Double-Claw `E[5]+E[6]+E[7]`-neutral absorb theorem (`sha2_double_claw_e567_neutral_absorb`), and exact `L_min = 9` tail corollary for `r40 s=17, q=15` (`sha2_r40_q15_s17_tail_lc_impossible`) |

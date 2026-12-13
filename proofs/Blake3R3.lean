@@ -294,11 +294,155 @@ theorem blake3_2r_freestart_full512_collision :
   refine ⟨by decide, by decide, ?_⟩
   simp only [b3TwoRoundsR1R2, b3Round, hc1a, hc1b, hd1a, hd1b, hc2a, hc2b, hdiagEq]
 
+-- ============================================================================
+-- WAVE 77/78 THEOREMS:
+--   1. Kernel-Verified Concrete 3.0-Round (BLAKE3-r3!) FREE-16 Full 512-Bit
+--      Collision + Simultaneous 3.5-Round 238/256-Bit (494/512) Near-Collision!
+--   2. Kernel-Verified Concrete 1.5-Round TRUE FREE-CV (Official Prime-Root
+--      B3_IV[0..3], counter=0, block_len=64, flags=11!) Full 512-Bit Collision!
+-- ============================================================================
+def b3ThreeRounds (s m0 : St16) : St16 :=
+  let m1 := b3Perm m0
+  let m2 := b3Perm m1
+  b3Round (b3Round (b3Round s m0) m1) m2
+
+def b3ThreeHalfRounds (s m0 : St16) : St16 :=
+  let m1 := b3Perm m0
+  let m2 := b3Perm m1
+  let m3 := b3Perm m2
+  b3Col (b3ThreeRounds s m0) m3
+
+def b3OneHalfRounds (s m0 : St16) : St16 :=
+  b3Col (b3Round s m0) (b3Perm m0)
+
+def pop32 (x : UInt32) : Nat :=
+  let a : UInt32 := x - ((x >>> (1 : UInt32)) &&& (0x55555555 : UInt32))
+  let b : UInt32 := (a &&& (0x33333333 : UInt32)) + ((a >>> (2 : UInt32)) &&& (0x33333333 : UInt32))
+  let c : UInt32 := (b + (b >>> (4 : UInt32))) &&& (0x0f0f0f0f : UInt32)
+  ((c * (0x01010101 : UInt32)) >>> (24 : UInt32)).toNat
+
+def stXorPop512 (a b : St16) : Nat :=
+  pop32 (a.v0 ^^^ b.v0) + pop32 (a.v1 ^^^ b.v1) + pop32 (a.v2 ^^^ b.v2) + pop32 (a.v3 ^^^ b.v3) +
+  pop32 (a.v4 ^^^ b.v4) + pop32 (a.v5 ^^^ b.v5) + pop32 (a.v6 ^^^ b.v6) + pop32 (a.v7 ^^^ b.v7) +
+  pop32 (a.v8 ^^^ b.v8) + pop32 (a.v9 ^^^ b.v9) + pop32 (a.v10 ^^^ b.v10) + pop32 (a.v11 ^^^ b.v11) +
+  pop32 (a.v12 ^^^ b.v12) + pop32 (a.v13 ^^^ b.v13) + pop32 (a.v14 ^^^ b.v14) + pop32 (a.v15 ^^^ b.v15)
+
+def stFoldPop256 (a b : St16) : Nat :=
+  pop32 ((a.v0 ^^^ a.v8) ^^^ (b.v0 ^^^ b.v8)) + pop32 ((a.v1 ^^^ a.v9) ^^^ (b.v1 ^^^ b.v9)) +
+  pop32 ((a.v2 ^^^ a.v10) ^^^ (b.v2 ^^^ b.v10)) + pop32 ((a.v3 ^^^ a.v11) ^^^ (b.v3 ^^^ b.v11)) +
+  pop32 ((a.v4 ^^^ a.v12) ^^^ (b.v4 ^^^ b.v12)) + pop32 ((a.v5 ^^^ a.v13) ^^^ (b.v5 ^^^ b.v13)) +
+  pop32 ((a.v6 ^^^ a.v14) ^^^ (b.v6 ^^^ b.v14)) + pop32 ((a.v7 ^^^ a.v15) ^^^ (b.v7 ^^^ b.v15))
+
+def w77S1 : St16 :=
+  ⟨0xe04529c0, 0xc1324598, 0x0ba340ca, 0x88bfe8cd, 0x14f41012, 0x3fe9740f, 0x9597691c, 0xf8d8a140,
+   0xf7441362, 0x09697c89, 0x1c11b56f, 0x5461c203, 0xca406e2a, 0x04350efb, 0x5e43127a, 0x3b32827a⟩
+def w77S2 : St16 :=
+  ⟨0x5ab0bcef, 0x931ebd78, 0x0994b4ca, 0x7dfe4675, 0xdac8dd93, 0xeff87d2f, 0x972601dc, 0x0c9b0e80,
+   0x757d9555, 0x8966fd89, 0x1793662f, 0x5103d513, 0x8b77cd3e, 0x05c98ff9, 0x16431a3b, 0x88e2fe42⟩
+def w77M1 : St16 :=
+  ⟨0x1e046ca8, 0x7089d88d, 0xbae4ef0b, 0x26fd8675, 0xa17936d6, 0x379c26aa, 0x1ec88af2, 0x3d5d44b7,
+   0x4787cefd, 0xec480157, 0xc2fe1fde, 0xb2bfd4aa, 0x1c416fec, 0x9d37f268, 0x3f41197b, 0xd468047a⟩
+def w77M2 : St16 := { w77M1 with v13 := w77M1.v13 ^^^ 0x80000000 }
+
+private def w77C0a : St16 := ⟨0x50a23516, 0xee1734cb, 0x2e89bb71, 0x9f1f7db5, 0x89cfeed3, 0xdd4dc52d, 0x1a491b2c, 0x862323b7, 0x2b2ddfcb, 0xadfb934a, 0x90b42206, 0xd0f0f83c, 0x6b98f2ec, 0xfe485e8c, 0x81dc4fa7, 0xe6099ae6⟩
+private def w77C0b : St16 := ⟨0xd0e63562, 0xee15b4cb, 0x2e09b3f1, 0x682707dd, 0xc14ce66b, 0xdd49cd21, 0x9a491b2c, 0x06a32b37, 0xaaad604b, 0x2dfa944a, 0x90b40986, 0xd0f278bc, 0x6b1af2ed, 0xfe485e8c, 0x81d94ee7, 0x5e498226⟩
+private def w77D0a : St16 := ⟨0x6c535c0e, 0xa1058ab7, 0x4a91efce, 0x7af87176, 0x6e58187e, 0x48bc1274, 0x29fb0326, 0xc0f2956c, 0xa5211832, 0x1253d9ce, 0x549aab53, 0xdf66d52c, 0x713c3c2a, 0x685b09c1, 0x9ab35c98, 0x703ff5cf⟩
+private def w77D0b : St16 := ⟨0x6c53640e, 0x21040ab7, 0xca91efce, 0xfaf87176, 0xee58107e, 0xc8bd9274, 0x29fb0326, 0xc0f2956c, 0x25211832, 0x91d35a4e, 0xd49aab53, 0xdf66d52c, 0xf13c3c2a, 0x68db0941, 0x1ab3dc98, 0xf03ff5cf⟩
+private def w77C1a : St16 := ⟨0xfe5f96f7, 0xe0248412, 0x289807c0, 0xf952a2e1, 0x7c550cee, 0x747e31b0, 0x6a0371c5, 0xae3973aa, 0x6080df50, 0x337f98ae, 0x591181d8, 0x620fa796, 0x5ba1e272, 0xf6ca45fc, 0x9943ab2c, 0xba31250f⟩
+private def w77C1b : St16 := ⟨0xfe5f96f7, 0xe0248412, 0xa89807c0, 0xf952a2e1, 0x7c550cee, 0x747e31b0, 0x6a0371c5, 0xae3973aa, 0xe080df50, 0x337f98ae, 0x591181d8, 0x620fa796, 0x5ba1e272, 0x76cac5fc, 0x9943ab2c, 0xba31250f⟩
+private def w77D1a : St16 := ⟨0x4012090c, 0xe7bdc8a6, 0x6aee0eb2, 0x02da6e4c, 0x62448381, 0xa123f72e, 0xd423319c, 0x51270520, 0xfb11e85e, 0x53032bb7, 0x3811047e, 0x5820f253, 0x6e600cf5, 0x6153d33b, 0x001dbfbd, 0x5ac42950⟩
+private def w77D1b : St16 := ⟨0x4012090c, 0xe7bdc8a6, 0xeaee0eb2, 0x02da6e4c, 0x62448381, 0xa123f72e, 0xd423319c, 0x51270520, 0xfb11e85e, 0x53032bb7, 0x3811047e, 0x5820f253, 0x6e600cf5, 0x6153d33b, 0x001dbfbd, 0x5ac42950⟩
+private def w77C2  : St16 := ⟨0x2c04dea8, 0x7f013a98, 0xac0f35be, 0x5d7b5cd9, 0xb6ec142f, 0x52ca4069, 0x8d77b9ec, 0x7f43769b, 0xb73d830b, 0x73ffde53, 0xaf3de5bb, 0x2d60c684, 0x9c33f379, 0x14738810, 0xea2104e9, 0x43cc0897⟩
+private def w77D2  : St16 := ⟨0x1d240235, 0x4080f9cc, 0x71f676a0, 0x0d59f89a, 0xc49bad4a, 0xf50ec48a, 0xbab5e5b2, 0x167d6384, 0x81ca3328, 0x0d36456a, 0xc09274f2, 0x73494e14, 0x3f46229d, 0xc178e5bc, 0x5449b549, 0x6ebfb0dc⟩
+private def w77C3a : St16 := ⟨0x08b5c52a, 0x67abf33a, 0xa52eb677, 0x797dd0e9, 0x2ecfd5eb, 0xae8ae7d1, 0x548c7fca, 0x545e5ab1, 0x41704481, 0x6ce12b76, 0x547c5f1f, 0xcb2b2543, 0xd1e5755e, 0x93ac5563, 0xd365aa89, 0x5987277f⟩
+private def w77C3b : St16 := ⟨0x08b5c52a, 0x67abf33a, 0xa52eb677, 0xf97dd0e1, 0x2ecfd5eb, 0xae8ae7d1, 0x548c7fca, 0x444d59b0, 0x41704481, 0x6ce12b76, 0x547c5f1f, 0xc2aaa5c3, 0xd1e5755e, 0x93ac5563, 0xd365aa89, 0x510727ff⟩
+
+/-- WAVE 77 THEOREM: Kernel-verified concrete `3.0`-round (`BLAKE3-r3`!) `FREE-16` full `512/512`-bit
+    collision (`hw_3r = 0`) AND simultaneous `3.5`-round `238/256`-bit folded / `494/512`-bit full near-collision! -/
+theorem blake3_3r_free16_full512_collision_and_3p5r_nearcol :
+    w77S1 ≠ w77S2 ∧ w77M1 ≠ w77M2 ∧
+    b3ThreeRounds w77S1 w77M1 = b3ThreeRounds w77S2 w77M2 ∧
+    stFoldPop256 (b3ThreeHalfRounds w77S1 w77M1) (b3ThreeHalfRounds w77S2 w77M2) = 18 ∧
+    stXorPop512  (b3ThreeHalfRounds w77S1 w77M1) (b3ThreeHalfRounds w77S2 w77M2) = 18 := by
+  have hc0a : b3Col w77S1 w77M1 = w77C0a := by decide
+  have hc0b : b3Col w77S2 w77M2 = w77C0b := by decide
+  have hd0a : b3Diag w77C0a w77M1 = w77D0a := by decide
+  have hd0b : b3Diag w77C0b w77M2 = w77D0b := by decide
+  have hc1a : b3Col w77D0a (b3Perm w77M1) = w77C1a := by decide
+  have hc1b : b3Col w77D0b (b3Perm w77M2) = w77C1b := by decide
+  have hd1a : b3Diag w77C1a (b3Perm w77M1) = w77D1a := by decide
+  have hd1b : b3Diag w77C1b (b3Perm w77M2) = w77D1b := by decide
+  have hc2a : b3Col w77D1a (b3Perm (b3Perm w77M1)) = w77C2 := by decide
+  have hc2b : b3Col w77D1b (b3Perm (b3Perm w77M2)) = w77C2 := by decide
+  have hd2a : b3Diag w77C2 (b3Perm (b3Perm w77M1)) = w77D2 := by decide
+  have hd2b : b3Diag w77C2 (b3Perm (b3Perm w77M2)) = w77D2 := by decide
+  have h3a : b3ThreeRounds w77S1 w77M1 = w77D2 := by
+    simp only [b3ThreeRounds, b3Round, hc0a, hd0a, hc1a, hd1a, hc2a, hd2a]
+  have h3b : b3ThreeRounds w77S2 w77M2 = w77D2 := by
+    simp only [b3ThreeRounds, b3Round, hc0b, hd0b, hc1b, hd1b, hc2b, hd2b]
+  have hc3a : b3Col w77D2 (b3Perm (b3Perm (b3Perm w77M1))) = w77C3a := by decide
+  have hc3b : b3Col w77D2 (b3Perm (b3Perm (b3Perm w77M2))) = w77C3b := by decide
+  have h35a : b3ThreeHalfRounds w77S1 w77M1 = w77C3a := by
+    simp only [b3ThreeHalfRounds, h3a, hc3a]
+  have h35b : b3ThreeHalfRounds w77S2 w77M2 = w77C3b := by
+    simp only [b3ThreeHalfRounds, h3b, hc3b]
+  rw [h3a, h3b, h35a, h35b]
+  decide
+
+/-- Derive official `BLAKE3` `IV[0..3]` (`floor(frac(sqrt(p)) * 2^32)` for `p ∈ {2,3,5,7}`) via integer search. -/
+def sqrt32Aux (tgt lo hi fuel : Nat) : Nat :=
+  match fuel with
+  | 0 => lo
+  | f + 1 =>
+    if lo + 1 >= hi then lo
+    else
+      let m := (lo + hi) / 2
+      if m * m <= tgt then sqrt32Aux tgt m hi f else sqrt32Aux tgt lo m f
+
+def b3IvWord (p : Nat) : UInt32 :=
+  UInt32.ofNat ((sqrt32Aux (p * (1 <<< 64)) 0 (4 <<< 32) 40) % (1 <<< 32))
+
+def fcvS1 : St16 :=
+  ⟨0x9daa7fbe, 0xebfcf2dd, 0xffcf8dcf, 0x03ee7ec9, 0xc19c6dc5, 0x3ad993c4, 0xdbcf6b9c, 0x5a33c8c8,
+   b3IvWord 2, b3IvWord 3, b3IvWord 5, b3IvWord 7, 0, 0, 64, 11⟩
+def fcvS2 : St16 :=
+  ⟨0x1ef57102, 0x7530aefa, 0xde4cb2aa, 0x1f649568, 0x6766d61c, 0x57bc90ba, 0xf77124af, 0xa51da08f,
+   b3IvWord 2, b3IvWord 3, b3IvWord 5, b3IvWord 7, 0, 0, 64, 11⟩
+def fcvM1 : St16 :=
+  ⟨0x87e5bca1, 0x9a8fbd7d, 0x016939d1, 0x74341809, 0xf4412fc0, 0x996bcd09, 0x8875e0d3, 0x047e1f32,
+   0xa6a8c1bf, 0xaf4886aa, 0xf606a299, 0xf8248e40, 0xb76e5efa, 0x15021286, 0x1d21d2c0, 0xf3c091e0⟩
+def fcvM2 : St16 :=
+  ⟨0x41ebbcf3, 0x9ae86c6d, 0x082440a0, 0x8303e43d, 0xdfd071e5, 0x47cdaaa0, 0x283f90d1, 0xcc5e000d,
+   0x55fdd24c, 0xe6f779c6, 0x27e31305, 0x86ff351f, 0x31a12759, 0x04421286, 0xe906ddd1, 0x4f4dad3a⟩
+
+private def fcvC0a : St16 := ⟨0x8729c2cb, 0xec77e87f, 0xf637d78e, 0x1cbfc057, 0x25fc6d03, 0x01d80399, 0x60b0a3fc, 0x735abba6, 0xfb5bdab8, 0xbc05dc84, 0xd4ba1f6a, 0x9cf4abf8, 0xe72d0d25, 0x402c05c0, 0x6edf5c18, 0xcf34d026⟩
+private def fcvC0b : St16 := ⟨0xee610855, 0x8adc2492, 0xd8531da6, 0xd06c57b9, 0x700e6d11, 0x0d180399, 0xc0e913fe, 0xa5e6cc02, 0x8c061f6f, 0xbec70c87, 0xae7ed6a8, 0xe42a91b6, 0x1dea70c0, 0x830a88f1, 0x28912da8, 0x7816afbb⟩
+private def fcvD0a : St16 := ⟨0x1805e04d, 0xfbc1b6c2, 0x3a2b05bc, 0x5c027140, 0x06a2d7a5, 0x107225a3, 0xc480db72, 0x81006000, 0x84180148, 0x59080dc5, 0x00000008, 0x8000400c, 0xc0d9f012, 0x90cdc564, 0x41000040, 0xd3400000⟩
+private def fcvD0b : St16 := ⟨0x71812980, 0xbb157a22, 0xb845248f, 0x81332f1b, 0x06a2d7a5, 0x107225a3, 0xc480db72, 0x81006000, 0x84180148, 0x59080dc5, 0x00000008, 0x8000400c, 0x60804014, 0x5e21b508, 0x0b0e002e, 0xe0000000⟩
+private def fcvC1  : St16 := ⟨0x03e00749, 0x33383d0a, 0x1f1c070a, 0x07461388, 0x88bb684e, 0x3f2dbbed, 0xfd686668, 0x46580d10, 0x06ec13f7, 0x2a14509c, 0x203f7e77, 0x0d068821, 0x810231e7, 0xa002322d, 0x201f3c45, 0x8c064611⟩
+
+set_option maxRecDepth 2048 in
+/-- WAVE 77 THEOREM: Kernel-verified concrete `1.5`-round `TRUE FREE-CV` (bottom 8 words = official
+    prime-root `B3_IV[0..3], counter=0, block_len=64, flags=11`!) full `512/512`-bit `BLAKE3` collision! -/
+theorem blake3_1p5r_freecv_official_iv_full512_collision :
+    fcvS1 ≠ fcvS2 ∧ fcvM1 ≠ fcvM2 ∧
+    b3OneHalfRounds fcvS1 fcvM1 = b3OneHalfRounds fcvS2 fcvM2 := by
+  have hc0a : b3Col fcvS1 fcvM1 = fcvC0a := by decide
+  have hc0b : b3Col fcvS2 fcvM2 = fcvC0b := by decide
+  have hd0a : b3Diag fcvC0a fcvM1 = fcvD0a := by decide
+  have hd0b : b3Diag fcvC0b fcvM2 = fcvD0b := by decide
+  have hc1a : b3Col fcvD0a (b3Perm fcvM1) = fcvC1 := by decide
+  have hc1b : b3Col fcvD0b (b3Perm fcvM2) = fcvC1 := by decide
+  refine ⟨by decide, by decide, ?_⟩
+  simp only [b3OneHalfRounds, b3Round, hc0a, hc0b, hd0a, hd0b, hc1a, hc1b]
+
 #print axioms blake_G_zero_ab_forces_zero_cd
 #print axioms blake_G_injective_for_fixed_msg
 #print axioms blake3_msgPerm_bijective
 #print axioms blake3_col_skip_exact_census
 #print axioms blake3_zero_r2_mx_and_m10_m13_obstruction
 #print axioms blake3_2r_freestart_full512_collision
+#print axioms blake3_3r_free16_full512_collision_and_3p5r_nearcol
+#print axioms blake3_1p5r_freecv_official_iv_full512_collision
 
 end HashFrontier.Blake3R3

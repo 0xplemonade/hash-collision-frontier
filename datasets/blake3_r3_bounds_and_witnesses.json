@@ -74,6 +74,18 @@
     {
       "scope": "BLAKE3-r3 real fixed-IV R1_Diag+R2 tail across all 65,535 16-word MSB patterns",
       "bound": "W(R1_Diag+R2) <= 4 UNSAT (0.73s); exact min W = 5 SAT ({3,4,6,7} MSB)"
+    },
+    {
+      "scope": "BLAKE3 TRUE FREE-CV (official IV, \u0394v_0[8..15]==0) 3.0r m[13]=0x80000000 -> \u0394v_2={2:0x80000000}",
+      "bound": "UNSAT [drat-trim 4.64s] despite xdp^+ SAT W(R1+R2)=12 (n_bot_eq=0,1 SAT; 2..8 UNSAT; FREE-16 SAT 0.03s!)"
+    },
+    {
+      "scope": "BLAKE3 TRUE FREE-CV 2.0r FULL512 single-word MSB (all 16/16 words) + {m3,m7,m10,m13} MSB",
+      "bound": "16/16 single-word MSB UNSAT (3.61-5.39s); {3,7,10,13} MSB UNSAT (3.34s)"
+    },
+    {
+      "scope": "BLAKE3 TRUE FREE-CV 2.0r/2.5r FULL512 arbitrary 32-bit single-word m[0] & m[6]",
+      "bound": "m[0] ANY32 UNSAT [drat-trim 4.99s]; m[6] ANY32 UNSAT [drat-trim 7.15s]"
     }
   ],
   "concrete_witness_2r_freestart_full512_collision": {
@@ -134,5 +146,145 @@
       "24a7f342"
     ],
     "dm_word13_hex": "80000000"
+  },
+  "concrete_witnesses": {
+    "blake3_3r_free16_full512_collision_and_3p5r_nearcol": {
+      "s0_1_hex": [
+        "e04529c0",
+        "c1324598",
+        "0ba340ca",
+        "88bfe8cd",
+        "14f41012",
+        "3fe9740f",
+        "9597691c",
+        "f8d8a140",
+        "f7441362",
+        "09697c89",
+        "1c11b56f",
+        "5461c203",
+        "ca406e2a",
+        "04350efb",
+        "5e43127a",
+        "3b32827a"
+      ],
+      "s0_2_hex": [
+        "5ab0bcef",
+        "931ebd78",
+        "0994b4ca",
+        "7dfe4675",
+        "dac8dd93",
+        "eff87d2f",
+        "972601dc",
+        "0c9b0e80",
+        "757d9555",
+        "8966fd89",
+        "1793662f",
+        "5103d513",
+        "8b77cd3e",
+        "05c98ff9",
+        "16431a3b",
+        "88e2fe42"
+      ],
+      "m1_hex": [
+        "1e046ca8",
+        "7089d88d",
+        "bae4ef0b",
+        "26fd8675",
+        "a17936d6",
+        "379c26aa",
+        "1ec88af2",
+        "3d5d44b7",
+        "4787cefd",
+        "ec480157",
+        "c2fe1fde",
+        "b2bfd4aa",
+        "1c416fec",
+        "9d37f268",
+        "3f41197b",
+        "d468047a"
+      ],
+      "m2_hex": [
+        "1e046ca8",
+        "7089d88d",
+        "bae4ef0b",
+        "26fd8675",
+        "a17936d6",
+        "379c26aa",
+        "1ec88af2",
+        "3d5d44b7",
+        "4787cefd",
+        "ec480157",
+        "c2fe1fde",
+        "b2bfd4aa",
+        "1c416fec",
+        "1d37f268",
+        "3f41197b",
+        "d468047a"
+      ],
+      "out256_3r_hex": "9cee311d4db6bca6b16402527e10b68efbdd8fd734762136eefc50fb78c2d358",
+      "hw_3p5r_fold256": 18,
+      "hw_3p5r_full512": 18,
+      "lean4_theorem": "HashFrontier.Blake3R3.blake3_3r_free16_full512_collision_and_3p5r_nearcol"
+    },
+    "blake3_1p5r_freecv_official_iv_full512_collision": {
+      "cv1_hex": [
+        "9daa7fbe",
+        "ebfcf2dd",
+        "ffcf8dcf",
+        "03ee7ec9",
+        "c19c6dc5",
+        "3ad993c4",
+        "dbcf6b9c",
+        "5a33c8c8"
+      ],
+      "cv2_hex": [
+        "1ef57102",
+        "7530aefa",
+        "de4cb2aa",
+        "1f649568",
+        "6766d61c",
+        "57bc90ba",
+        "f77124af",
+        "a51da08f"
+      ],
+      "m1_hex": [
+        "87e5bca1",
+        "9a8fbd7d",
+        "016939d1",
+        "74341809",
+        "f4412fc0",
+        "996bcd09",
+        "8875e0d3",
+        "047e1f32",
+        "a6a8c1bf",
+        "af4886aa",
+        "f606a299",
+        "f8248e40",
+        "b76e5efa",
+        "15021286",
+        "1d21d2c0",
+        "f3c091e0"
+      ],
+      "m2_hex": [
+        "41ebbcf3",
+        "9ae86c6d",
+        "082440a0",
+        "8303e43d",
+        "dfd071e5",
+        "47cdaaa0",
+        "283f90d1",
+        "cc5e000d",
+        "55fdd24c",
+        "e6f779c6",
+        "27e31305",
+        "86ff351f",
+        "31a12759",
+        "04421286",
+        "e906ddd1",
+        "4f4dad3a"
+      ],
+      "out256_hex": "050c14be192c6d963f23797d0a409ba909b959a99f2f89c0dd775a2dca5e4b01",
+      "lean4_theorem": "HashFrontier.Blake3R3.blake3_1p5r_freecv_official_iv_full512_collision"
+    }
   }
 }

@@ -1,5 +1,6 @@
 /-
-  ZERO-`sorry`, ZERO-`native_decide`, ZERO-`Classical.choice` LEAN 4 FORMALIZATION:
+  ZERO-`sorry`, ZERO-`native_decide` LEAN 4 FORMALIZATION (3/5 theorems zero-`Classical.choice`;
+  `ch_neutral_third_arg_mod_sub` & `sha2_double_claw_e567_neutral_absorb` use stdlib `BitVec` `[propext, Classical.choice, Quot.sound]`):
     1. Universal All-Width Disjoint-Support `Ch` Neutral-Bit Modular Invariance (`ch_neutral_third_arg_mod_sub`):
        For ANY bit-width `w`, if `(z' ^^^ z) &&& (xL ^^^ xR) = 0#w`, then
          `Ch(xL, y, z') - Ch(xL, y, z) = Ch(xR, y, z') - Ch(xR, y, z)` (exact mod `2^w`, ZERO borrow leak!).

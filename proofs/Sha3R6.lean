@@ -391,6 +391,13 @@ def rcGenAux : Nat → UInt8 → List UInt64
     c :: rcGenAux n r'
 
 def rc4 : List UInt64 := rcGenAux 4 1
+def rc5 : List UInt64 := rcGenAux 5 1
+
+def pop64 (x : UInt64) : Nat :=
+  let a : UInt64 := x - ((x >>> (1 : UInt64)) &&& (0x5555555555555555 : UInt64))
+  let b : UInt64 := (a &&& (0x3333333333333333 : UInt64)) + ((a >>> (2 : UInt64)) &&& (0x3333333333333333 : UInt64))
+  let c : UInt64 := (b + (b >>> (4 : UInt64))) &&& (0x0f0f0f0f0f0f0f0f : UInt64)
+  ((c * (0x0101010101010101 : UInt64)) >>> (56 : UInt64)).toNat
 
 def keccakRound (A : List UInt64) (rc : UInt64) : List UInt64 :=
   let atL (i : Nat) : UInt64 := A.getD i 0
@@ -405,16 +412,17 @@ def keccakRound (A : List UInt64) (rc : UInt64) : List UInt64 :=
   let d3 := c2 ^^^ rol64u c4 1
   let d4 := c3 ^^^ rol64u c0 1
   let dAt (x : Nat) : UInt64 := match x with | 0 => d0 | 1 => d1 | 2 => d2 | 3 => d3 | _ => d4
-  let bAt (bx by_ : Nat) : UInt64 :=
-    let ax := invPiX bx by_
-    let ay := invPiY bx by_
+  let bList := (List.range 25).map fun idx =>
+    let bx := idx % 5; let by_ := idx / 5
+    let ax := invPiX bx by_; let ay := invPiY bx by_
     rol64u (atL (ax + 5 * ay) ^^^ dAt ax) (rho ax ay)
+  let bL (x y : Nat) : UInt64 := bList.getD (x + 5 * y) 0
   let out := (List.range 25).map fun idx =>
     let x := idx % 5
     let y := idx / 5
-    let b0 := bAt x y
-    let b1 := bAt ((x + 1) % 5) y
-    let b2 := bAt ((x + 2) % 5) y
+    let b0 := bL x y
+    let b1 := bL ((x + 1) % 5) y
+    let b2 := bL ((x + 2) % 5) y
     b0 ^^^ ((~~~b1) &&& b2)
   match out with
   | h :: t => (h ^^^ rc) :: t
@@ -425,6 +433,9 @@ def keccakP4 (A : List UInt64) : List UInt64 :=
   let A2 := keccakRound A1 (rc4.getD 1 0)
   let A3 := keccakRound A2 (rc4.getD 2 0)
   keccakRound A3 (rc4.getD 3 0)
+
+def keccakP5 (A : List UInt64) : List UInt64 :=
+  keccakRound (keccakP4 A) (rc5.getD 4 0)
 
 private def w71A0 : List UInt64 := [
     0xc842df3462798658, 0x6ce3c36494e22044, 0xe54de71bc8fd9209, 0x482e6e5ed4d7714a, 0x970141b5cbd8fe89,
@@ -507,6 +518,108 @@ theorem sha3_256_4r_fips202_concrete_collision :
   rw [hpa, hpb]
   decide
 
+private def tsA0 : List UInt64 := [
+    0x77943fc49e5dff8d, 0x58f51e578faf0174, 0x994ddb2a3e7ec695, 0xa75ee0e6406d249e, 0xc46c169918d25181,
+    0xcbe651bfe712f850, 0xd424e991ee73abcd, 0x68650ca96781375f, 0x0c0ee2d614d48c5e, 0x8afdb1b8c9aee943,
+    0xf6a91eff2b75d4fc, 0x7e74211518d4724f, 0x27a027625b5b3c89, 0x6ecd3efe510364d4, 0xf9703e153bc98c34,
+    0x078ffd2af3d525f6, 0xe6d49866223d942d, 0x9bc5326a5a66f7d2, 0x940d3c6b2ca0f4bc, 0x4180336da62f16f7,
+    0x9fe3661c27af48c6, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000]
+private def tsA1 : List UInt64 := [
+    0x29171cf067a9e63b, 0x7c5a4390ccf14dfe, 0x65a815a11b64a798, 0x425aaa40614bb075, 0xa3f8e8665970e4be,
+    0xf848b984c0451d34, 0x4d2c52c3ce57e080, 0x155966466d0b5f59, 0xa3f241df1e9542f3, 0x716c6ba5fda2c7b3,
+    0x2393cbc37d4b96ce, 0xbdd4d0189042cd93, 0x8f3aba48c41b8651, 0x5ee42d038440ecbb, 0x88bf61674dc524b0,
+    0xe8f0882451250e12, 0xc0e41772f35e6ec3, 0xe11fc2b85a2490ed, 0x7780e99ba5289e4a, 0x84a5b8c73f9396bf,
+    0x82a73ab1cdcb9441, 0x244e400a6fea8169, 0x09e5678601f7e642, 0xc03a86971958e010, 0x44e17a9aed332df5]
+private def tsA2 : List UInt64 := [
+    0xdd61106dea3d1ec8, 0x0177f7b4557c2065, 0xbe9e4634f35f882c, 0xfe2f6c71b3588dfa, 0x1ac54603bdedfefd,
+    0x77942e1806f27d5a, 0x9712a9f5af12c297, 0x016e2af2c2e8b48b, 0x20ddc6cbe45e6489, 0xee0355b6390bf7bc,
+    0x55538d2265d75625, 0x0ba0d7bf09c5dda6, 0x5827b93ac6181440, 0x61ed17f6cd15a9bc, 0xf293fb2dd8e3037e,
+    0x16d46b5bf05163cd, 0x75ba7d1b487951ef, 0x7776743e84ac6cac, 0x17c5c7806fe20331, 0xa1c8412bf7ad80a3,
+    0x0b06856407826b46, 0xb2c808b35e4108b5, 0x54d0f9725d8cd1d1, 0x625ab745190356ec, 0xda1d1ebdb3f59e8f]
+private def tsA3 : List UInt64 := [
+    0x870c4feab3e6615e, 0x6845cd9b155bd8e0, 0x20b25cbca2abded2, 0x20086dbdd0a3d47c, 0x323888b438602d15,
+    0x1bd2c3005c1584e9, 0x2eea45198f7c0a93, 0xbee6040fd97963de, 0x206ec3e59222e975, 0x774cd73f6d5571ad,
+    0xd6663778ed517e98, 0xb6035f396ebce89e, 0xbeaf412804bd3d42, 0x74f656fee9bfa8f7, 0x0b0e1b61cf890f84,
+    0x5500c42cb0adcd8a, 0x598b551e67f75bdd, 0x88aefe282e2a9f0f, 0x8c9d986180e39560, 0x58c73bd2ae1524de,
+    0x9d7a005a3fc83b01, 0x8ece53f831f4f5ee, 0xe3be18bffdd230d5, 0xc9778dac77c3f146, 0x63fe444df6617e1f]
+private def tsA4 : List UInt64 := [
+    0xbdccd264b60ed95f, 0x6305ebbfddcee3bb, 0xc77ba7b5ce771930, 0x98d12e9501d9fe1d, 0x57bacde79d639160,
+    0x89bf1f236c149a86, 0xd1d8a45539583b0c, 0x576137d751207e5b, 0x46202512fa8c6063, 0x2494e2320f2ec9df,
+    0xfba088c483cfc758, 0xf6abe1f07301647e, 0x75d3f12d5baba73c, 0xa18968e0076b0f3c, 0x625181f41902b78c,
+    0xf2ce9055637e76d0, 0x9e4ac284b43508bc, 0x5b5312e95c264a88, 0xe9461a7fd410d6c9, 0x246850865f5f4ce0,
+    0x19799fd71603cb6b, 0x2c8995e501e696c0, 0x4ab6c29f6c40f844, 0xb9db03174abb660b, 0xebef4837952b0d0a]
+private def tsA5 : List UInt64 := [
+    0xae5bd823949db244, 0x8eb000c440d66dd4, 0x0f3eeee5e469e5e6, 0xca854bbf1c3403b5, 0xe9aeaa67dffdee30,
+    0xc77f6c174c518b6e, 0xf9f344f36eaab3b1, 0x45f774a533c0765c, 0xf9946e4ef14ec235, 0x3cf93b57f3c1e3ae,
+    0x2e1087da18f47f2d, 0x82922f890188efbd, 0xd8a348c028b002c1, 0x558f0a7eaa9f4007, 0xef4a66e500672b39,
+    0x14353e84f5a4f1b7, 0x9eb7466fa3db8542, 0x7b1608817cc1caa3, 0x5bc36da4b41e5000, 0xa9b207940c7d5209,
+    0x19f12ab630779231, 0x3d8f3f7c844e32eb, 0x63320e5fbe76f5a3, 0xc23bcd22b1ae32cd, 0x26d4221794690bb1]
+private def tsB0 : List UInt64 := [
+    0x28596b41dbd791e2, 0xefed99e42e8582ec, 0xcd356bd28ea04fc2, 0xb714ecbd5233f786, 0x9c9cd4552782bfc0,
+    0xe74494e5327a4c55, 0x643cf1960c381da6, 0x252210ca3da3c75c, 0xb6c504de1c168caa, 0x9af1f37acaa87548,
+    0xf0cc4be188e604ff, 0x3841a8b013c355fc, 0xd0182c7f78517385, 0xdba5c194c7a4ea2c, 0xd3dc2f7488d8e22c,
+    0x84e939a4f31f42ee, 0x2a5630c4eb528412, 0xae9f2bc896224258, 0x306b84ec01859dae, 0xe9e6f534512f14eb,
+    0x9ff7edc323f5eb47, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000]
+private def tsB1 : List UInt64 := [
+    0x0f80960153626565, 0xd3780fddb4c72a77, 0xa172f6ff3d3255f3, 0x7726edc9ce7bda84, 0xdb2bba0d9fd7a8f3,
+    0xdedf3375f48e9e6a, 0xe20e1e8eb6618709, 0xd18385184b5dad32, 0x968e0656b1a52802, 0x09bf39ce3b058bfe,
+    0x0504413249801590, 0x12f69c55e874aa1a, 0x4be05916e26d743a, 0x6b986a8a2b70864a, 0xf06c330c896268fd,
+    0xce6702d565ee8d4c, 0x6fc65b3f8b68094a, 0x25c521e67c7a6286, 0x42fcae120a18d4bb, 0xfc76eaacf934daf2,
+    0xa430b040f900171f, 0x8b6c2c4717dce6e0, 0xcd3f84d827a11429, 0xf5c6c11eb6688ae1, 0x3c3228f12b9461b8]
+private def tsB2 : List UInt64 := [
+    0xdd61106dea3d1ec8, 0x0177f7b4557c2065, 0xbe9e4634f35f882d, 0xfe2f6c75b3588dfa, 0x1ac54603bdedfefd,
+    0x77942e1806f27d5a, 0x9712a9f5af12c297, 0x016e2af2c2e8b48b, 0x20ddc6cbe45e6489, 0xee0355b6390bf7bc,
+    0x55538d2265d75625, 0x0ba0d7bf09c5dda6, 0x5827b93ac6181440, 0x61ed17f6cd15a9bc, 0xf293fb2dd8e3037e,
+    0x16d46b5bf05163cd, 0x75ba7d1b487951ef, 0x7776743e84ac6cac, 0x17c5c7846fe20331, 0xa1c8c12bf7ad80a3,
+    0x0b06856407826b46, 0xb2c808b35e4108b5, 0x54d0f9725d8cd1d0, 0x625ab745190356ec, 0xda1d9ebdb3f59e8f]
+private def tsB3 : List UInt64 := [
+    0x870c4feab3e6615e, 0x6845cd9b155bd8e0, 0x20b25cbca2abded2, 0x20886dbdd0a3d47c, 0x123888b438602d15,
+    0x5bd2c3005c1584e9, 0x2eea45198f7c0a93, 0xbee6040fd97963de, 0x206ec3e59222e975, 0x574cd73f6d5571ad,
+    0xd6663778ed517e98, 0xb6035f396ebce89e, 0xbeaf412804bd3d42, 0x747656fee9bfa8f7, 0x0b0e1b61cf890f84,
+    0x5500c42cb0adcd8a, 0x598b551e67f75bdd, 0x88aefe282e2a9f0f, 0x8c9d986180e39560, 0x58c73bd2ae1524de,
+    0xdd7a005a3fc83b01, 0x8ece53f831f4f5ee, 0xe3be18bffdd230d5, 0xc9778dac77c3f146, 0x63fe444df6617e1f]
+private def tsB4 : List UInt64 := [
+    0xbdccd264b60ed95f, 0x6305ebbfddcee3bb, 0xc77ba7b5ce771930, 0x98d12e9501d9fe1d, 0x57bacde79d639160,
+    0x89bf1f236c1e9a86, 0xd1d8a455395a3b0c, 0x576137d751207e5b, 0x46202512fa8c6063, 0x2494e2320f2ec9df,
+    0xfba088c483cfc758, 0xf6abe1f07301647e, 0x75d3f12d5baba73c, 0xa18968e0076a0f3c, 0x625181f41903b78c,
+    0xf2ce9055627e76d0, 0x9e4ac280b43508bc, 0x5b5312e95c264a88, 0xe9461a7fd410d6c9, 0x246850865f5f4ce0,
+    0x19799fd71603cb6b, 0x2c8995e501e696c0, 0x4ab6c29f6c40f844, 0xb9db03174abb660b, 0xebef4837952b0d0a]
+private def tsB5 : List UInt64 := [
+    0xae5bd82b9498b244, 0x0eb000c440d66dc4, 0x0f3eeee5a469c5e6, 0xca854bff1c3403b5, 0xe9aeaaea9ffdee20,
+    0xc77f6d074c598b6e, 0xf9f365e36ea23390, 0x45f774e533e8f67c, 0xb9946e4ef14e4214, 0x3cf93b1773c1e3ae,
+    0x2e1085da1ae07f2d, 0x82922c8b1588efbd, 0xd8a34ed029b002c1, 0x55af0a6cbf8f4007, 0xef6a66f102632b39,
+    0x14059680fda4f137, 0x9e47466ba3db85c2, 0x7b16088554c1c8a3, 0x5bc1c5a4b41e5000, 0xa97207940c7d5089,
+    0x13f12ab730779231, 0x358f3f7c844e33e8, 0x6b320e5fba76f5a0, 0xc83bcd22b1ae22cf, 0x26d4221790410ab1]
+
+set_option maxHeartbeats 2500000 in
+/-- WAVE 73 THEOREM: Kernel-verified concrete 1-block 167-byte `TurboSHAKE128` (`0x9F` domain/pad)
+    pair from our `2^75` 3-round-locked subspace that is SIMULTANEOUSLY a full 256-bit `4`-round
+    collision (`hw_4r = 0`) AND a `248/256`-bit `5`-round (`5/12`) near-collision (`hw_5r = 8`)! -/
+theorem turboshake128_5r_248bit_near_collision :
+    tsA0 ≠ tsB0 ∧
+    (∀ k : Fin 4, tsA0.getD (21 + k.val) 1 = 0 ∧ tsB0.getD (21 + k.val) 1 = 0) ∧
+    (tsA0.getD 20 0 >>> 56 = 0x9f ∧ tsB0.getD 20 0 >>> 56 = 0x9f) ∧
+    (keccakP4 tsA0).take 4 = (keccakP4 tsB0).take 4 ∧
+    (let oA := keccakP5 tsA0; let oB := keccakP5 tsB0
+     pop64 (oA.getD 0 0 ^^^ oB.getD 0 0) + pop64 (oA.getD 1 0 ^^^ oB.getD 1 0) +
+     pop64 (oA.getD 2 0 ^^^ oB.getD 2 0) + pop64 (oA.getD 3 0 ^^^ oB.getD 3 0) = 8) := by
+  have ha1 : keccakRound tsA0 (rc4.getD 0 0) = tsA1 := by decide
+  have ha2 : keccakRound tsA1 (rc4.getD 1 0) = tsA2 := by decide
+  have ha3 : keccakRound tsA2 (rc4.getD 2 0) = tsA3 := by decide
+  have ha4 : keccakRound tsA3 (rc4.getD 3 0) = tsA4 := by decide
+  have ha5 : keccakRound tsA4 (rc5.getD 4 0) = tsA5 := by decide
+  have hb1 : keccakRound tsB0 (rc4.getD 0 0) = tsB1 := by decide
+  have hb2 : keccakRound tsB1 (rc4.getD 1 0) = tsB2 := by decide
+  have hb3 : keccakRound tsB2 (rc4.getD 2 0) = tsB3 := by decide
+  have hb4 : keccakRound tsB3 (rc4.getD 3 0) = tsB4 := by decide
+  have hb5 : keccakRound tsB4 (rc5.getD 4 0) = tsB5 := by decide
+  have h4a : keccakP4 tsA0 = tsA4 := by simp only [keccakP4, ha1, ha2, ha3, ha4]
+  have h4b : keccakP4 tsB0 = tsB4 := by simp only [keccakP4, hb1, hb2, hb3, hb4]
+  have h5a : keccakP5 tsA0 = tsA5 := by simp only [keccakP5, h4a, ha5]
+  have h5b : keccakP5 tsB0 = tsB5 := by simp only [keccakP5, h4b, hb5]
+  rw [h4a, h4b, h5a, h5b]
+  decide
+
 #print axioms sha3_256_chi5_valid_row0_patterns
 #print axioms sha3_256_valid_nonzero_requires_L4
 #print axioms keccak_f1600_no_l2_rho_cycle
@@ -514,5 +627,6 @@ theorem sha3_256_4r_fips202_concrete_collision :
 #print axioms keccak_f800_all_20_6bit_rhocycles_distinct_rows_and_tk_impossible
 #print axioms keccak_f1600_5r_6bit_rhocycle_obstruction
 #print axioms sha3_256_4r_fips202_concrete_collision
+#print axioms turboshake128_5r_248bit_near_collision
 
 end HashFrontier.Sha3R6

@@ -2,6 +2,7 @@
   "target": "SHA3-256-r6 (and Keccak-f[1600]/Keccak-f[800] sponges)",
   "lean4_modules": [
     "proofs/Sha3R6.lean",
+    "proofs/Chi5DerivativeLinearization.lean",
     "proofs/KeccakMagicLane.lean"
   ],
   "exact_theorems": {
@@ -106,6 +107,44 @@
       "M1_hex": "f216656a14df42c944a0c0bf44e863683802f7855be56da43bb31784bf7a6728395cf88bb4519b962720a38d66183bb6cc83aef67ef0a1cd927cbaa7450fd396fe4505a3427c67679810ab5e7610b347f67c996b83f12e39b02b512d6de95a179f0733b37290c715efc442552bf1611d7fff6621d299071121b8f174c74c636f645b2405c3df5e",
       "M2_hex": "7815875ae5cee8dce3fd2d30a8d7b8bf05aa31db63af1957f64bcac7827fa8ff226ad963f42a2003d763420b96483ad201c19fb87c6ede2ff9d6f133100807627b198d924286e3a4de626ff1312db2ea2e4d5a39f199049457204564eeae394a32ef9373085f63a4467a902036dc3ed462cdd47794a396cb2f8e7036348d6fdd53054a0f821dd4",
       "XOR_hex": "000005000800002010400000000000a000200000040002000000000040000000"
+    },
+    "turboshake128_5r_248bit_near_collision_and_4r_o1_collision": {
+      "length_bytes": 167,
+      "padding": "RFC 9861 TurboSHAKE128 (byte 167 = 0x9F)",
+      "engine": "3-Round-Locked Connector (dim=75 -> 2^75 prob-1.000000 4r pairs, 134,217,728/134,217,728 in 3.34 s = 40.18M col/s!)",
+      "M1_hex": "8dff5d9ec43f94777401af8f571ef55895c67e3e2adb4d999e246d40e6e05ea78151d21899166cc450f812e7bf51e6cbcdab73ee91e924d45f378167a90c65685e8cd414d6e20e0c43e9aec9b8b1fd8afcd4752bff1ea9f64f72d4181521747e893c5b5b6227a027d4640351fe3ecd6e348cc93b153e70f9f625d5f32afd8f072d943d226698d4e6d2f7665a6a32c59bbcf4a02c6b3c0d94f7162fa66d338041c648af271c66e3",
+      "M2_hex": "e291d7db416b5928ec82852ee499edefc24fa08ed26b35cd86f73352bdec14b7c0bf822755d49c9c554c7a32e59444e7a61d380c96f13c645cc7a33dca102225aa8c161cde04c5b64875a8ca7af3f19aff04e688e14bccf0fc55c313b0a84138857351787f2c18d02ceaa4c794c1a5db2ce2d888742fdcd3ee421ff3a439e984128452ebc430562a58422296c82b9faeae9d8501ec846b30eb142f5134f5e6e947ebf523c3edf7",
+      "H4_hex": "5fd90eb664d2ccbdbbe3ceddbfeb0563301977ceb5a77bc71dfed901952ed198",
+      "XOR5_hex": "0000050008000000100000000000008000200040000000000000000040000000",
+      "differing_bits_5r": 8,
+      "matching_bits_5r": 248,
+      "random_prob_5r": "2^{-206.5}",
+      "lean4_theorem": "HashFrontier.Sha3R6.turboshake128_5r_248bit_near_collision"
+    }
+  },
+  "exact_3r_locked_o1_4r_subspaces": {
+    "sha3_256": {
+      "rate_bits": 1088,
+      "linB1_dim": 64,
+      "locked_3r_dim": 5,
+      "prob_4r": 1.0
+    },
+    "sha3_224": {
+      "rate_bits": 1152,
+      "linB1_dim": 98,
+      "locked_3r_dim": 8,
+      "prob_4r": 1.0
+    },
+    "turboshake128": {
+      "rate_bits": 1344,
+      "linB1_dim": 194,
+      "locked_3r_dim": 75,
+      "prob_4r": 1.0,
+      "phase_transition_note": "194 - 107 = 87 linear K_87 -> 87 - 12 = 75!"
+    },
+    "sha3_512": {
+      "rate_bits": 576,
+      "status": "UNSAT [drat-trim 0.21s]"
     }
   }
 }

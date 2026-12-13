@@ -9,6 +9,15 @@
     "sha256_vs_sha512_s1_1to1_reversal": {
       "sha256": "18/64 single-bit inputs admit NAF=1->1",
       "sha512": "0/128 UNSAT [drat-trim 0.204s], min NAF_out=2"
+    },
+    "universal_sha2_local_collision_min_span": {
+      "L_min": 9,
+      "scope": "ALL bit widths w and ALL SHA-2-architecture functions (SHA-256, SHA-512, SHA-224, SHA-384)",
+      "lean4_theorem": "Wave76Sha2Lmin9AndSha512.sha2_all_width_no_lc_le_8",
+      "sha256_unique_hw2_s0_fixed_point": {
+        "W3": "0x2aadffff",
+        "DELTA": "0x00040001"
+      }
     }
   },
   "drat_verified_bounds": [
@@ -174,6 +183,52 @@
         "c91cc26f",
         "9f7ebd35"
       ]
+    },
+    "sha512_21step_full_512bit_collision_and_22step_480bit_nearcol": {
+      "M1_hex": [
+        "c9acad70c7ec481b",
+        "b7ff8d81f64f8e02",
+        "904b3db0f7d45ed5",
+        "fefbf7dfbf7e5fbc",
+        "c7f423d61763089e",
+        "55e0fd450f4c7643",
+        "a14d9585845f4784",
+        "04615df684a588bb",
+        "1f2a7a1bfaf8ca41",
+        "b1b4342c70c5fa74",
+        "0000000000000001",
+        "5555666677778888",
+        "3021e89264149546",
+        "0000000000000000",
+        "0000000000000000",
+        "0000000000000000"
+      ],
+      "M2_hex": [
+        "c9acad70c7ec481b",
+        "b7ff8d81f64f8e02",
+        "904b3db0f7d45ed5",
+        "00fc07e03f8063c4",
+        "7872d5e1a6dae4c6",
+        "e9682bcbca3caccd",
+        "9fcda80b7f64438c",
+        "daa120803aa784ab",
+        "6aa7d6106b7aaa21",
+        "b1b4342c70c5fa74",
+        "0000000000000001",
+        "53555665f7758480",
+        "3021e89264149546",
+        "0000000000000000",
+        "0000000000000000",
+        "0000000000000000"
+      ],
+      "hw_21": 0,
+      "hw_22": 32,
+      "matching_bits_22": 480,
+      "lean4_theorem": "Wave76Sha2Lmin9AndSha512.sha512_21step_full_512bit_collision_and_22step_480bit_nearcol"
     }
-  }
+  },
+  "lean4_modules": [
+    "proofs/Sha256R39R40.lean",
+    "proofs/Sha2Lmin9AndSha512.lean"
+  ]
 }

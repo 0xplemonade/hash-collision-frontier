@@ -1,0 +1,41 @@
+# `hash-collision-frontier`
+
+Machine-checked impossibility proofs (Lean `4.34.1`, `0 sorry`, `0 native_decide`), reproducible `drat-trim` UNSAT certifiers, standalone cryptanalytic tools, and KAT-verified collision/near-collision witnesses for four reduced-round collision-resistance targets:
+
+- **`BLAKE3-r3`** (3-round `BLAKE3`, plus `BLAKE2s-r3` & all-width `BLAKE` generalizations)
+- **`SHA256-r39`** and **`SHA256-r40`** (39- and 40-step `SHA-256`, plus 64-bit `SHA-512` generalizations)
+- **`SHA3-256-r6`** (6-round FIPS 202 `SHA3-256`, plus `Keccak-f[1600]` / `Keccak-f[800]` generalizations)
+
+Start with **[`GUIDE.md`](GUIDE.md)** for the concise cryptanalyst's map of **what is proved NOT to work**, **exact hypothesis boundaries**, and **which escape hatches remain open**.
+
+---
+
+## Quick Verification (Zero Trust Required)
+
+```bash
+./verify_all.sh              # Compiles all 4 Lean 4.34.1 proof modules (46 theorems, 0 sorry)
+                             # + runs KAT & truth-table self-tests on all 4 Python tools & C sweeper
+./verify_all.sh --with-sat   # Also replays live drat-trim UNSAT certificates + 4r SHA3-256 collisions
+                             # (requires kissat/cadical and optionally drat-trim in PATH)
+```
+
+---
+
+## Repository Contents
+
+| Path | What it provides |
+|---|---|
+| [`GUIDE.md`](GUIDE.md) | Succinct cryptanalyst's field guide: proved dead ends, exact open escape hatches, and tool recipes |
+| [`proofs/Blake3R3.lean`](proofs/Blake3R3.lean) | **6 Lean 4 theorems:** all-width symbolic `G`-bijection & zero-`(a,b)` obstruction, exact 7-round `MSG_PERM` col-skip census, `{10,13}` obstruction, kernel-verified `2.0r` free-start full `512`-bit `BLAKE3` collision |
+| [`proofs/Sha256R39R40.lean`](proofs/Sha256R39R40.lean) | **13 Lean 4 theorems:** explicit `GF(2)` inverses proving `σ_1` bijective on **both** `SHA-256` (`2^{32}`) and `SHA-512` (`2^{64}`), exact max `15`-step quiet zone, `q = 14` forced re-ignition (`SHA-256` & `SHA-512`), period-3 `σ_1` eigen-loop, kernel-verified optimal `r39` (`NAF=3`) & `r40` (`15`-zero `NAF=6`) schedules, kernel-verified `23`-step `O(1)` full `SHA-256` collision |
+| [`proofs/Sha3R6.lean`](proofs/Sha3R6.lean) | **21 Lean 4 theorems:** `χ_5` Row-0 digest-zero iff `L4 = 1`, `0` `L = 2` `4`-bit RHO-cycles, `0/8` (`Keccak-f[1600]`) & `0/20` (`Keccak-f[800]`) triple-in-kernel anti-chaining, exhaustive `32,768`-branch `5`-round `6`-bit RHO-cycle obstruction, kernel-verified `135`-byte FIPS 202 `4`-round `SHA3-256` full `256`-bit collision |
+| [`proofs/KeccakMagicLane.lean`](proofs/KeccakMagicLane.lean) | **6 Lean 4 theorems:** unique triangle lane `(3, 1)` (`α == 16` across all 64 bits via `8` disjoint `C_8^2` rings, zero `Classical.choice`) for Keccak cube/algebraic cryptanalysis |
+| [`tools/sha3_bilinear_connector.py`](tools/sha3_bilinear_connector.py) + [`tools/sha3_sweeper.c`](tools/sha3_sweeper.c) | **2-Round Bilinear-Radical Connector** (`Kissat` + exact `GF(2)` bilinear radical → `2^{112}` `R_0+R_1`-locked subspace → `334,714` live `4r` FIPS 202 `SHA3-256` collisions/sec at `2^{-7.68}` + live `244/256`-bit `5r` near-collision) |
+| [`tools/sha3_w_inf_auditor.py`](tools/sha3_w_inf_auditor.py) | Weight-independent (`W = ∞`) 3-round Keccak `χ`/DDT SAT auditor + `drat-trim` certifier + multi-width (`w = 8..64`) RHO-cycle census |
+| [`tools/sha2_naf_schedule_sat.py`](tools/sha2_naf_schedule_sat.py) | Exact concrete-pair `(W, W')` signed-modular NAF SAT solver + `drat-trim` certifier for `SHA-256` and `SHA-512` |
+| [`tools/blake3_arx_sat.py`](tools/blake3_arx_sat.py) | Exact Lipmaa–Moriai `xdp^+` SAT solver + `drat-trim` certifier for `BLAKE3` and `BLAKE2s` |
+| [`datasets/`](datasets/) | Machine-readable verified bounds, concrete witnesses, and reproducible `drat-trim` receipts (`drat_receipts.tsv`) |
+
+## Requirements
+- **Lean proofs:** Lean `4.34.1` (zero external packages / zero `mathlib`).
+- **Tools:** Python `3.10+` (standard library only); `kissat` or `cadical` (and optionally `drat-trim`) for SAT/UNSAT certification; `cc -O3 -fopenmp` for `tools/sha3_sweeper.c`.

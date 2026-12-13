@@ -1,0 +1,138 @@
+{
+  "target": "BLAKE3-r3 (and BLAKE2s-r3 comparison)",
+  "lean4_module": "proofs/Blake3R3.lean",
+  "schedule_theorems": {
+    "words_skipping_3_column_rounds_R0_R1_R2": [
+      8,
+      9,
+      11,
+      15
+    ],
+    "words_skipping_4_column_rounds_R0_R3": [
+      8,
+      11
+    ],
+    "words_skipping_5_column_rounds": [],
+    "r2_col_mx_zero_r2_backdoor_words": [
+      3,
+      7,
+      10,
+      13
+    ],
+    "r2_col_msb_singletons_unsat_at_W_inf_fixed_iv": [
+      3,
+      7,
+      10,
+      12,
+      13,
+      14
+    ],
+    "r2_col_msb_singletons_sat_at_W_inf_fixed_iv": [
+      2,
+      4
+    ],
+    "r2_col_msb_pairs_unsat_at_W_inf_fixed_iv": [
+      [
+        10,
+        12
+      ],
+      [
+        10,
+        13
+      ],
+      [
+        12,
+        13
+      ]
+    ]
+  },
+  "drat_verified_bounds": [
+    {
+      "scope": "BLAKE3-r3 folded, col-skip {8,11}, fixed IV",
+      "bound": "W <= 28 UNSAT [drat-trim 13.4s]; W <= 36 UNSAT (28.5s)"
+    },
+    {
+      "scope": "BLAKE3-r3 folded, col-skip {8,9,11,15}, fixed IV",
+      "bound": "W <= 20 UNSAT [drat-trim 8.2s]; W <= 28 UNSAT (18.9s)"
+    },
+    {
+      "scope": "BLAKE3-r3 full 512b, {10,13} MSB, fixed IV",
+      "bound": "W = inf UNSAT [drat-trim 0.01s] (G_0 bijection obstruction)"
+    },
+    {
+      "scope": "BLAKE3-r3 full 512b at R2.5, all 255 R2_Col-MSB patterns, fixed IV, free R0",
+      "bound": "W(R1+R2) <= 128 UNSAT [drat-trim 9.03s]; <= 160 UNSAT (29.6s); <= 200 SAT (35.8s)"
+    },
+    {
+      "scope": "BLAKE3-r3 full 512b at R2.5, all 255 R2_Col-MSB patterns, fixed IV, full W",
+      "bound": "W(R0+R1+R2) <= 128 UNSAT [drat-trim 3.69s]"
+    },
+    {
+      "scope": "BLAKE2s-r3 full 512b at R2.5, all 255 R2_Col-MSB patterns, fixed IV, free R0",
+      "bound": "W(R1+R2) <= 128 UNSAT [drat-trim 8.98s]; W = inf SAT (0.03s)"
+    },
+    {
+      "scope": "BLAKE3-r3 real fixed-IV R1_Diag+R2 tail across all 65,535 16-word MSB patterns",
+      "bound": "W(R1_Diag+R2) <= 4 UNSAT (0.73s); exact min W = 5 SAT ({3,4,6,7} MSB)"
+    }
+  ],
+  "concrete_witness_2r_freestart_full512_collision": {
+    "description": "Concrete 2.0-round (R1 + R2) free-start FULL 512-bit BLAKE3 state collision (\u0394m[13]=0x80000000, kernel-verified in proofs/Blake3R3.lean)",
+    "empirical_prob": "2^{-6.004} (16,335 / 2^20; exact theory 2^{-6.000})",
+    "s1_hex": [
+      "c2da37ec",
+      "8f575971",
+      "1730e46c",
+      "653742b0",
+      "e49c2c51",
+      "27749228",
+      "78735a83",
+      "0c49959b",
+      "443fe05e",
+      "c7278684",
+      "3937c1dd",
+      "13009611",
+      "817c7c1d",
+      "2589076c",
+      "ae545f4b",
+      "58ca71c3"
+    ],
+    "s2_hex": [
+      "c2da3fec",
+      "0f57d971",
+      "9730e46c",
+      "e53742b0",
+      "649c2451",
+      "a7741228",
+      "78735a83",
+      "0c49959b",
+      "c43fe05e",
+      "47a70604",
+      "b937c1dd",
+      "13009611",
+      "017c7c1d",
+      "250907ec",
+      "2e54df4b",
+      "d8ca71c3"
+    ],
+    "m1_hex": [
+      "cc3e3ef2",
+      "f22838a8",
+      "a9db0f9d",
+      "4f138f27",
+      "68a1e8c6",
+      "3cc17420",
+      "2e7bee6b",
+      "a080f332",
+      "8ab5ef8a",
+      "907c9f5f",
+      "b88e6fbe",
+      "af4cfb8f",
+      "8a52678b",
+      "954332d3",
+      "af229549",
+      "24a7f342"
+    ],
+    "dm_word13_hex": "80000000"
+  }
+}

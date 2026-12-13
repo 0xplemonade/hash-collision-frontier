@@ -1,0 +1,9 @@
+# Build & temporary files
+__pycache__/
+*.pyc
+*.o
+*.out
+*.drat
+*.cnf
+subspace.h
+sha3_sweeper

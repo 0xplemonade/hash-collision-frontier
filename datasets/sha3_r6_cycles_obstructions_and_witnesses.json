@@ -1,0 +1,111 @@
+{
+  "target": "SHA3-256-r6 (and Keccak-f[1600]/Keccak-f[800] sponges)",
+  "lean4_modules": [
+    "proofs/Sha3R6.lean",
+    "proofs/KeccakMagicLane.lean"
+  ],
+  "exact_theorems": {
+    "chi5_valid_row0_patterns_for_digest_zero": [
+      0,
+      16,
+      20,
+      21,
+      24,
+      26,
+      28,
+      29,
+      30,
+      31
+    ],
+    "nonzero_valid_row0_requires_L4": true,
+    "l2_4bit_rectangle_rho_cycles_f1600": 0,
+    "6bit_rho_cycles_f1600": {
+      "total": 8,
+      "zero_diagonal": 1,
+      "triple_in_kernel": 0,
+      "5r_chi3_branches_hitting_0_digest_bits": "0/32768 (min=6 cyc[5], 7 cyc[0])"
+    },
+    "6bit_rho_cycles_f800": {
+      "total": 20,
+      "triple_in_kernel": 0
+    },
+    "8bit_and_10bit_triple_in_kernel_f1600": {
+      "8bit": "0/139",
+      "10bit": "0/13"
+    },
+    "unique_triangle_lane_chi0": {
+      "lane": [
+        3,
+        1
+      ],
+      "rho": 55,
+      "conflict_offsets": [
+        8,
+        16
+      ],
+      "exact_alpha_64bit": 16,
+      "count_out_of_25": 1
+    }
+  },
+  "drat_verified_bounds": [
+    {
+      "scope": "SHA3-256 3-round target collision, W = inf, hw(\u0394B_4) <= 1 (1,600 states)",
+      "bound": "UNSAT [drat-trim 0.04s]"
+    },
+    {
+      "scope": "SHA3-256 3-round target collision, W = inf, hw(\u0394B_4) <= 2 (ALL 1,280,800 states incl. non-kernel!)",
+      "bound": "UNSAT [drat-trim 42.20s]; hw <= 4 causal SAT in 0.79s"
+    }
+  ],
+  "concrete_witnesses": {
+    "unique_zero_diagonal_6bit_rhocycle_cyc0": [
+      [
+        2,
+        0,
+        0
+      ],
+      [
+        2,
+        4,
+        0
+      ],
+      [
+        3,
+        0,
+        34
+      ],
+      [
+        3,
+        3,
+        34
+      ],
+      [
+        4,
+        3,
+        47
+      ],
+      [
+        4,
+        4,
+        47
+      ]
+    ],
+    "fips202_4r_sha3_256_full_256bit_collision": {
+      "length_bytes": 135,
+      "padding": "FIPS 202 0x06..0x80 (byte 135 = 0x86)",
+      "engine": "2-round Bilinear-Radical Connector (2^112 exact R0+R1-locked subspace -> 2^{-7.6798}, 1,309,167 cols in 3.91 s)",
+      "M1_hex": "5886796234df42c84420e29464c3e36c0992fdc81be74de54a71d7d45e6e2e4889fed8cbb5410197f700b98d6e7c3af2dc91845cfe38008d39fbd3261c88d7d7ea010cba97e865d7a8b16a7e33323d4cecce8d2991b1b7bc5828432c6039fa13b40b1b7f0243a7757f288359eaf8384d4f73e245c288199b238f673c072cf76f4c1d0687c47fda",
+      "M2_hex": "d2859b52c5cee8dde37d0f1b88fc38bb343a3b9623ad391687890a97636be19f92c8f923f53aba020743580b9e2c3b9611d3b512fca67f6f525198b2498f03236f5d848b9712e114eec3aed1740f3ce134ff4e7be3d99d11bf235765e37e994e19e3bbbf788c03c4d696512cf7d567845241501384b288412db9e67ef4edfbdd7b43688d85bd50",
+      "H4_hex": "10dc1b5f0298992680f0a157f3286f0490ffa2b0b3dac428e301fd7d1b01723d"
+    },
+    "fips202_5r_sha3_256_244bit_near_collision": {
+      "length_bytes": 135,
+      "matching_bits": 244,
+      "differing_bits": 12,
+      "random_prob": "2^{-228.1}",
+      "M1_hex": "f216656a14df42c944a0c0bf44e863683802f7855be56da43bb31784bf7a6728395cf88bb4519b962720a38d66183bb6cc83aef67ef0a1cd927cbaa7450fd396fe4505a3427c67679810ab5e7610b347f67c996b83f12e39b02b512d6de95a179f0733b37290c715efc442552bf1611d7fff6621d299071121b8f174c74c636f645b2405c3df5e",
+      "M2_hex": "7815875ae5cee8dce3fd2d30a8d7b8bf05aa31db63af1957f64bcac7827fa8ff226ad963f42a2003d763420b96483ad201c19fb87c6ede2ff9d6f133100807627b198d924286e3a4de626ff1312db2ea2e4d5a39f199049457204564eeae394a32ef9373085f63a4467a902036dc3ed462cdd47794a396cb2f8e7036348d6fdd53054a0f821dd4",
+      "XOR_hex": "000005000800002010400000000000a000200000040002000000000040000000"
+    }
+  }
+}

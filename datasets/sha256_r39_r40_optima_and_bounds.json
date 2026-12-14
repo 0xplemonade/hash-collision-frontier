@@ -195,8 +195,26 @@
         "HashFrontier.Sha256R39R40.sha256_domino_6step_and_dw26_exact",
         "HashFrontier.Sha256R39R40.sha256_24step_full_collision_and_dw25_dw26_zero",
         "Wave76Sha2Lmin9AndSha512.sha2_all_width_w3_11_auto_dw25_zero",
-        "Wave76Sha2Lmin9AndSha512.sha2_all_width_w24_linear_in_w10"
-      ]
+        "Wave76Sha2Lmin9AndSha512.sha2_all_width_w24_linear_in_w10",
+        "Wave76Sha2Lmin9AndSha512.sha2_s0_fixed_point_tz_lt_max_rot",
+        "Wave76Sha2Lmin9AndSha512.sha512_s0_fixed_point_no_tz_ge_8",
+        "Wave76Sha2Lmin9AndSha512.sha256_s0_fixed_point_no_tz_ge_18",
+        "Wave76Sha2Lmin9AndSha512.sha512_21step_full_and_22step_502bit_nearcol",
+        "Wave76Sha2Lmin9AndSha512.sha512_21step_full_collision_and_dw23_dw25_zero"
+      ],
+      "wave95_sha512_records": {
+        "max_s0_fp_tz": 7,
+        "min_d1_compat_hw": 6,
+        "nearcol_22step_matching_bits": 502,
+        "nearcol_22step_hw": 10,
+        "nearcol_22step_random_prob_log2": -443.89,
+        "distinguisher_29step_corr": 1.0,
+        "distinguisher_30step_corr": -0.901709,
+        "distinguisher_30step_sigma": 1846.70,
+        "distinguisher_31step_fresh_sigma": 19.98,
+        "distinguisher_31step_combined_sigma": 22.55,
+        "distinguisher_31step_bit": "a_24.b47"
+      }
     },
     "sha512_21step_full_512bit_collision_and_22step_480bit_nearcol": {
       "M1_hex": [

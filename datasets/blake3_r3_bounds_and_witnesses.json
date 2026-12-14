@@ -346,6 +346,17 @@
       "matching_2r_fold256": 228,
       "random_prob_2r": "2^{-131.97}",
       "lean4_theorem": "HashFrontier.Blake3.blake2s_1p5r_full512_and_2r_228bit_hw28"
+    },
+    "blake2s_and_blake2b_freestart_dbd0_resonance_2p5r_records": {
+      "description": "WAVE 119/120 UNIVERSAL ALL-WIDTH Δb=Δd=0 RESONANCE FREE-START RECORDS (ΔS0[12]=d ONLY, 15/16 initial words identical!): BLAKE2s (d=16) 1.5r 512/512 + 2.5r 214/256 (hw=42, 2^{-94.74}) + live 3.0r break (38.6sigma); BLAKE2b (d=256) 1.5r 1,024/1,024 + 2.5r 471/512 (hw=41, 2^{-309.76}) + 3.0r 342/512 + live 3.0r break (2,002sigma, ~4 pairs; 3.5r sealed <=3.54sigma)!",
+      "blake2s_hw25": 42,
+      "blake2s_matching25": 214,
+      "blake2b_hw25": 41,
+      "blake2b_matching25": 471,
+      "lean4_theorems": [
+        "HashFrontier.Blake3.blake_G_universal_all_width_dbd0_2bit_modular_identity",
+        "HashFrontier.Blake3.blake2s_and_blake2b_freestart_dbd0_resonance_2p5r_records"
+      ]
     }
   }
 }

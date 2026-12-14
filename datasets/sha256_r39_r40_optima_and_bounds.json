@@ -58,6 +58,10 @@
       "bound": "R=38 (L=7,s=26) & R=39 (L=8,s=27) have dim=2 with tot_hw=25, 9-word eigen-schedule; R=40 forces W[0]=0x80000000 (dim=0 at L=9,s=28); exhaustive 2^32-1 sweeps over all 4 32-dim R=40 subspaces prove min_tot >= 302 (L6_s31: 303/160, L5_s30: 302/144, L4_s29: 305/123, L3_s28: 303/104)"
     },
     {
+      "scope": "SHA256-r39 9-word sparse schedule commutator classification & NAF=6 closing tail",
+      "bound": "s1(s0(2^b))=s0(s1(2^b)) iff b in {28,29,30,31}; double commutator vanishes uniquely at b=31 (b=28 zero-carry UNSAT 0.25s; b=29,30,31 concrete modular SAT); universal 3w-bit free (W[13..15]) + 7-word W[0..6] back-compensation preserves W[16..27] & all 39 dW[0..38]; Steps 18..38 A_quiet<=18 UNSAT & NAF<=5 UNSAT -> exact global opt NAF=6 (b=31 final 16 rounds Steps 23..38 = 15.75 bits vs 17.68b for b=29, 17.88b for b=30)"
+    },
+    {
       "scope": "SHA-512 sigma_1 NAF=1->1",
       "bound": "UNSAT [drat-trim 0.204s] (min NAF_out=2; r39 s=16 q=13 min NAF_tail=4)"
     }

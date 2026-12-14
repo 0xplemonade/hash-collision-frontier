@@ -1326,6 +1326,313 @@ theorem sha256_r39_concrete_modular_9word_eigen_witness :
 #print axioms sha512_21step_full_and_22step_502bit_nearcol
 #print axioms sha512_21step_full_collision_and_dw23_dw25_zero
 #print axioms sha256_gf2_39r_sparse_eigen_schedule_and_r40_forced_w0_msb
+def w125_r39_b29_M1 : List UInt32 := [
+  0xd909f771, 0xb388d2aa, 0xe2c0f5a8, 0x38c6abd5,
+  0xc3cdbd02, 0x21ac0c54, 0xb0b396fa, 0x3607afed,
+  0xa55a363b, 0xe8286301, 0x554bd355, 0x6bdacd92,
+  0x811b4d2a, 0x34d1759a, 0x844527d3, 0xd829f3a9]
+
+def w125_r39_b29_M2 : List UInt32 := [
+  0xd909f771, 0xb388d2aa, 0xe2c0f5a8, 0x38c6abd5,
+  0xc3cdbd02, 0x21ac0c54, 0xb0b396fa, 0x3607afed,
+  0x855a363b, 0xec686b01, 0x754bd355, 0x6edbdf38,
+  0x8113592a, 0x34d1759a, 0x844527d3, 0xd829f3a9]
+
+def w125_r39_b30_M1 : List UInt32 := [
+  0xf0f356b7, 0x5ed1bfa8, 0x8bcd3c15, 0xd92bc15c,
+  0x65704172, 0xc4299dfe, 0xba1eb18d, 0xe8cc4047,
+  0xc483aa65, 0xd314bad9, 0x08a227d8, 0x4af2c132,
+  0xaccad2d0, 0xb8378aa1, 0x2944e1cc, 0x10c38411]
+
+def w125_r39_b30_M2 : List UInt32 := [
+  0xf0f356b7, 0x5ed1bfa8, 0x8bcd3c15, 0xd92bc15c,
+  0x65704172, 0xc4299dfe, 0xba1eb18d, 0xe8cc4047,
+  0x8483aa65, 0xdb94aad9, 0x48a227d8, 0x40f0e466,
+  0xacdafad0, 0xb8378aa1, 0x2944e1cc, 0x10c38411]
+
+/-- WAVE 125/126 `SHA-256` COMMUTATOR & DOUBLE-COMMUTATOR CLASSIFICATION THEOREM:
+    1. Across all `32` bit positions `b ∈ [0..31]`, first-order commutativity
+       `s1(s0(2^b)) = s0(s1(2^b))` holds **if and only if `b ∈ {28, 29, 30, 31}`**.
+    2. Second-order commutativity at `W[26]`, `s1(s0(s0(2^b))) = s0(s1(s0(2^b)))`,
+       holds **uniquely at `b = 31` (`0x80000000`)** (`hw = 0`), while `b = 29, 30`
+       have single-bit carry-absorbable defects (`0x40000000 = 2·2^29`, `0x80000000 = 2·2^30`)
+       and `b = 28` has a 2-bit defect (`0xa0000000`).
+    3. Both `b = 29` and `b = 30` lift to exact concrete modular `39`-round `SHA-256`
+       `9`-word schedules (`W[0..7] = W'[0..7]`, `W[27..38] = W'[27..38]`). -/
+theorem sha256_commutator_exact_4bits_and_double_commutator_unique_b31 :
+    (List.range 32).filter (fun b =>
+      let x : UInt32 := (1 : UInt32) <<< b.toUInt32
+      s1_32 (s0_32 x) == s0_32 (s1_32 x)) = [28, 29, 30, 31] ∧
+    (List.range 32).filter (fun b =>
+      let x : UInt32 := (1 : UInt32) <<< b.toUInt32
+      s1_32 (s0_32 x) == s0_32 (s1_32 x) &&
+      s1_32 (s0_32 (s0_32 x)) == s0_32 (s1_32 (s0_32 x))) = [31] ∧
+    (s1_32 (s0_32 (s0_32 0x10000000)) ^^^ s0_32 (s1_32 (s0_32 0x10000000))) = 0xa0000000 ∧
+    (s1_32 (s0_32 (s0_32 0x20000000)) ^^^ s0_32 (s1_32 (s0_32 0x20000000))) = 0x40000000 ∧
+    (s1_32 (s0_32 (s0_32 0x40000000)) ^^^ s0_32 (s1_32 (s0_32 0x40000000))) = 0x80000000 ∧
+    (let W1 := expand32Aux w125_r39_b29_M1 23
+     let W2 := expand32Aux w125_r39_b29_M2 23
+     (List.range 39).filter (fun t => W1.getD t 0 != W2.getD t 0) = [8, 9, 10, 11, 12, 16, 17, 24, 26]) ∧
+    (let W1 := expand32Aux w125_r39_b30_M1 23
+     let W2 := expand32Aux w125_r39_b30_M2 23
+     (List.range 39).filter (fun t => W1.getD t 0 != W2.getD t 0) = [8, 9, 10, 11, 12, 16, 17, 24, 26]) := by
+  decide
+
+private theorem bv_add_neg_self {w : Nat} (x : BitVec w) : x + -x = 0#w := by
+  rw [← BitVec.sub_eq_add_neg, BitVec.sub_self]
+
+private theorem bv_add_sub_cancel3 {w : Nat} (a b c d : BitVec w) :
+    a + b + c + (d - a - b - c) = d := by
+  have h1 : d - a - b - c = d + (-(a + b + c)) := by
+    simp only [BitVec.sub_eq_add_neg, BitVec.neg_add, BitVec.add_assoc]
+  rw [h1, ← BitVec.add_assoc, BitVec.add_comm (a + b + c) d, BitVec.add_assoc,
+      bv_add_neg_self, BitVec.add_zero]
+
+private theorem bv_eq_of_add_eq {w : Nat} {a b c d x : BitVec w}
+    (h1 : a + b + x = c) (h2 : d + x = c) : a + b = d := by
+  have h := h1.trans h2.symm
+  have h' := congrArg (fun u => u - x) h
+  simpa only [BitVec.add_sub_cancel] using h'
+
+private theorem bv_kill5 {w : Nat} (a b c d e : BitVec w) :
+    a + b + c + (d + e + -a + -e + -c) = d + b := by
+  have h1 : d + e + -a + -e + -c = (d + (e + -e)) + (-a + -c) := by ac_rfl
+  rw [h1, bv_add_neg_self, BitVec.add_zero]
+  have h2 : a + b + c + (d + (-a + -c)) = (d + b) + ((a + -a) + (c + -c)) := by ac_rfl
+  rw [h2, bv_add_neg_self, bv_add_neg_self, BitVec.add_zero, BitVec.add_zero]
+
+private theorem bv_cancel_add1 {w : Nat} {a b x : BitVec w} (h : a + x = b + x) : a = b := by
+  have h' := congrArg (fun u => u - x) h
+  simpa only [BitVec.add_sub_cancel] using h'
+
+/-- WAVE 125/126 UNIVERSAL ALL-WIDTH `3w`-BIT FREE `(W[13], W[14], W[15])` BACK-COMPENSATION
+    INVARIANCE THEOREM (`96` free bits on `SHA-256`, `192` free bits on `SHA-512`!):
+    For ANY bit width `w`, ANY expansion functions `f0, f1 : BitVec w → BitVec w`, ANY pair of
+    `39`-word `SHA-2` schedules `(W, W')` with `W[0..7] = W'[0..7]`, `W[13..15] = W'[13..15]`,
+    and `W[27..38] = W'[27..38]`, and ANY **completely arbitrary** replacement words
+    `(u13, u14, u15 : BitVec w)`, the `7`-word `O(1)` backward compensation of `U[6..0]`
+    produces a valid pair of `39`-word `SHA-2` schedules `(U, U')` satisfying:
+    1. `U[0..7] = U'[0..7]` and `U[8..12] = W[8..12]`, `U'[8..12] = W'[8..12]`;
+    2. **Exact bit-for-bit preservation of all `12` expanded words `U[16..27] = W[16..27]` and
+       `U'[16..27] = W'[16..27]`**;
+    3. **Exact preservation of all `12` trailing zeros `U[27..38] = U'[27..38]`**! -/
+theorem sha2_all_width_r39_free_w13_w14_w15_7word_backcomp_invariance {w : Nat}
+    (f0 f1 : BitVec w → BitVec w)
+    (W W' U U' : Nat → BitVec w) (u13 u14 u15 : BitVec w)
+    (hW  : ∀ t, 16 ≤ t → W  t = f1 (W  (t - 2)) + W  (t - 7) + f0 (W  (t - 15)) + W  (t - 16))
+    (hW' : ∀ t, 16 ≤ t → W' t = f1 (W' (t - 2)) + W' (t - 7) + f0 (W' (t - 15)) + W' (t - 16))
+    (hU  : ∀ t, 16 ≤ t → U  t = f1 (U  (t - 2)) + U  (t - 7) + f0 (U  (t - 15)) + U  (t - 16))
+    (hU' : ∀ t, 16 ≤ t → U' t = f1 (U' (t - 2)) + U' (t - 7) + f0 (U' (t - 15)) + U' (t - 16))
+    (hpre : ∀ t, t ≤ 7 → W t = W' t)
+    (hmid : W 13 = W' 13 ∧ W 14 = W' 14 ∧ W 15 = W' 15)
+    (htail : ∀ t, 27 ≤ t → t ≤ 38 → W t = W' t)
+    (hU7_12  : ∀ t, 7 ≤ t → t ≤ 12 → U  t = W  t)
+    (hU'7_12 : ∀ t, 7 ≤ t → t ≤ 12 → U' t = W' t)
+    (hU13_15  : U 13 = u13 ∧ U 14 = u14 ∧ U 15 = u15)
+    (hU'13_15 : U' 13 = u13 ∧ U' 14 = u14 ∧ U' 15 = u15)
+    (hU6 : U 6 = W 22 - f1 (W 20) - u15 - f0 (W 7))
+    (hU5 : U 5 = W 21 - f1 (W 19) - u14 - f0 (U 6))
+    (hU4 : U 4 = W 20 - f1 (W 18) - u13 - f0 (U 5))
+    (hU3 : U 3 = W 19 - f1 (W 17) - W 12 - f0 (U 4))
+    (hU2 : U 2 = W 18 - f1 (W 16) - W 11 - f0 (U 3))
+    (hU1 : U 1 = W 17 - f1 u15    - W 10 - f0 (U 2))
+    (hU0 : U 0 = W 16 - f1 u14    - W 9  - f0 (U 1))
+    (hU'eq : ∀ t, t ≤ 6 → U' t = U t)
+    (hW18_22 : W 18 = W' 18 ∧ W 19 = W' 19 ∧ W 20 = W' 20 ∧ W 21 = W' 21 ∧ W 22 = W' 22) :
+    (∀ t, 16 ≤ t → t ≤ 27 → U t = W t ∧ U' t = W' t) ∧
+    (∀ t, 27 ≤ t → t ≤ 38 → U t = U' t) := by
+  have hU7  : U  7  = W  7  := hU7_12  7  (by omega) (by omega)
+  have hU8  : U  8  = W  8  := hU7_12  8  (by omega) (by omega)
+  have hU9  : U  9  = W  9  := hU7_12  9  (by omega) (by omega)
+  have hU10 : U  10 = W  10 := hU7_12  10 (by omega) (by omega)
+  have hU11 : U  11 = W  11 := hU7_12  11 (by omega) (by omega)
+  have hU12 : U  12 = W  12 := hU7_12  12 (by omega) (by omega)
+  have hU'7  : U' 7  = W' 7  := hU'7_12 7  (by omega) (by omega)
+  have hU'8  : U' 8  = W' 8  := hU'7_12 8  (by omega) (by omega)
+  have hU'9  : U' 9  = W' 9  := hU'7_12 9  (by omega) (by omega)
+  have hU'10 : U' 10 = W' 10 := hU'7_12 10 (by omega) (by omega)
+  have hU'11 : U' 11 = W' 11 := hU'7_12 11 (by omega) (by omega)
+  have hU'12 : U' 12 = W' 12 := hU'7_12 12 (by omega) (by omega)
+  have eU16 : U 16 = W 16 := by
+    rw [hU 16 (by omega), hU13_15.2.1, hU9, hU0]; exact bv_add_sub_cancel3 _ _ _ _
+  have eU17 : U 17 = W 17 := by
+    rw [hU 17 (by omega), hU13_15.2.2, hU10, hU1]; exact bv_add_sub_cancel3 _ _ _ _
+  have eU18 : U 18 = W 18 := by
+    rw [hU 18 (by omega), eU16, hU11, hU2]; exact bv_add_sub_cancel3 _ _ _ _
+  have eU19 : U 19 = W 19 := by
+    rw [hU 19 (by omega), eU17, hU12, hU3]; exact bv_add_sub_cancel3 _ _ _ _
+  have eU20 : U 20 = W 20 := by
+    rw [hU 20 (by omega), eU18, hU13_15.1, hU4]; exact bv_add_sub_cancel3 _ _ _ _
+  have eU21 : U 21 = W 21 := by
+    rw [hU 21 (by omega), eU19, hU13_15.2.1, hU5]; exact bv_add_sub_cancel3 _ _ _ _
+  have eU22 : U 22 = W 22 := by
+    rw [hU 22 (by omega), eU20, hU13_15.2.2, hU7, hU6]; exact bv_add_sub_cancel3 _ _ _ _
+  have eU'16 : U' 16 = W' 16 := by
+    rw [hU' 16 (by omega), hW' 16 (by omega), hU'13_15.2.1, hU'9, hU'eq 1 (by omega), hU'eq 0 (by omega), hU0]
+    have hw16 := hW 16 (by omega)
+    rw [hw16, hpre 0 (by omega), hpre 1 (by omega), hmid.2.1]
+    have h1 := bv_kill5 (f1 u14) (W' 9) (f0 (U 1)) (f1 (W' 14) + f0 (W' 1) + W' 0) (W 9)
+    simp only [BitVec.sub_eq_add_neg] at h1 ⊢
+    rw [show f1 (W' 14) + W 9 + f0 (W' 1) + W' 0 = (f1 (W' 14) + f0 (W' 1) + W' 0) + W 9 by ac_rfl]
+    rw [show f1 (W' 14) + W' 9 + f0 (W' 1) + W' 0 = (f1 (W' 14) + f0 (W' 1) + W' 0) + W' 9 by ac_rfl]
+    exact h1
+  have eU'17 : U' 17 = W' 17 := by
+    rw [hU' 17 (by omega), hW' 17 (by omega), hU'13_15.2.2, hU'10, hU'eq 2 (by omega), hU'eq 1 (by omega), hU1]
+    have hw17 := hW 17 (by omega)
+    rw [hw17, hpre 1 (by omega), hpre 2 (by omega), hmid.2.2]
+    have h1 := bv_kill5 (f1 u15) (W' 10) (f0 (U 2)) (f1 (W' 15) + f0 (W' 2) + W' 1) (W 10)
+    simp only [BitVec.sub_eq_add_neg] at h1 ⊢
+    rw [show f1 (W' 15) + W 10 + f0 (W' 2) + W' 1 = (f1 (W' 15) + f0 (W' 2) + W' 1) + W 10 by ac_rfl]
+    rw [show f1 (W' 15) + W' 10 + f0 (W' 2) + W' 1 = (f1 (W' 15) + f0 (W' 2) + W' 1) + W' 10 by ac_rfl]
+    exact h1
+  have h18eq : f1 (W' 16) + W' 11 = f1 (W 16) + W 11 := by
+    have hw18 : W 18 = f1 (W 16) + W 11 + f0 (W 3) + W 2 := hW 18 (by omega)
+    have hw'18 : W' 18 = f1 (W' 16) + W' 11 + f0 (W' 3) + W' 2 := hW' 18 (by omega)
+    rw [hpre 2 (by omega), hpre 3 (by omega), hW18_22.1] at hw18
+    exact bv_cancel_add1 (x := f0 (W' 3) + W' 2) (by
+      rw [show f1 (W' 16) + W' 11 + (f0 (W' 3) + W' 2) = W' 18 by rw [hw'18]; ac_rfl]
+      rw [show f1 (W 16) + W 11 + (f0 (W' 3) + W' 2) = W' 18 by rw [hw18]; ac_rfl])
+  have h19eq : f1 (W' 17) + W' 12 = f1 (W 17) + W 12 := by
+    have hw19 : W 19 = f1 (W 17) + W 12 + f0 (W 4) + W 3 := hW 19 (by omega)
+    have hw'19 : W' 19 = f1 (W' 17) + W' 12 + f0 (W' 4) + W' 3 := hW' 19 (by omega)
+    rw [hpre 3 (by omega), hpre 4 (by omega), hW18_22.2.1] at hw19
+    exact bv_cancel_add1 (x := f0 (W' 4) + W' 3) (by
+      rw [show f1 (W' 17) + W' 12 + (f0 (W' 4) + W' 3) = W' 19 by rw [hw'19]; ac_rfl]
+      rw [show f1 (W 17) + W 12 + (f0 (W' 4) + W' 3) = W' 19 by rw [hw19]; ac_rfl])
+  have eU'18 : U' 18 = W' 18 := by
+    rw [hU' 18 (by omega), eU'16, hU'11, h18eq, hU'eq 3 (by omega), hU'eq 2 (by omega), hU2, ← hW18_22.1]
+    exact bv_add_sub_cancel3 _ _ _ _
+  have eU'19 : U' 19 = W' 19 := by
+    rw [hU' 19 (by omega), eU'17, hU'12, h19eq, hU'eq 4 (by omega), hU'eq 3 (by omega), hU3, ← hW18_22.2.1]
+    exact bv_add_sub_cancel3 _ _ _ _
+  have eU'20 : U' 20 = W' 20 := by
+    rw [hU' 20 (by omega), eU'18, ← hW18_22.1, hU'13_15.1, hU'eq 5 (by omega), hU'eq 4 (by omega), hU4, ← hW18_22.2.2.1]
+    exact bv_add_sub_cancel3 _ _ _ _
+  have eU'21 : U' 21 = W' 21 := by
+    rw [hU' 21 (by omega), eU'19, ← hW18_22.2.1, hU'13_15.2.1, hU'eq 6 (by omega), hU'eq 5 (by omega), hU5, ← hW18_22.2.2.2.1]
+    exact bv_add_sub_cancel3 _ _ _ _
+  have eU'22 : U' 22 = W' 22 := by
+    rw [hU' 22 (by omega), eU'20, ← hW18_22.2.2.1, hU'13_15.2.2, hU'7, ← hpre 7 (by omega), hU'eq 6 (by omega), hU6, ← hW18_22.2.2.2.2]
+    exact bv_add_sub_cancel3 _ _ _ _
+  have eU23  : U  23 = W  23 := by rw [hU  23 (by omega), hW  23 (by omega), eU21,  eU16,  hU8,  hU7]
+  have eU'23 : U' 23 = W' 23 := by rw [hU' 23 (by omega), hW' 23 (by omega), eU'21, eU'16, hU'8, hU'7]
+  have eU24  : U  24 = W  24 := by rw [hU  24 (by omega), hW  24 (by omega), eU22,  eU17,  hU9,  hU8]
+  have eU'24 : U' 24 = W' 24 := by rw [hU' 24 (by omega), hW' 24 (by omega), eU'22, eU'17, hU'9, hU'8]
+  have eU25  : U  25 = W  25 := by rw [hU  25 (by omega), hW  25 (by omega), eU23,  eU18,  hU10, hU9]
+  have eU'25 : U' 25 = W' 25 := by rw [hU' 25 (by omega), hW' 25 (by omega), eU'23, eU'18, hU'10, hU'9]
+  have eU26  : U  26 = W  26 := by rw [hU  26 (by omega), hW  26 (by omega), eU24,  eU19,  hU11, hU10]
+  have eU'26 : U' 26 = W' 26 := by rw [hU' 26 (by omega), hW' 26 (by omega), eU'24, eU'19, hU'11, hU'10]
+  have eU27  : U  27 = W  27 := by rw [hU  27 (by omega), hW  27 (by omega), eU25,  eU20,  hU12, hU11]
+  have eU'27 : U' 27 = W' 27 := by rw [hU' 27 (by omega), hW' 27 (by omega), eU'25, eU'20, hU'12, hU'11]
+  have eq27 : U 27 = U' 27 := by rw [eU27, eU'27]; exact htail 27 (by omega) (by omega)
+  have eq28 : U 28 = U' 28 := by
+    rw [hU 28 (by omega), hU' 28 (by omega), eU26, eU'26, eU21, eU'21, hU13_15.1, hU'13_15.1, hU12, hU'12]
+    have h28 : W 28 = W' 28 := htail 28 (by omega) (by omega)
+    rw [hW 28 (by omega), hW' 28 (by omega), hmid.1] at h28
+    have hsum : f1 (W 26) + W 21 + W 12 = f1 (W' 26) + W' 21 + W' 12 := bv_cancel_add1 (x := f0 (W' 13)) (by
+      rw [show f1 (W 26) + W 21 + W 12 + f0 (W' 13) = f1 (W 26) + W 21 + f0 (W' 13) + W 12 by ac_rfl]
+      rw [show f1 (W' 26) + W' 21 + W' 12 + f0 (W' 13) = f1 (W' 26) + W' 21 + f0 (W' 13) + W' 12 by ac_rfl]
+      exact h28)
+    rw [show f1 (W 26) + W 21 + f0 u13 + W 12 = (f1 (W 26) + W 21 + W 12) + f0 u13 by ac_rfl]
+    rw [show f1 (W' 26) + W' 21 + f0 u13 + W' 12 = (f1 (W' 26) + W' 21 + W' 12) + f0 u13 by ac_rfl]
+    rw [hsum]
+  have eq29 : U 29 = U' 29 := by
+    rw [hU 29 (by omega), hU' 29 (by omega), eq27, eU22, eU'22, hW18_22.2.2.2.2, hU13_15.2.1, hU'13_15.2.1, hU13_15.1, hU'13_15.1]
+  have eq30 : U 30 = U' 30 := by
+    rw [hU 30 (by omega), hU' 30 (by omega), eq28, eU23, eU'23, hU13_15.2.2, hU'13_15.2.2, hU13_15.2.1, hU'13_15.2.1]
+    have h30 : W 30 = W' 30 := htail 30 (by omega) (by omega)
+    rw [hW 30 (by omega), hW' 30 (by omega), htail 28 (by omega) (by omega), hmid.2.2, hmid.2.1] at h30
+    have h23 : W 23 = W' 23 := bv_cancel_add1 (x := f1 (W' 28) + f0 (W' 15) + W' 14) (by
+      rw [show W 23 + (f1 (W' 28) + f0 (W' 15) + W' 14) = f1 (W' 28) + W 23 + f0 (W' 15) + W' 14 by ac_rfl]
+      rw [show W' 23 + (f1 (W' 28) + f0 (W' 15) + W' 14) = f1 (W' 28) + W' 23 + f0 (W' 15) + W' 14 by ac_rfl]
+      exact h30)
+    rw [h23]
+  have eq31 : U 31 = U' 31 := by
+    rw [hU 31 (by omega), hU' 31 (by omega), eq29, eU24, eU'24, eU16, eU'16, hU13_15.2.2, hU'13_15.2.2]
+    have h31 : W 31 = W' 31 := htail 31 (by omega) (by omega)
+    rw [hW 31 (by omega), hW' 31 (by omega), htail 29 (by omega) (by omega), hmid.2.2] at h31
+    have hsum : W 24 + f0 (W 16) = W' 24 + f0 (W' 16) := bv_cancel_add1 (x := f1 (W' 29) + W' 15) (by
+      rw [show W 24 + f0 (W 16) + (f1 (W' 29) + W' 15) = f1 (W' 29) + W 24 + f0 (W 16) + W' 15 by ac_rfl]
+      rw [show W' 24 + f0 (W' 16) + (f1 (W' 29) + W' 15) = f1 (W' 29) + W' 24 + f0 (W' 16) + W' 15 by ac_rfl]
+      exact h31)
+    rw [show f1 (U' 29) + W 24 + f0 (W 16) + u15 = f1 (U' 29) + (W 24 + f0 (W 16)) + u15 by ac_rfl]
+    rw [show f1 (U' 29) + W' 24 + f0 (W' 16) + u15 = f1 (U' 29) + (W' 24 + f0 (W' 16)) + u15 by ac_rfl]
+    rw [hsum]
+  have eq32 : U 32 = U' 32 := by
+    rw [hU 32 (by omega), hU' 32 (by omega), eq30, eU25, eU'25, eU17, eU'17, eU16, eU'16]
+    have h32 : W 32 = W' 32 := htail 32 (by omega) (by omega)
+    rw [hW 32 (by omega), hW' 32 (by omega), htail 30 (by omega) (by omega)] at h32
+    have hsum : W 25 + f0 (W 17) + W 16 = W' 25 + f0 (W' 17) + W' 16 := bv_cancel_add1 (x := f1 (W' 30)) (by
+      rw [show W 25 + f0 (W 17) + W 16 + f1 (W' 30) = f1 (W' 30) + W 25 + f0 (W 17) + W 16 by ac_rfl]
+      rw [show W' 25 + f0 (W' 17) + W' 16 + f1 (W' 30) = f1 (W' 30) + W' 25 + f0 (W' 17) + W' 16 by ac_rfl]
+      exact h32)
+    rw [show f1 (U' 30) + W 25 + f0 (W 17) + W 16 = f1 (U' 30) + (W 25 + f0 (W 17) + W 16) by ac_rfl]
+    rw [show f1 (U' 30) + W' 25 + f0 (W' 17) + W' 16 = f1 (U' 30) + (W' 25 + f0 (W' 17) + W' 16) by ac_rfl]
+    rw [hsum]
+  have eq33 : U 33 = U' 33 := by
+    rw [hU 33 (by omega), hU' 33 (by omega), eq31, eU26, eU'26, eU18, eU'18, eU17, eU'17, hW18_22.1]
+    have h33 : W 33 = W' 33 := htail 33 (by omega) (by omega)
+    rw [hW 33 (by omega), hW' 33 (by omega), htail 31 (by omega) (by omega), hW18_22.1] at h33
+    have hsum : W 26 + W 17 = W' 26 + W' 17 := bv_cancel_add1 (x := f1 (W' 31) + f0 (W' 18)) (by
+      rw [show W 26 + W 17 + (f1 (W' 31) + f0 (W' 18)) = f1 (W' 31) + W 26 + f0 (W' 18) + W 17 by ac_rfl]
+      rw [show W' 26 + W' 17 + (f1 (W' 31) + f0 (W' 18)) = f1 (W' 31) + W' 26 + f0 (W' 18) + W' 17 by ac_rfl]
+      exact h33)
+    rw [show f1 (U' 31) + W 26 + f0 (W' 18) + W 17 = (f1 (U' 31) + f0 (W' 18)) + (W 26 + W 17) by ac_rfl]
+    rw [show f1 (U' 31) + W' 26 + f0 (W' 18) + W' 17 = (f1 (U' 31) + f0 (W' 18)) + (W' 26 + W' 17) by ac_rfl]
+    rw [hsum]
+  have eq34 : U 34 = U' 34 := by
+    rw [hU 34 (by omega), hU' 34 (by omega), eq32, eq27, eU19, eU'19, eU18, eU'18, hW18_22.1, hW18_22.2.1]
+  have eq35 : U 35 = U' 35 := by
+    rw [hU 35 (by omega), hU' 35 (by omega), eq33, eq28, eU20, eU'20, eU19, eU'19, hW18_22.2.1, hW18_22.2.2.1]
+  have eq36 : U 36 = U' 36 := by
+    rw [hU 36 (by omega), hU' 36 (by omega), eq34, eq29, eU21, eU'21, eU20, eU'20, hW18_22.2.2.1, hW18_22.2.2.2.1]
+  have eq37 : U 37 = U' 37 := by
+    rw [hU 37 (by omega), hU' 37 (by omega), eq35, eq30, eU22, eU'22, eU21, eU'21, hW18_22.2.2.2.1, hW18_22.2.2.2.2]
+  have eq38 : U 38 = U' 38 := by
+    rw [hU 38 (by omega), hU' 38 (by omega), eq36, eq31, eU23, eU'23, eU22, eU'22, hW18_22.2.2.2.2]
+    have h38 : W 38 = W' 38 := htail 38 (by omega) (by omega)
+    rw [hW 38 (by omega), hW' 38 (by omega), htail 36 (by omega) (by omega), htail 31 (by omega) (by omega), hW18_22.2.2.2.2] at h38
+    have hf23 : f0 (W 23) = f0 (W' 23) := bv_cancel_add1 (x := f1 (W' 36) + W' 31 + W' 22) (by
+      rw [show f0 (W 23) + (f1 (W' 36) + W' 31 + W' 22) = f1 (W' 36) + W' 31 + f0 (W 23) + W' 22 by ac_rfl]
+      rw [show f0 (W' 23) + (f1 (W' 36) + W' 31 + W' 22) = f1 (W' 36) + W' 31 + f0 (W' 23) + W' 22 by ac_rfl]
+      exact h38)
+    rw [hf23]
+  constructor
+  · intro t hlo hhi
+    rcases (by omega : t = 16 ∨ t = 17 ∨ t = 18 ∨ t = 19 ∨ t = 20 ∨ t = 21 ∨
+                        t = 22 ∨ t = 23 ∨ t = 24 ∨ t = 25 ∨ t = 26 ∨ t = 27) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · exact ⟨eU16, eU'16⟩
+    · exact ⟨eU17, eU'17⟩
+    · exact ⟨eU18, eU'18⟩
+    · exact ⟨eU19, eU'19⟩
+    · exact ⟨eU20, eU'20⟩
+    · exact ⟨eU21, eU'21⟩
+    · exact ⟨eU22, eU'22⟩
+    · exact ⟨eU23, eU'23⟩
+    · exact ⟨eU24, eU'24⟩
+    · exact ⟨eU25, eU'25⟩
+    · exact ⟨eU26, eU'26⟩
+    · exact ⟨eU27, eU'27⟩
+  · intro t hlo hhi
+    rcases (by omega : t = 27 ∨ t = 28 ∨ t = 29 ∨ t = 30 ∨ t = 31 ∨ t = 32 ∨
+                        t = 33 ∨ t = 34 ∨ t = 35 ∨ t = 36 ∨ t = 37 ∨ t = 38) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · exact eq27
+    · exact eq28
+    · exact eq29
+    · exact eq30
+    · exact eq31
+    · exact eq32
+    · exact eq33
+    · exact eq34
+    · exact eq35
+    · exact eq36
+    · exact eq37
+    · exact eq38
+
 #print axioms sha256_r39_concrete_modular_9word_eigen_witness
+#print axioms sha256_commutator_exact_4bits_and_double_commutator_unique_b31
+#print axioms sha2_all_width_r39_free_w13_w14_w15_7word_backcomp_invariance
 
 end HashFrontier.Sha2

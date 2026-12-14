@@ -5,7 +5,7 @@ A compact, zero-cruft cryptanalyst's toolkit for four reduced-round collision-re
 Every file is organized by target — zero historical stepping stones, zero duplicated definitions, zero external Lean packages, and zero trust required:
 
 - **Start here:** **[`GUIDE.md`](GUIDE.md)** opens with a 1-screen **Frontier Scorecard** (proved dead ends, current best live records, strongest open attack vectors, and exact commands to run).
-- **Machine-checked proofs (`proofs/`):** `5` target-aligned Lean `4.34.1` modules (`73` `#print axioms` headline theorems, `0 sorry`, `0 native_decide`).
+- **Machine-checked proofs (`proofs/`):** `5` target-aligned Lean `4.34.1` modules (`74` `#print axioms` headline theorems, `0 sorry`, `0 native_decide`).
 - **Standalone tools (`tools/`):** `5` zero-dependency solvers, `drat-trim` certifiers, and OpenMP sweepers.
 - **Verified data (`datasets/`):** machine-readable bounds, witnesses, and `15` reproducible `drat-trim` (`s VERIFIED`) receipts.
 
@@ -14,7 +14,7 @@ Every file is organized by target — zero historical stepping stones, zero dupl
 ## Quick Verification
 
 ```bash
-./verify_all.sh              # Compiles all 5 Lean 4.34.1 proof modules (73 checked theorems, 0 sorry)
+./verify_all.sh              # Compiles all 5 Lean 4.34.1 proof modules (74 checked theorems, 0 sorry)
                              # + runs KAT, truth-table, & solver self-tests on all 5 tools + C sweeper
 ./verify_all.sh --with-sat   # Also replays live drat-trim UNSAT certificates + 3r-locked 4r SHA3-256 collisions
                              # (requires kissat/cadical and optionally drat-trim in PATH)
@@ -27,7 +27,7 @@ Every file is organized by target — zero historical stepping stones, zero dupl
 | Path | What it provides |
 |---|---|
 | [`GUIDE.md`](GUIDE.md) | Day-1 Cryptanalyst's Briefing: 1-screen Frontier Scorecard, proved dead ends, exact hypothesis boundaries, and open escape hatches |
-| [`proofs/Blake3.lean`](proofs/Blake3.lean) | **16 checked theorems (`0.9 s`):** all-width symbolic `G`-bijection & zero-`(a,b)` obstruction, universal all-width all-rotation `G(a,-1,0,0;-a,0)` Bitwise-NOT Identity, **universal all-width all-CV `RFC 7693` `BLAKE2b`/`BLAKE2s` `1.5r` full-state collision (`blake2_difflen_1p5r_universal_full_state_collision`)**, `MSG_PERM` col-skip census, universal `1.0r` `BLAKE3` diff-length family, universal `G_4+G_6` shared-fold partition, & current-best witnesses (`BLAKE3` `1.5r` `256/256`, `2.0r` `226/256`, `3.0r` `FREE-16` `512/512` + `3.5r` `238/256`; **`BLAKE2b` `1.5r` `1,024/1,024` + `2.0r` `484/512` [`hw = 28`, `2^{-358.94}`]**; **`BLAKE2s` `1.5r` `512/512` + `2.0r` `228/256` [`hw = 28`, `2^{-131.97}`]**) |
+| [`proofs/Blake3.lean`](proofs/Blake3.lean) | **17 checked theorems (`0.9 s`):** all-width symbolic `G`-bijection & zero-`(a,b)` obstruction, universal all-width all-rotation `G(a,-1,0,0;-a,0)` Bitwise-NOT Identity, universal all-width all-CV `RFC 7693` `BLAKE2` `1.5r` full-state collision, **universal all-width zero-carry `G(Δmx=+1)` exact `14`-bit propagation (`blake2_G_zero_carry_exact_14bit_diff`)**, `MSG_PERM` col-skip census, universal `1.0r` `BLAKE3` diff-length family, universal `G_4+G_6` shared-fold partition, & current-best witnesses (`BLAKE3` `1.5r` `256/256`, `2.0r` `226/256`, `3.0r` `FREE-16` `512/512` + `3.5r` `238/256`; **`BLAKE2b` triple-stage `1.5r` `1,024/1,024` + `2.0r` `484/512` + `2.5r` `393/512`**; `BLAKE2s` `1.5r` `512/512` + `2.0r` `228/256`) |
 | [`proofs/Sha2ScheduleAndRecords.lean`](proofs/Sha2ScheduleAndRecords.lean) | **21 checked theorems (`4.8 s`):** universal all-width `16`-zero rigidity & `q=14` forced re-ignition, universal `L_min = 9` local-collision bound, universal automatic `ΔW[25]=0` & bijective `W[24]` linearity in `W[10]`, universal fixed-point trailing-zero ceiling `tz < r2` (`SHA-512 tz ≤ 7`, `SHA-256 tz ≤ 17`), explicit `GF(2)` `σ1` inverses (`SHA-256` & `SHA-512`), optimal `r39` (`NAF=3`) & `r40` (`NAF=6`) schedules, `24`-step `SHA-256` (`dW[25]=dW[26]=0`), & `21`-step `SHA-512` (`502/512` `22`-step + `dW[23]=dW[25]=0` `31/80`-step witness) |
 | [`proofs/Sha2DoubleClaw.lean`](proofs/Sha2DoubleClaw.lean) | **6 checked theorems (`1.1 s`):** all-width 9-step Standard-IV connector, disjoint-support modular `Ch` neutral-bit invariance, `E[5]+E[6]+E[7]` neutral absorption, all-width `dW[16..17]` modular-difference invariance, & `r40 s=17, q=15` tail `L_min = 9` impossibility |
 | [`proofs/Keccak.lean`](proofs/Keccak.lean) | **22 checked theorems:** universal same-column `θ`-cancellation, universal half-lane symmetry invariance, `RC[3]` weight-`1` asymmetry, `χ_5` Row-0 `L4` obstruction, `0/8` (`f[1600]`) & `0/20` (`f[800]`) anti-chaining, `32,768`-branch `5r` obstruction, **exhaustive `800`-branch `2`-bit `ker(θ)` `5r` exact floor `hw ≥ 2`**, unique magic lane `(3,1)` (`α = 16`), & current-best witnesses (`4r` full + `5r` `249/256` on FIPS 202 `SHA3-256`, **`5r` `254/256` [`hw = 2`, `2^{-240.99}`] on `TurboSHAKE128`**, `1`-block `d4=9` floor & `2`-block arbitrary-`C_1` `100%`-sym `A_2`) |

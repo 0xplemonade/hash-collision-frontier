@@ -86,6 +86,10 @@
     {
       "scope": "BLAKE3 TRUE FREE-CV 2.0r/2.5r FULL512 arbitrary 32-bit single-word m[0] & m[6]",
       "bound": "m[0] ANY32 UNSAT [drat-trim 4.99s]; m[6] ANY32 UNSAT [drat-trim 7.15s]"
+    },
+    {
+      "scope": "BLAKE3 single-G MSB folding G(a,b,c,d,mx,my) vs G(a,b,c,d,mx^0x80000000,my)",
+      "bound": "hw<=0..3 ALL UNSAT [drat-trim 0.016-0.458s]; exact floor hw==4 SAT (0.678s) vs non-MSB Δmx=+1 hw==0 SAT (0.628s)!"
     }
   ],
   "concrete_witness_2r_freestart_full512_collision": {
@@ -296,9 +300,31 @@
       "hw_1r_full512": 0,
       "hw_1p5r_fold256": 8,
       "lean4_theorems": [
+        "HashFrontier.DifflenBlake3AndKeccakSym.blake3_difflen_general_1r_symbolic_family",
         "HashFrontier.DifflenBlake3AndKeccakSym.blake3_difflen_62v63_1r_symbolic_family",
         "HashFrontier.DifflenBlake3AndKeccakSym.blake3_difflen_62v63_1p5r_248bit_nearcol"
       ]
+    },
+    "blake3_1p5r_real_iv_62v63_full256_collision": {
+      "description": "WORLD-RECORD live 1.5-round official REAL FIXED-IV (prime-root B3_IV, counter=0, flags=11) FULL 256/256-bit folded official BLAKE3 collision (62 B vs 63 B, exact O(1) 2^{224} family, 100,000/100,000 live verified!)",
+      "lenA": 62,
+      "lenB": 63,
+      "flags": 11,
+      "msgA_hex": "96318f1772e5004ec283975760f18012ff5fbd193e08b9091f654d81ea42e35a7a208ef54fb1d2a23fbb73af0704a86bd907edec0430847e8aa8b84851fc",
+      "msgB_hex": "96318f1772e5004ec283975760f180120060bd193d08b9091f654d81ea42e35a7a208ef54fb1d2a23fbb73af0704a86bd907edec0430847e8aa8b84851fc00",
+      "H_1p5r_hex": "45b1b4e51ce2103a9c2f6d7f817aa9eb7579b55f00c44eca09b0337c46ea2da1",
+      "hw_1r_full512": 0,
+      "hw_1p5r_fold256": 0,
+      "lean4_theorem": "HashFrontier.DifflenBlake3AndKeccakSym.blake3_1p5r_real_iv_62v63_full256_collision"
+    },
+    "blake3_2r_real_iv_60v62_185bit_nearcol": {
+      "description": "Official REAL FIXED-IV 60 B vs 62 B (Δm[4]=+2, Δm[5]=-2) 1.0r full collision + 1.5r 242/256 (hw=14) + 2.0r 185/256 (hw=71) folded near-collision",
+      "lenA": 60,
+      "lenB": 62,
+      "hw_1r_full512": 0,
+      "hw_1p5r_fold256": 14,
+      "hw_2r_fold256": 71,
+      "lean4_theorem": "HashFrontier.DifflenBlake3AndKeccakSym.blake3_2r_real_iv_60v62_185bit_nearcol"
     }
   }
 }

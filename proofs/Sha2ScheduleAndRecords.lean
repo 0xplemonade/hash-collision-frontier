@@ -1231,6 +1231,79 @@ theorem sha512_21step_full_collision_and_dw23_dw25_zero :
      [16, 17, 18, 19, 20, 23, 25].all (fun t => W1.getD t 0 == W2.getD t 0) = true) := by
   decide
 
+def expand32GF2Aux (w : List UInt32) : Nat → List UInt32
+  | 0 => w
+  | k + 1 =>
+    let t := w.length
+    let nw := ((s1_32 (w.getD (t - 2) 0) ^^^ w.getD (t - 7) 0) ^^^
+                s0_32 (w.getD (t - 15) 0)) ^^^ w.getD (t - 16) 0
+    expand32GF2Aux (w ++ [nw]) k
+
+def w121_r39_gf2_init : List UInt32 := [
+  0x00000000, 0x00000000, 0x00000000, 0x00000000,
+  0x00000000, 0x00000000, 0x00000000, 0x00000000,
+  0x80000000, 0x11002000, 0x80000000, 0x14044aa8,
+  0x00205000, 0x00000000, 0x00000000, 0x00000000]
+
+def w121_r40_gf2_init : List UInt32 := [
+  0x80000000, 0x00000000, 0x00000000, 0x00000000,
+  0x00000000, 0x00000000, 0x00000000, 0x00000000,
+  0x00000000, 0x80000000, 0x11002000, 0x80000000,
+  0x14044aa8, 0x00205000, 0x00000000, 0x00000000]
+
+/-- WAVE 121/122 PHASE-TRANSITION THEOREM (`SHA256-r39` vs `SHA256-r40`):
+    1. Over `GF(2)`, `w121_r39_gf2_init` expands to a `39`-round schedule with `8` leading
+       zeros `W[0..7] = 0`, `12` trailing zeros `W[27..38] = 0`, exact `9`-word active
+       support `[8, 9, 10, 11, 12, 16, 17, 24, 26]`, and total Hamming weight `25`.
+    2. Shifting this eigen-schedule right by one step into `40` rounds (`W[1..8] = 0`,
+       `W[9] = 0x80000000`, `W[14] = 0`) satisfies `W[16] = 0` **if and only if
+       `W[0] = 0x80000000`** (universally over all `w0 : BitVec 32`), breaking the zero
+       prefix while zeroing `W[28..39]`. -/
+theorem sha256_gf2_39r_sparse_eigen_schedule_and_r40_forced_w0_msb :
+    (let W39 := expand32GF2Aux w121_r39_gf2_init 23
+     (List.range 39).filter (fun i => W39.getD i 0 != 0) = [8, 9, 10, 11, 12, 16, 17, 24, 26] ∧
+     W39.foldl (fun acc x => acc + pop32u x) 0 = 25) ∧
+    (∀ w0 : BitVec 32,
+      (((s1 0#32 ^^^ 0x80000000#32) ^^^ s0 0#32) ^^^ w0 = 0#32) ↔ w0 = 0x80000000#32) ∧
+    (let W40 := expand32GF2Aux w121_r40_gf2_init 24
+     (List.range 40).filter (fun i => W40.getD i 0 != 0) = [0, 9, 10, 11, 12, 13, 17, 18, 25, 27]) := by
+  refine ⟨by decide, ?_, by decide⟩
+  intro w0
+  have hs1 : s1 0#32 = 0#32 := by decide
+  have hs0 : s0 0#32 = 0#32 := by decide
+  rw [hs1, hs0, BitVec.zero_xor, BitVec.xor_zero]
+  constructor
+  · intro h
+    have h1 := congrArg (fun x => 0x80000000#32 ^^^ x) h
+    rw [← BitVec.xor_assoc, BitVec.xor_self, BitVec.zero_xor, BitVec.xor_zero] at h1
+    exact h1
+  · intro h
+    rw [h, BitVec.xor_self]
+
+def w121_r39_M1 : List UInt32 := [
+  0x3d7d912c, 0x97758e39, 0x2ca345e7, 0x9ebbe121,
+  0x4f609ebc, 0x63e74c61, 0x599b8cb9, 0xbbebef4d,
+  0xbcfceff7, 0x7e87ff4c, 0xdfbebd9d, 0xbe948cfc,
+  0x9b52ac7c, 0xbd1882bb, 0xd2cd334b, 0xf7b363fa]
+
+def w121_r39_M2 : List UInt32 := [
+  0x3d7d912c, 0x97758e39, 0x2ca345e7, 0x9ebbe121,
+  0x4f609ebc, 0x63e74c61, 0x599b8cb9, 0xbbebef4d,
+  0x3cfceff7, 0x6f87df4c, 0x5fbebd9d, 0xaa90c654,
+  0x9b72fc7c, 0xbd1882bb, 0xd2cd334b, 0xf7b363fa]
+
+/-- WAVE 121/122 CONCRETE MODULAR `SHA256-r39` WITNESS: Exact concrete modular FIPS 180-4
+    `39`-round message pair `(w121_r39_M1, w121_r39_M2)` lifting `w121_r39_gf2_init` with
+    zero carry bleed across all `39` steps (`W1[0..7] = W2[0..7]`, `9` active words
+    `{8,9,10,11,12,16,17,24,26}`, `tot_hw = 25`, and `12` trailing zeros `W1[27..38] = W2[27..38]`). -/
+theorem sha256_r39_concrete_modular_9word_eigen_witness :
+    w121_r39_M1 ≠ w121_r39_M2 ∧
+    (let W1 := expand32Aux w121_r39_M1 23
+     let W2 := expand32Aux w121_r39_M2 23
+     let Wg := expand32GF2Aux w121_r39_gf2_init 23
+     (List.range 39).all (fun t => (W1.getD t 0 ^^^ W2.getD t 0) == Wg.getD t 0) = true) := by
+  decide
+
 #print axioms sha2_q14_forced_reignition
 #print axioms sha2_16_zeros_forces_equal_fwd
 #print axioms sha2_16_zeros_forces_equal_bwd
@@ -1252,5 +1325,7 @@ theorem sha512_21step_full_collision_and_dw23_dw25_zero :
 #print axioms sha256_s0_fixed_point_no_tz_ge_18
 #print axioms sha512_21step_full_and_22step_502bit_nearcol
 #print axioms sha512_21step_full_collision_and_dw23_dw25_zero
+#print axioms sha256_gf2_39r_sparse_eigen_schedule_and_r40_forced_w0_msb
+#print axioms sha256_r39_concrete_modular_9word_eigen_witness
 
 end HashFrontier.Sha2

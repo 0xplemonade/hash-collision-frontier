@@ -15,5 +15,8 @@ BLAKE2s-r2	single_G_d1_out_hw13_floor	UNSAT	s VERIFIED	4.92	python3 tools/blake3
 SHA256-r39	s16_q13_NAF2	UNSAT	s VERIFIED	1.63	python3 tools/sha2_naf_schedule_sat.py --arch sha256 --rounds 39 --quiet-start 16 --quiet-len 13 --max-naf 2 --drat-out /tmp/s256_r39_t2.drat
 SHA256-r40	s17_q15_NAF5	UNSAT	s VERIFIED	19.24	python3 tools/sha2_naf_schedule_sat.py --arch sha256 --rounds 40 --quiet-start 17 --quiet-len 15 --max-naf 5 --drat-out /tmp/s256_r40_s17_t5.drat
 SHA256-r40	s18_q14_NAF5	UNSAT	s VERIFIED	30.81	python3 tools/sha2_naf_schedule_sat.py --arch sha256 --rounds 40 --quiet-start 18 --quiet-len 14 --max-naf 5 --drat-out /tmp/s256_r40_s18_t5.drat
+SHA256-r40	s16_q15_tail9_NAF5	UNSAT	s VERIFIED	15.71	python3 tools/sha2_naf_schedule_sat.py --arch sha256 --rounds 40 --quiet-start 16 --quiet-len 15 --max-naf 5 --drat-out /tmp/s256_r40_s16_q15_n5.drat
+SHA256-r40	s18_q13_w39nz_NAF4	UNSAT	s VERIFIED	11.26	python3 tools/sha2_naf_schedule_sat.py --arch sha256 --rounds 40 --quiet-start 18 --quiet-len 13 --require-last-nz --max-naf 4 --drat-out /tmp/s256_r40_s18_w39_n4.drat
+SHA256-r40	s19_q12_w39nz_NAF3	UNSAT	s VERIFIED	1.00	python3 tools/sha2_naf_schedule_sat.py --arch sha256 --rounds 40 --quiet-start 19 --quiet-len 12 --require-last-nz --max-naf 3 --drat-out /tmp/s256_r40_s19_w39_n3.drat
 SHA3-256-r6	hw1_B4_W_inf	UNSAT	s VERIFIED	0.04	python3 tools/sha3_w_inf_auditor.py --audit-hw 1 --drat-out /tmp/s3_hw1.drat
 SHA3-256-r6	hw2_B4_W_inf_1p28M	UNSAT	s VERIFIED	42.20	python3 tools/sha3_w_inf_auditor.py --audit-hw 2 --drat-out /tmp/s3_hw2.drat

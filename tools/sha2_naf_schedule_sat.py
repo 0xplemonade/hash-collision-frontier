@@ -13,13 +13,16 @@ across any target window (e.g., expanded tail `W[s+q .. R-1]` after a `q`-step q
 Verified global optima on SHA-256 & SHA-512:
   - SHA256-r39 (s=16, q=13): NAF_tail <= 2 UNSAT [drat-trim 1.63s], NAF_tail = 3 SAT (20/23 zeros!)
   - SHA256-r40 (s=17, q=15): NAF_tail <= 5 UNSAT [drat-trim 19.2s], NAF_tail = 6 SAT (max 15-step quiet!)
-  - SHA256-r40 (s=18, q=14): NAF_tail <= 5 UNSAT [drat-trim 30.8s], NAF_tail = 6 SAT
+  - SHA256-r40 (s=16, q=15): NAF_tail <= 5 UNSAT [drat-trim] (9-step closing window 31..39!)
+  - SHA256-r40 (s=18, q=13, ΔW[39]!=0): NAF_tail <= 4 UNSAT [drat-trim], NAF_tail = 6 SAT
+  - SHA256-r40 (s=19, q=12, ΔW[39]!=0): NAF_tail <= 3 UNSAT [drat-trim], NAF_tail = 4 SAT (exact optimum!)
+  - SHA256-r38/r39 vs r40 GF(2) phase transition: --gf2-phase-transition verifies the 25-bit 9-word eigen-schedule at R=38/39 and forced W[0]=0x80000000 at R=40!
   - SHA-256 vs SHA-512 sigma_1 width reversal: 18/64 vs 0/128 NAF=1->1 [drat-trim 0.20s]!
 
 Usage:
   python3 tools/sha2_naf_schedule_sat.py --self-test
-  python3 tools/sha2_naf_schedule_sat.py --arch sha256 --rounds 39 --quiet-start 16 --quiet-len 13 --max-naf 2 --drat-out /tmp/r39.drat
-  python3 tools/sha2_naf_schedule_sat.py --arch sha512 --rounds 39 --quiet-start 16 --quiet-len 13 --max-naf 4
+  python3 tools/sha2_naf_schedule_sat.py --gf2-phase-transition
+  python3 tools/sha2_naf_schedule_sat.py --arch sha256 --rounds 40 --quiet-start 19 --quiet-len 12 --require-last-nz --max-naf 3 --drat-out /tmp/r40.drat
 """
 import argparse, hashlib, math, os, shutil, subprocess, tempfile, time
 
@@ -164,7 +167,7 @@ def find_bin(explicit, names):
         if c and os.path.isfile(c) and os.access(c, os.X_OK): return c
     return None
 
-def solve_schedule(arch, nr, qs, ql, max_naf, solver=None, drat_out=None, drat_trim=None, tlim=120):
+def solve_schedule(arch, nr, qs, ql, max_naf, solver=None, drat_out=None, drat_trim=None, tlim=120, require_last_nz=False):
     p = sha2_params(arch); w = p["w"]
     cnf = CNF()
     W = [cnf.vec(w) for _ in range(nr)]
@@ -179,6 +182,8 @@ def solve_schedule(arch, nr, qs, ql, max_naf, solver=None, drat_out=None, drat_t
     # Non-triviality: W[qs+ql] != W'[qs+ql]
     if qs + ql < nr: cnf.neq_vec(W[qs + ql], Wp[qs + ql])
     else: cnf.neq_vec(W[0], Wp[0])
+    # Optional mandatory ΔW[nr-1] != 0 (required to close a 9-step local collision by step nr-1!)
+    if require_last_nz: cnf.neq_vec(W[nr - 1], Wp[nr - 1])
     # NAF bound on expanded tail t in [qs+ql .. nr-1]
     naf_vars = []
     for t in range(qs + ql, nr): naf_vars.extend(cnf.naf_diff(W[t], Wp[t]))
@@ -194,7 +199,8 @@ def solve_schedule(arch, nr, qs, ql, max_naf, solver=None, drat_out=None, drat_t
     res = subprocess.run(cmd, capture_output=True, text=True)
     dt = time.time() - t0
     status = "SAT" if res.returncode == 10 else ("UNSAT" if res.returncode == 20 else f"RC={res.returncode}")
-    print(f"[{arch.upper()} r={nr} s={qs} q={ql} NAF_tail<={max_naf}] {status} in {dt:.2f}s ({cnf.nv} vars, {len(cnf.cl)} cls)")
+    tag = " wLast!=0" if require_last_nz else ""
+    print(f"[{arch.upper()} r={nr} s={qs} q={ql}{tag} NAF_tail<={max_naf}] {status} in {dt:.2f}s ({cnf.nv} vars, {len(cnf.cl)} cls)")
     if status == "SAT":
         vals = {int(x) for ln in res.stdout.splitlines() if ln.startswith("v ") for x in ln.split()[1:] if int(x) > 0}
         def rd(V): return sum((1 << i) for i, v in enumerate(V) if v in vals)
@@ -211,6 +217,53 @@ def solve_schedule(arch, nr, qs, ql, max_naf, solver=None, drat_out=None, drat_t
     os.unlink(fn)
     return status
 
+def gf2_phase_transition_audit(verbose=True):
+    """Exact GF(2) nullspace audit showing the SHA256-r38/r39 (dim=2, hw=25, 9 words) vs r40 (dim=0 / W[0]=0x80000000) wall."""
+    basis = []
+    for wi in range(16):
+        for b in range(32):
+            W = [0] * 40; W[wi] = 1 << b
+            for i in range(16, 40):
+                s0v = ror(W[i-15], 7, 32) ^ ror(W[i-15], 18, 32) ^ (W[i-15] >> 3)
+                s1v = ror(W[i-2], 17, 32) ^ ror(W[i-2], 19, 32) ^ (W[i-2] >> 10)
+                W[i] = s1v ^ W[i-7] ^ s0v ^ W[i-16]
+            basis.append(W)
+    def nullspace(R, zeros):
+        piv = {}
+        for wi in zeros:
+            if wi >= R: continue
+            for b in range(32):
+                row = 0
+                for k in range(512):
+                    if (basis[k][wi] >> b) & 1: row |= (1 << k)
+                while row:
+                    hb = row.bit_length() - 1
+                    if hb in piv: row ^= piv[hb]
+                    else: piv[hb] = row; break
+        for c in sorted(piv):
+            for c2 in list(piv):
+                if c2 != c and ((piv[c2] >> c) & 1): piv[c2] ^= piv[c]
+        vecs = []
+        for fc in [k for k in range(512) if k not in piv]:
+            v = 1 << fc
+            for pc, prow in piv.items():
+                if (prow >> fc) & 1: v |= (1 << pc)
+            W = [0] * R
+            for k in range(512):
+                if (v >> k) & 1:
+                    for i in range(R): W[i] ^= basis[k][i]
+            vecs.append(W)
+        return vecs
+    out = {}
+    for label, R, L, s in [("R38_L7_s26", 38, 7, 26), ("R39_L8_s27", 39, 8, 27), ("R40_L9_s28", 40, 9, 28),
+                           ("R40_L7_s31", 40, 7, 31), ("R40_L6_s30", 40, 6, 30), ("R40_L4_s28", 40, 4, 28)]:
+        vs = nullspace(R, list(range(L)) + list(range(s, R)))
+        min_hw = min((sum(x.bit_count() for x in W) for W in vs), default=None)
+        out[label] = (len(vs), min_hw)
+        if verbose:
+            print(f"  [{label:11s}] GF(2) nullspace dim={len(vs):2d}, min_basis_hw={min_hw}")
+    return out
+
 def self_test():
     assert sha2_hash_ref(b"abc", "sha256") == hashlib.sha256(b"abc").digest()
     assert sha2_hash_ref(b"abc", "sha512") == hashlib.sha512(b"abc").digest()
@@ -218,15 +271,19 @@ def self_test():
     assert min_naf_weight(0x0003ffff, 32) == 2
     assert min_naf_weight(0x80000000, 32) == 1
     assert min_naf_weight(0x00000007, 32) == 2
-    print("[SELF-TEST PASS] FIPS 180-4 SHA-256 & SHA-512 prime-root KATs + exact circular NAF verified!")
+    pt = gf2_phase_transition_audit(verbose=False)
+    assert pt["R38_L7_s26"] == (2, 25) and pt["R39_L8_s27"] == (2, 25) and pt["R40_L9_s28"] == (0, None)
+    print("[SELF-TEST PASS] FIPS 180-4 SHA-256 & SHA-512 KATs + circular NAF + R38/R39->R40 GF(2) phase transition verified!")
 
 def main():
     ap = argparse.ArgumentParser(description="Exact Concrete-Pair Signed-Modular NAF SAT for SHA-256 & SHA-512")
     ap.add_argument("--self-test", action="store_true")
+    ap.add_argument("--gf2-phase-transition", action="store_true")
     ap.add_argument("--arch", choices=["sha256", "sha512"], default="sha256")
     ap.add_argument("--rounds", type=int, default=39)
     ap.add_argument("--quiet-start", type=int, default=16)
     ap.add_argument("--quiet-len", type=int, default=13)
+    ap.add_argument("--require-last-nz", action="store_true")
     ap.add_argument("--max-naf", type=int, default=None)
     ap.add_argument("--solver", default=None)
     ap.add_argument("--drat-out", default=None)
@@ -234,9 +291,11 @@ def main():
     ap.add_argument("--tlim", type=int, default=120)
     args = ap.parse_args()
     if args.self_test: self_test()
+    if args.gf2_phase_transition: gf2_phase_transition_audit(verbose=True)
     if args.max_naf is not None:
         solve_schedule(args.arch, args.rounds, args.quiet_start, args.quiet_len,
-                       args.max_naf, args.solver, args.drat_out, args.drat_trim, args.tlim)
+                       args.max_naf, args.solver, args.drat_out, args.drat_trim, args.tlim,
+                       require_last_nz=args.require_last_nz)
 
 if __name__ == "__main__":
     main()

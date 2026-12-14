@@ -93,7 +93,7 @@
     }
   ],
   "concrete_witness_2r_freestart_full512_collision": {
-    "description": "Concrete 2.0-round (R1 + R2) free-start FULL 512-bit BLAKE3 state collision (\u0394m[13]=0x80000000, kernel-verified in proofs/Blake3R3.lean)",
+    "description": "Concrete 2.0-round (R1 + R2) free-start FULL 512-bit BLAKE3 state collision (\u0394m[13]=0x80000000, kernel-verified in proofs/Blake3.lean)",
     "empirical_prob": "2^{-6.004} (16,335 / 2^20; exact theory 2^{-6.000})",
     "s1_hex": [
       "c2da37ec",

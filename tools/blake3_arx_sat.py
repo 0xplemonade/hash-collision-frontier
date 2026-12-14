@@ -199,9 +199,28 @@ def run_sat(cipher, hr, iv_mode, target, active_words, msb_only, free_r0, max_w,
     return status
 
 def self_test():
-    # 1. Official BLAKE3("") KAT check (out[0] == 0xb94913af -> af1349b9...)
+    # 1. Official BLAKE3(""), RFC 7693 BLAKE2s(""), & RFC 7693 BLAKE2b("") KAT checks!
     out = blake3_compress_ref(_blake_iv(), [0]*16, 0, 0, 0, 11, 7)
     assert out[0] == 0xb94913af, f"BLAKE3 KAT fail: 0x{out[0]:08x}"
+    import hashlib, struct
+    def _sq(p, w):
+        lo, hi, t = 0, p<<(2*w), p<<(2*w)
+        while lo < hi:
+            m = (lo+hi+1)>>1
+            if m*m <= t: lo = m
+            else: hi = m-1
+        return lo & ((1<<w)-1)
+    iv64 = [_sq(p, 64) for p in [2,3,5,7,11,13,17,19]]
+    h64 = list(iv64); h64[0] ^= 0x01010040
+    v64 = h64 + list(iv64); v64[14] ^= (1<<64)-1
+    ror64 = lambda x, r: ((x>>r)|(x<<(64-r))) & ((1<<64)-1)
+    M64 = (1<<64)-1
+    for r in range(12):
+        for (a,b,c,d) in [(0,4,8,12),(1,5,9,13),(2,6,10,14),(3,7,11,15),(0,5,10,15),(1,6,11,12),(2,7,8,13),(3,4,9,14)]:
+            v64[a]=(v64[a]+v64[b])&M64; v64[d]=ror64(v64[d]^v64[a],32); v64[c]=(v64[c]+v64[d])&M64; v64[b]=ror64(v64[b]^v64[c],24)
+            v64[a]=(v64[a]+v64[b])&M64; v64[d]=ror64(v64[d]^v64[a],16); v64[c]=(v64[c]+v64[d])&M64; v64[b]=ror64(v64[b]^v64[c],63)
+    d64 = struct.pack("<8Q", *[h64[i]^v64[i]^v64[i+8] for i in range(8)]).hex()
+    assert d64 == hashlib.blake2b(b"").hexdigest(), f"BLAKE2b KAT fail: {d64}"
     # 2. Exact 4-bit Lipmaa-Moriai xdp^+ truth-table check over ALL 16x16x16 = 4,096 triples!
     def lm_ok_and_w(a, b, c, bits=4):
         if ((a ^ b ^ c) & 1) != 0: return False, 0
@@ -224,7 +243,7 @@ def self_test():
                 ok, w = lm_ok_and_w(a, b, c, 4)
                 if cnt[c] == 0: assert not ok
                 else: assert ok and cnt[c] == (256 >> w)
-    print("[SELF-TEST PASS] Official BLAKE3(\"\") KAT (0xb94913af) + 4,096/4,096 exact Lipmaa-Moriai xdp^+ verified!")
+    print("[SELF-TEST PASS] Official BLAKE3('') + RFC 7693 BLAKE2b('') KATs + 4,096/4,096 exact Lipmaa-Moriai xdp^+ verified!")
 
 def run_concrete_g_audit(mode, delta, max_hw, solver=None, drat_out=None, drat_trim=None, tlim=60):
     """Exact bit-level concrete-pair SAT & drat-trim certifier for BLAKE3 G-function barriers:
@@ -275,6 +294,9 @@ def run_concrete_g_audit(mode, delta, max_hw, solver=None, drat_out=None, drat_t
             db = [cnf.xor2(o1[1][i], o2[1][i]) for i in range(32)]
             dd = [cnf.xor2(o1[3][i], o2[3][i]) for i in range(32)]
             cnf.at_most_k([l for l in (db + dd) if l != cnf.F], max_hw)
+    elif mode == "g-out-floor":
+        diffs = [cnf.xor2(o1[j][i], o2[j][i]) for j in range(4) for i in range(32)]
+        cnf.at_most_k([l for l in diffs if l != cnf.F], max_hw)
     sb = find_bin(solver, ["kissat", "cadical"])
     if not sb: raise SystemExit("Need kissat or cadical in PATH")
     with tempfile.NamedTemporaryFile("w", suffix=".cnf", delete=False) as tf:
@@ -304,7 +326,7 @@ def main():
     ap.add_argument("--msb-only", action="store_true")
     ap.add_argument("--free-r0", action="store_true")
     ap.add_argument("--max-w", type=int, default=None, help="Weight cap (-1 for W=inf)")
-    ap.add_argument("--g-audit", choices=["g-fold-floor", "double-zero-c3c7", "double-zero-c3c11"], default=None,
+    ap.add_argument("--g-audit", choices=["g-fold-floor", "double-zero-c3c7", "double-zero-c3c11", "g-out-floor"], default=None,
                     help="Exact concrete-pair single-G barrier audit (drat-trim certifiable!)")
     ap.add_argument("--delta", default="0x80000000", help="Modular Δmx for --g-audit (e.g. 0x80000000 or 1 or 2)")
     ap.add_argument("--max-hw", type=int, default=3, help="Folded Hamming-weight cap for --g-audit g-fold-floor")

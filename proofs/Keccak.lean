@@ -2457,6 +2457,44 @@ theorem keccak_f1600_all_50_2bit_ker_and_cyc0_cyc6_3r_sha3_256_concrete_impossib
     exact keccak_kv_row0_kills_3r_sha3_256_collision rhoTable invPiX5 invPiY5 A3 B3 dA3_cyc6
             rc3 rc4 rc5 hdiff 4 (by decide) hk
 
+def dA3_cyc8_17 : Fin 5 → Fin 5 → BitVec 64
+  | ⟨0,_⟩, ⟨1,_⟩ => 1#64
+  | ⟨0,_⟩, ⟨3,_⟩ => 1#64
+  | ⟨1,_⟩, ⟨1,_⟩ => 1#64 <<< 57
+  | ⟨1,_⟩, ⟨3,_⟩ => 1#64 <<< 57
+  | ⟨3,_⟩, ⟨0,_⟩ => 1#64 <<< 57
+  | ⟨3,_⟩, ⟨3,_⟩ => 1#64 <<< 57
+  | ⟨4,_⟩, ⟨1,_⟩ => 1#64 <<< 39
+  | ⟨4,_⟩, ⟨2,_⟩ => 1#64 <<< 39
+  | _, _ => 0#64
+
+set_option maxHeartbeats 2000000 in
+private theorem cyc8_17_kill_fast :
+    row0FastKills (b5Row0Fast dA3_cyc8_17).1 (b5Row0Fast dA3_cyc8_17).2 48 = true := by
+  decide
+
+/-- WAVE 129/130 `8`-BIT `RHO`-CYCLE CONCRETE-PAIR `SHA3-256-r6` IMPOSSIBILITY THEOREM:
+    Extending concrete-pair `(K, V)` impossibility beyond `2`-bit and `6`-bit `ker(θ)` patterns
+    to **`8`-bit (`4`-column) `RHO`-cycles**: for EVERY concrete `Keccak-f[1600]` state pair
+    `(A3, B3)` with `A3 ^^^ B3 = dA3_cyc8_17` and ANY round constants `rc3, rc4, rc5`,
+    `3` full Keccak rounds can **NEVER** collide on the `256`-bit `SHA3-256` digest `(0,0)..(3,0)`
+    (exact Row-`0` kill at slice `z = 48`). -/
+theorem keccak_f1600_8bit_rhocycle_cyc8_17_3r_sha3_256_concrete_impossible :
+    ∀ (A3 B3 : Fin 5 → Fin 5 → BitVec 64) (rc3 rc4 rc5 : BitVec 64),
+      (∀ u v, A3 u v ^^^ B3 u v = dA3_cyc8_17 u v) →
+      let A6 := keccakRoundBV rhoTable invPiX5 invPiY5
+                  (keccakRoundBV rhoTable invPiX5 invPiY5
+                    (keccakRoundBV rhoTable invPiX5 invPiY5 A3 rc3) rc4) rc5
+      let B6 := keccakRoundBV rhoTable invPiX5 invPiY5
+                  (keccakRoundBV rhoTable invPiX5 invPiY5
+                    (keccakRoundBV rhoTable invPiX5 invPiY5 B3 rc3) rc4) rc5
+      ¬ (A6 0 0 = B6 0 0 ∧ A6 1 0 = B6 1 0 ∧ A6 2 0 = B6 2 0 ∧ A6 3 0 = B6 3 0) := by
+  intro A3 B3 rc3 rc4 rc5 hdiff
+  have hk := cyc8_17_kill_fast
+  rw [row0FastKills_eq] at hk
+  exact keccak_kv_row0_kills_3r_sha3_256_collision rhoTable invPiX5 invPiY5 A3 B3 dA3_cyc8_17
+          rc3 rc4 rc5 hdiff 48 (by decide) hk
+
 #print axioms sha3_256_chi5_valid_row0_patterns
 #print axioms sha3_256_valid_nonzero_requires_L4
 #print axioms keccak_f1600_no_l2_rho_cycle
@@ -2490,5 +2528,6 @@ theorem keccak_f1600_all_50_2bit_ker_and_cyc0_cyc6_3r_sha3_256_concrete_impossib
 #print axioms fips202_shake128_6r_224bit_hw32_miracle_3134
 #print axioms keccak_kv_row0_kills_3r_sha3_256_collision
 #print axioms keccak_f1600_all_50_2bit_ker_and_cyc0_cyc6_3r_sha3_256_concrete_impossible
+#print axioms keccak_f1600_8bit_rhocycle_cyc8_17_3r_sha3_256_concrete_impossible
 
 end HashFrontier.Keccak

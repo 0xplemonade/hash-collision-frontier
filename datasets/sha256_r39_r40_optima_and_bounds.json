@@ -62,6 +62,10 @@
       "bound": "s1(s0(2^b))=s0(s1(2^b)) iff b in {28,29,30,31}; double commutator vanishes uniquely at b=31 (b=28 zero-carry UNSAT 0.25s; b=29,30,31 concrete modular SAT); universal 3w-bit free (W[13..15]) + 7-word W[0..6] back-compensation preserves W[16..27] & all 39 dW[0..38]; Steps 18..38 A_quiet<=18 UNSAT & NAF<=5 UNSAT -> exact global opt NAF=6 (b=31 final 16 rounds Steps 23..38 = 15.75 bits vs 17.68b for b=29, 17.88b for b=30)"
     },
     {
+      "scope": "SHA256-r39 b=31 exact signed-bit {0,+,-} online-tail global optima & concrete full-schedule lift",
+      "bound": "Steps 16..38 (23 final rounds): act <= 16 UNSAT [drat-trim 6.96s], exact global opt == 17 SAT (17.23s); Steps 15..38 (24 final rounds): act <= 22 UNSAT [drat-trim 9.45s], exact global opt == 23 SAT (27.38s; b=29 TO at <=40); b=31 18-bit & 25-bit tails lift to full 39-round FIPS 180-4 schedule witnesses (2.67-3.11s) and extend backward to 29 consecutive rounds Steps 10..38 (3.10s), while b=29 18-bit fails concrete lift (UNSAT 0.81s)"
+    },
+    {
       "scope": "SHA-512 sigma_1 NAF=1->1",
       "bound": "UNSAT [drat-trim 0.204s] (min NAF_out=2; r39 s=16 q=13 min NAF_tail=4)"
     }

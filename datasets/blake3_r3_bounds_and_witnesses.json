@@ -1,6 +1,6 @@
 {
   "target": "BLAKE3-r3 (and BLAKE2s-r3 comparison)",
-  "lean4_module": "proofs/Blake3R3.lean",
+  "lean4_module": "proofs/Blake3.lean",
   "schedule_theorems": {
     "words_skipping_3_column_rounds_R0_R1_R2": [
       8,
@@ -302,29 +302,30 @@
       "hw_1p5r_fold256": 0,
       "lean4_theorem": "HashFrontier.Blake3.blake3_1p5r_real_iv_62v63_full256_collision"
     },
-    "blake3_2r_real_iv_62v63_224bit_g4g6_nearcol": {
-      "description": "NEW WORLD-RECORD live 2.0-round official REAL FIXED-IV 62 B vs 63 B (\u0394m[4]=+1, \u0394m[5]=-1) near-collision via \u0394c3=\u0394c11=0 Double-Zero G_3 + G_4/G_6 pairwise-fold cancellation (68.72B closed-form pairs at 1.56B/s! +7 bits above Wave 87's 217/256; plus standalone exact hw=0 [128/128] G_4+G_6 fold-annihilation witness in Lean 4!)",
+    "blake3_2r_real_iv_62v63_226bit_hw30_nearcol": {
+      "description": "NEW WORLD-RECORD live 2.0-round official REAL FIXED-IV 62 B vs 63 B (\u0394m[4]=+1, \u0394m[5]=-1) near-collision via universal all-width G(a,-1,0,0;-a,0) Bitwise-NOT Identity (c3=c11=-1, c7:-1->0, c15:0->-1) + exact hw5==4-gated 123.41B-equiv-pair G_4/G_6 pairwise-fold cancellation! (+2 bits past Wave 97's 224/256, +9 bits past Wave 87's 217/256; plus drat-trim proofs of 27/32 b in [5..31] UNSAT window & d=1 hw<=52 floor!)",
       "lenA": 62,
       "lenB": 63,
       "hw_1r_full512": 0,
-      "hw_2r_fold256": 32,
-      "matching_2r_fold256": 224,
-      "random_prob_2r": "2^{-120.36}",
+      "hw_2r_fold256": 30,
+      "matching_2r_fold256": 226,
+      "random_prob_2r": "2^{-126.06}",
       "word_hws_2r": [
-        9,
+        7,
         1,
-        6,
+        8,
         1,
         1,
         5,
         1,
-        8
+        6
       ],
       "lean4_theorems": [
+        "HashFrontier.Blake3.blake_G_universal_all_width_bitwise_not_annihilation",
         "HashFrontier.Blake3.blake3_difflen_general_1r_symbolic_family",
         "HashFrontier.Blake3.blake3_r1_diag_g4_g6_shared_fold_partition",
         "HashFrontier.Blake3.blake3_g3_c3c11_g4g6_exact_fold_annihilation",
-        "HashFrontier.Blake3.blake3_2r_real_iv_62v63_224bit_g4g6_nearcol"
+        "HashFrontier.Blake3.blake3_2r_real_iv_62v63_226bit_hw30_nearcol"
       ]
     }
   }

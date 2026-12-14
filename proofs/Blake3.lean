@@ -7,10 +7,11 @@
     2. Exact 7-round `MSG_PERM` bijectivity, column-skip census, & `{10,13}` obstruction
     3. Universal all-CV, all-length (`lenB = lenA ^^^ d`) different-length `1.0r` symbolic collision family
     4. Universal symbolic `R1_Diag` `G_4 + G_6` shared-fold partition theorem (`Δc3 = Δc11 = 0`)
-    5. Strictly dominating frontier witnesses ONLY (zero superseded stepping stones):
+    5. Universal all-width, all-rotation `G(a, -1, 0, 0; -a, 0)` Bitwise-NOT Annihilation Identity
+    6. Strictly dominating frontier witnesses ONLY (zero superseded stepping stones):
        - `1.5r` real official fixed-IV full `256/256`-bit folded `BLAKE3` collision (`62v63B`)
        - `2.0r` exact `hw = 0` (`128/128`) `G_3 (Δc3=Δc11=0) + G_4 + G_6` pairwise-fold annihilation
-       - `2.0r` real official fixed-IV `224/256`-bit (`hw = 32`, `2^(-120.36)`) near-collision (`62v63B`)
+       - `2.0r` real official fixed-IV `226/256`-bit (`hw = 30`, `2^(-126.06)`) near-collision (`62v63B`)
        - `1.5r` `TRUE FREE-CV` (official prime-root IV) full `512/512`-bit collision
        - `3.0r` `FREE-16` full `512/512`-bit collision + simultaneous `3.5r` `238/256`-bit near-collision
 -/
@@ -62,6 +63,58 @@ theorem add_cancel_left_bv {w : Nat} {k x y : BitVec w} (h : k + x = k + y) : x 
 theorem add_cancel_right_bv {w : Nat} {k x y : BitVec w} (h : x + k = y + k) : x = y := by
   have h1 : (x + k) + (-k) = (y + k) + (-k) := congrArg (· + (-k)) h
   simpa [BitVec.add_assoc, BitVec.add_right_neg, BitVec.add_zero] using h1
+
+private theorem rotateRight_zero_bv {w : Nat} (r : Nat) :
+    (0#w).rotateRight r = 0#w := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  simp only [BitVec.getLsbD_rotateRight]
+  split <;> simp
+
+private theorem rotateRight_allOnes_bv {w : Nat} (r : Nat) :
+    (BitVec.allOnes w).rotateRight r = BitVec.allOnes w := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  have hr : r % w < w := Nat.mod_lt _ (Nat.lt_of_le_of_lt (Nat.zero_le i) hi)
+  simp only [BitVec.getLsbD_rotateRight, BitVec.getLsbD_allOnes, hi, decide_true]
+  split
+  · rename_i hlt
+    have h1 : r % w + i < w := by omega
+    simp [h1]
+  · rename_i hge
+    have h1 : i - (w - r % w) < w := by omega
+    simp [h1]
+
+/-- WAVE 103/104 UNIVERSAL ALL-WIDTH, ALL-ROTATION THEOREM (ZERO `Classical.choice`!):
+    For EVERY bit width `w`, EVERY rotation quadruple `(r1, r2, r3, r4)`, and EVERY `a : BitVec w`,
+    the parametric family `G(a, -1, 0, 0; -a, 0)` vs `G(a, -1, 0, 0; -a + 1, 0)` simultaneously
+    annihilates BOTH `Δa2 = 0` and `Δc2 = 0` (`Δc3 = Δc11 = 0` in `BLAKE3` `R1_Col G_3`, universally
+    across `BLAKE3`, `BLAKE2s`, and `BLAKE2b`!) while flipping `b2: -1 → 0` (`Δb2 = +1 mod 2^w`) and
+    `d2: 0 → -1` (`Δd2 = -1 mod 2^w`). -/
+theorem blake_G_universal_all_width_bitwise_not_annihilation
+    {w : Nat} (r1 r2 r3 r4 : Nat) (a : BitVec w) :
+    blakeG r1 r2 r3 r4 a (BitVec.allOnes w) 0 0 (-a) 0 =
+      (BitVec.allOnes w, BitVec.allOnes w, BitVec.allOnes w, 0) ∧
+    blakeG r1 r2 r3 r4 a (BitVec.allOnes w) 0 0 (-a + 1) 0 =
+      (BitVec.allOnes w, 0, BitVec.allOnes w, BitVec.allOnes w) := by
+  have hall : BitVec.allOnes w = (-1 : BitVec w) := by
+    apply BitVec.eq_of_toNat_eq
+    cases w with
+    | zero => simp
+    | succ n => simp [BitVec.toNat_allOnes, BitVec.toNat_neg]
+  have ha1A : a + BitVec.allOnes w + (-a) = BitVec.allOnes w := by
+    rw [BitVec.add_comm a (BitVec.allOnes w), BitVec.add_assoc, BitVec.add_right_neg, BitVec.add_zero]
+  have ha1B : a + BitVec.allOnes w + (-a + 1) = 0 := by
+    rw [hall]
+    calc a + (-1 : BitVec w) + (-a + 1)
+        = ((-1 : BitVec w) + a) + (-a + 1) := by rw [BitVec.add_comm a (-1 : BitVec w)]
+      _ = ((-1 : BitVec w) + (a + (-a))) + 1 := by rw [← BitVec.add_assoc, BitVec.add_assoc (-1 : BitVec w) a (-a)]
+      _ = (-1 : BitVec w) + 1 := by rw [BitVec.add_right_neg, BitVec.add_zero]
+      _ = 0 := BitVec.add_left_neg 1
+  dsimp only [blakeG]
+  rw [ha1A, ha1B]
+  simp only [BitVec.ofNat_eq_ofNat, BitVec.zero_xor, BitVec.xor_zero, BitVec.xor_self,
+             BitVec.zero_add, BitVec.add_zero, rotateRight_zero_bv, rotateRight_allOnes_bv, and_self]
 
 /-- THEOREM 1 (All bit-widths `w`, all rotations `r1..r4`):
     In `blakeG` with fixed `(mx, my)`, agreement on `(a, b)` at both input and output
@@ -532,48 +585,53 @@ theorem blake3_g3_c3c11_g4g6_exact_fold_annihilation :
     (g6bA ^^^ g4dA) = (g6bB ^^^ g4dB) := by
   decide
 
-private def w97MA : St16 := ⟨0x4eb5bfa8, 0x8ba51966, 0xb9c7f805, 0xa787c79d, 0x673fffff, 0x1a10d67d, 0x81f16000, 0xc2ff10ec, 0xc7f4d343, 0x35de7874, 0x9cd94a90, 0xdc2068f5, 0xfea5aab6, 0x67e1c639, 0xf06bc411, 0x0000260a⟩
-private def w97MB : St16 := { w97MA with v4 := w97MA.v4 + 1, v5 := w97MA.v5 - 1 }
-private def w97C0 : St16 := ⟨0xba264b8e, 0x1b21ee40, 0xce3504bf, 0x9a7af7ca, 0xd902d343, 0x6ab9e9c2, 0x9acccb5e, 0xb7c872bc, 0xa5da9876, 0x3f91f6b8, 0x9694ce6b, 0xb0609ad0, 0x4342a842, 0x751437fe, 0x8d0317c7, 0xe8b82274⟩
-private def w97D0 : St16 := ⟨0xd45e3d2a, 0x9f34cd29, 0x7595ae99, 0xd1f9cbbb, 0xa88f4a26, 0x6571a060, 0x60e098ca, 0x46c63445, 0xea0ae48c, 0x29b505c7, 0x097a8c11, 0x00000536, 0xa33358dc, 0x2e605a5f, 0x51492025, 0x47feb939⟩
-private def w97C1a : St16 := ⟨0xbbf27108, 0xd06745a8, 0xb0a92853, 0x7f01c638, 0x8b46f6c8, 0x5df164c6, 0xe273a010, 0x6a2e400a, 0xa030f5f6, 0x7feda6dc, 0xf1ae182d, 0x80000535, 0x8e9c7be4, 0xe6bf1ec7, 0x6fc8c3e0, 0x3939c7fe⟩
-private def w97C1b : St16 := ⟨0xbbf27108, 0xd06745a8, 0xb0a92853, 0x7f01c638, 0x8b46f6c8, 0x5df164c6, 0xe273a010, 0x942e3ff5, 0xa030f5f6, 0x7feda6dc, 0xf1ae182d, 0x80000535, 0x8e9c7be4, 0xe6bf1ec7, 0x6fc8c3e0, 0xc6c63801⟩
-private def w97D1a : St16 := ⟨0x832dd0c6, 0x0faa0689, 0x01d0eb80, 0x7b80703c, 0x3de8e39f, 0x6f2741c9, 0x288aedf6, 0x87d3d069, 0x2947725d, 0x5d337671, 0x92249c2a, 0x016e648a, 0x95e42039, 0x8affc65d, 0xbc5b6a15, 0x77abe74c⟩
-private def w97D1b : St16 := ⟨0x7d82a94a, 0x0faa0688, 0x4a724cf7, 0x7b80703c, 0x3de8e39f, 0xc86caec4, 0x2888edf6, 0xf4866067, 0x9c609bd0, 0x5d337671, 0xcd8e3345, 0x006e648a, 0x94e42039, 0xfdb409d0, 0xbc5b6a15, 0x04aab7ca⟩
+private def w103MA : St16 := ⟨0xfaa30751, 0xb6dc0914, 0x74cff6a6, 0xef2843ff, 0x7ffffffd, 0xb24c01be, 0xbc218121, 0xd1798f84, 0x337923e0, 0x9e2b999b, 0x5d1ec268, 0x31e620dc, 0xfefb1c9f, 0x00000000, 0xda237b55, 0x000061d9⟩
+private def w103MB : St16 := { w103MA with v4 := w103MA.v4 + 1, v5 := w103MA.v5 - 1 }
+private def w103C0 : St16 := ⟨0x5276fe47, 0xcf4a7357, 0xfb302fd9, 0x882705ef, 0x228718d3, 0xb64e0ead, 0xb2b0710a, 0x66bf8073, 0xa653dd6d, 0x33e2777a, 0x34c9e458, 0xa69b0b44, 0xfc12414b, 0x6ac2fdb8, 0x2b3614f4, 0xbdcb58b8⟩
+private def w103D0 : St16 := ⟨0x686c81f5, 0x0553927a, 0xdf55de81, 0x80000003, 0x06bbf61e, 0x962669a3, 0xabe8a795, 0xffffffff, 0x8194ee69, 0xa6d50b10, 0x9d36664d, 0x00000000, 0x71e2d1b1, 0xa9ee06d4, 0xe40ee3af, 0x00000000⟩
+private def w103C1a : St16 := ⟨0x09ee5241, 0x67b8be38, 0xe0bea536, 0xffffffff, 0x49eb000a, 0x9a3c924a, 0xd735c244, 0xffffffff, 0x9c546743, 0x61be9ef9, 0x1382aa20, 0xffffffff, 0x5bb6e6c0, 0x7421709d, 0x80168b1d, 0x00000000⟩
+private def w103C1b : St16 := ⟨0x09ee5241, 0x67b8be38, 0xe0bea536, 0xffffffff, 0x49eb000a, 0x9a3c924a, 0xd735c244, 0x00000000, 0x9c546743, 0x61be9ef9, 0x1382aa20, 0xffffffff, 0x5bb6e6c0, 0x7421709d, 0x80168b1d, 0xffffffff⟩
+private def w103D1a : St16 := ⟨0x03b6c064, 0x31e06dc3, 0x381f100d, 0x0d24db18, 0xbd7acc22, 0x5025b33e, 0x06b31edf, 0x80dc0d23, 0xb117c428, 0x32a64408, 0x64102ec1, 0x1825a169, 0x9c4a3b0b, 0xc676521a, 0xe5e7db12, 0x62ee299b⟩
+private def w103D1b : St16 := ⟨0x62290c78, 0x31e06dc2, 0x79fc642d, 0x0d24db18, 0xbd7acc22, 0x78e4d0ca, 0x06b11edf, 0xf7e06d10, 0xd0d8227c, 0x32a64408, 0xa75398c1, 0x1925a169, 0x9d4a3b0b, 0xe637b06e, 0xe5e7db12, 0x817049a8⟩
 
 set_option maxRecDepth 2048 in
-/-- WAVE 97/98 WORLD-RECORD THEOREM: Kernel-verified official REAL FIXED-IV `62` B vs `63` B
-    (`Δm[4]=+1, Δm[5]=-1`, strict zero-padding!) witness achieving: (1) exact `1.0r` full `512/512`-bit
-    state collision, (2) `Δc3 = Δc11 = 0` Double-Zero `G_3` annihilation (killing `G_7` identically!),
-    (3) odd-half `H[1,3,4,6]` at exact floor `1 + 1 + 1 + 1 = 4` bits (`124/128`), and (4) **`2.0`-round
-    `224 / 256`-bit (`hw = 32`, `word_hws = [9,1,6,1,1,5,1,8]`, random prob `2^{-120.36}`, `+7` bits
-    above Wave 87!) near-collision** via `G_4 + G_6` pairwise-fold cancellation! -/
-theorem blake3_2r_real_iv_62v63_224bit_g4g6_nearcol :
-    w97MA.v15 >>> 16 = 0 ∧ w97MB.v15 >>> 24 = 0 ∧ w97MA ≠ w97MB ∧
-    b3Diag (b3Col dlSA w97MA) w97MA = b3Diag (b3Col dlSB w97MB) w97MB ∧
-    (let d0 := b3Diag (b3Col dlSA w97MA) w97MA
-     let c1a := b3Col d0 (b3Perm w97MA)
-     let c1b := b3Col d0 (b3Perm w97MB)
-     let d1a := b3Diag c1a (b3Perm w97MA)
-     let d1b := b3Diag c1b (b3Perm w97MB)
-     c1a.v3 = c1b.v3 ∧ c1a.v11 = c1b.v11 ∧
+/-- WAVE 103/104 WORLD-RECORD THEOREM (replaces superseded `224/256` witness!): Kernel-verified
+    official REAL FIXED-IV `62` B vs `63` B (`Δm[4]=+1, Δm[5]=-1`, strict zero-padding!) witness
+    instantiating our universal `G(a, -1, 0, 0; -a, 0)` Bitwise-NOT Identity at `a = 0x80000003`:
+    (1) exact `1.0r` full `512/512`-bit state collision, (2) exact `c3=c11=0xffffffff`, `c7: -1 → 0`,
+    `c15: 0 → -1` (killing `G_7` identically!), (3) odd-half `H[1,3,4,6]` at exact floor `1+1+1+1=4`
+    (`124/128`), and (4) **`2.0`-round `226 / 256`-bit (`hw = 30`, `word_hws = [7,1,8,1,1,5,1,6]`,
+    random prob `2^{-126.06}`, `+2` bits past Wave 97 & `+9` bits past Wave 87!) near-collision**! -/
+theorem blake3_2r_real_iv_62v63_226bit_hw30_nearcol :
+    w103MA.v15 >>> 16 = 0 ∧ w103MB.v15 >>> 24 = 0 ∧ w103MA ≠ w103MB ∧
+    b3Diag (b3Col dlSA w103MA) w103MA = b3Diag (b3Col dlSB w103MB) w103MB ∧
+    (let d0 := b3Diag (b3Col dlSA w103MA) w103MA
+     let c1a := b3Col d0 (b3Perm w103MA)
+     let c1b := b3Col d0 (b3Perm w103MB)
+     let d1a := b3Diag c1a (b3Perm w103MA)
+     let d1b := b3Diag c1b (b3Perm w103MB)
+     c1a.v3 = 0xffffffff ∧ c1b.v3 = 0xffffffff ∧
+     c1a.v11 = 0xffffffff ∧ c1b.v11 = 0xffffffff ∧
+     c1a.v7 = 0xffffffff ∧ c1b.v7 = 0 ∧
+     c1a.v15 = 0 ∧ c1b.v15 = 0xffffffff ∧
      d1a.v3 = d1b.v3 ∧ d1a.v4 = d1b.v4 ∧ d1a.v9 = d1b.v9 ∧ d1a.v14 = d1b.v14 ∧
      pop32 ((d1a.v1 ^^^ d1a.v9) ^^^ (d1b.v1 ^^^ d1b.v9)) +
      pop32 ((d1a.v3 ^^^ d1a.v11) ^^^ (d1b.v3 ^^^ d1b.v11)) +
      pop32 ((d1a.v4 ^^^ d1a.v12) ^^^ (d1b.v4 ^^^ d1b.v12)) +
      pop32 ((d1a.v6 ^^^ d1a.v14) ^^^ (d1b.v6 ^^^ d1b.v14)) = 4 ∧
-     stFoldPop256 d1a d1b = 32) := by
-  have hc0a : b3Col dlSA w97MA = w97C0 := by decide
-  have hc0b : b3Col dlSB w97MB = w97C0 := by decide
-  have hd0a : b3Diag w97C0 w97MA = w97D0 := by decide
-  have hd0b : b3Diag w97C0 w97MB = w97D0 := by decide
-  have hc1a : b3Col w97D0 (b3Perm w97MA) = w97C1a := by decide
-  have hc1b : b3Col w97D0 (b3Perm w97MB) = w97C1b := by decide
-  have hd1a : b3Diag w97C1a (b3Perm w97MA) = w97D1a := by decide
-  have hd1b : b3Diag w97C1b (b3Perm w97MB) = w97D1b := by decide
+     stFoldPop256 d1a d1b = 30) := by
+  have hc0a : b3Col dlSA w103MA = w103C0 := by decide
+  have hc0b : b3Col dlSB w103MB = w103C0 := by decide
+  have hd0a : b3Diag w103C0 w103MA = w103D0 := by decide
+  have hd0b : b3Diag w103C0 w103MB = w103D0 := by decide
+  have hc1a : b3Col w103D0 (b3Perm w103MA) = w103C1a := by decide
+  have hc1b : b3Col w103D0 (b3Perm w103MB) = w103C1b := by decide
+  have hd1a : b3Diag w103C1a (b3Perm w103MA) = w103D1a := by decide
+  have hd1b : b3Diag w103C1b (b3Perm w103MB) = w103D1b := by decide
   simp only [hc0a, hc0b, hd0a, hd0b, hc1a, hc1b, hd1a, hd1b]
   decide
 
+#print axioms blake_G_universal_all_width_bitwise_not_annihilation
 #print axioms blake_G_zero_ab_forces_zero_cd
 #print axioms blake_G_injective_for_fixed_msg
 #print axioms blake3_msgPerm_bijective
@@ -583,7 +641,7 @@ theorem blake3_2r_real_iv_62v63_224bit_g4g6_nearcol :
 #print axioms blake3_r1_diag_g4_g6_shared_fold_partition
 #print axioms blake3_g3_c3c11_g4g6_exact_fold_annihilation
 #print axioms blake3_1p5r_real_iv_62v63_full256_collision
-#print axioms blake3_2r_real_iv_62v63_224bit_g4g6_nearcol
+#print axioms blake3_2r_real_iv_62v63_226bit_hw30_nearcol
 #print axioms blake3_1p5r_freecv_official_iv_full512_collision
 #print axioms blake3_3r_free16_full512_collision_and_3p5r_nearcol
 

@@ -366,8 +366,87 @@ theorem sha512_21step_full_512bit_collision_and_22step_480bit_nearcol :
      (List.range 8).foldl (fun acc i => acc + pop64 (o1.getD i 0 ^^^ o2.getD i 0)) 0 = 32) := by
   decide
 
+-- ============================================================================
+-- PART 4 (WAVE 89/94): UNIVERSAL ALL-BIT-WIDTH (`BitVec w`) `SHA-2` MESSAGE-SCHEDULE
+--         THEOREMS — AUTOMATIC `ΔW[25] = 0` & BIJECTIVE `W[24]` LINEARITY IN `W[10]`!
+-- ============================================================================
+
+/-- Generic all-bit-width `SHA-2` message schedule (`SHA-256`, `SHA-512`, `SHA-224`, `SHA-384`,
+    any word width `w` and any functions `σ0, σ1 : BitVec w → BitVec w`). -/
+def sha2Sched {w : Nat} (σ0 σ1 : BitVec w → BitVec w) (M : Nat → BitVec w) : Nat → BitVec w
+  | t =>
+    if _h : t < 16 then M t
+    else
+      σ1 (sha2Sched σ0 σ1 M (t - 2)) + sha2Sched σ0 σ1 M (t - 7)
+        + σ0 (sha2Sched σ0 σ1 M (t - 15)) + sha2Sched σ0 σ1 M (t - 16)
+
+/-- WAVE 89/94 SYMBOLIC THEOREM 1 (ALL BIT WIDTHS `w`, ZERO `Classical.choice`!):
+    For ANY `SHA-2` word width `w` and ANY `σ0, σ1`, whenever `M 9 = M' 9`, `M 10 = M' 10`,
+    `W[18] = W'[18]`, and `W[23] = W'[23]` (as in every `W[3..11]` Depth-5 `24`-step collision!),
+    **`W[25] = W'[25]` holds unconditionally** (free extra zero-difference step across all `SHA-2`!). -/
+theorem sha2_all_width_w3_11_auto_dw25_zero {w : Nat} (σ0 σ1 : BitVec w → BitVec w)
+    (M M' : Nat → BitVec w)
+    (h9 : M 9 = M' 9) (h10 : M 10 = M' 10)
+    (h18 : sha2Sched σ0 σ1 M 18 = sha2Sched σ0 σ1 M' 18)
+    (h23 : sha2Sched σ0 σ1 M 23 = sha2Sched σ0 σ1 M' 23) :
+    sha2Sched σ0 σ1 M 25 = sha2Sched σ0 σ1 M' 25 := by
+  unfold sha2Sched
+  simp only [Nat.reduceLT, ↓reduceDIte, Nat.reduceSub]
+  have hw9 : sha2Sched σ0 σ1 M 9 = sha2Sched σ0 σ1 M' 9 := by unfold sha2Sched; simpa using h9
+  have hw10 : sha2Sched σ0 σ1 M 10 = sha2Sched σ0 σ1 M' 10 := by unfold sha2Sched; simpa using h10
+  rw [h23, h18, hw10, hw9]
+
+/-- WAVE 89/94 SYMBOLIC THEOREM 2 (ALL BIT WIDTHS `w`, ZERO `Classical.choice`!):
+    For ANY `SHA-2` word width `w`, ANY `σ0, σ1`, ANY block `M`, and ANY shift `δ : BitVec w`,
+    perturbing `M[10] ↦ M[10] + δ` leaves **ALL even expanded words `W[16], W[18], W[20], W[22]`
+    `100%` invariant** AND shifts **`W[24] ↦ W[24] + δ` bijectively (`1`-to-`1`)** — formally
+    justifying our Wave 89 `O(1)` closed-form `W[10]` MITM `dW[26] = 0` engine on every `SHA-2` family! -/
+theorem sha2_all_width_w24_linear_in_w10 {w : Nat} (σ0 σ1 : BitVec w → BitVec w)
+    (M : Nat → BitVec w) (δ : BitVec w) :
+    let M' : Nat → BitVec w := fun t => if t = 10 then M 10 + δ else M t
+    sha2Sched σ0 σ1 M' 16 = sha2Sched σ0 σ1 M 16 ∧
+    sha2Sched σ0 σ1 M' 18 = sha2Sched σ0 σ1 M 18 ∧
+    sha2Sched σ0 σ1 M' 20 = sha2Sched σ0 σ1 M 20 ∧
+    sha2Sched σ0 σ1 M' 22 = sha2Sched σ0 σ1 M 22 ∧
+    sha2Sched σ0 σ1 M' 24 = sha2Sched σ0 σ1 M 24 + δ := by
+  intro M'
+  have hbase : ∀ t, t < 16 → t ≠ 10 → sha2Sched σ0 σ1 M' t = sha2Sched σ0 σ1 M t := by
+    intro t ht hne
+    unfold sha2Sched
+    simp [ht, M', hne]
+  have h16 : sha2Sched σ0 σ1 M' 16 = sha2Sched σ0 σ1 M 16 := by
+    unfold sha2Sched; simp only [Nat.reduceLT, ↓reduceDIte, Nat.reduceSub]
+    rw [hbase 14 (by omega) (by omega), hbase 9 (by omega) (by omega),
+        hbase 1 (by omega) (by omega), hbase 0 (by omega) (by omega)]
+  have h18 : sha2Sched σ0 σ1 M' 18 = sha2Sched σ0 σ1 M 18 := by
+    unfold sha2Sched; simp only [Nat.reduceLT, ↓reduceDIte, Nat.reduceSub]
+    rw [h16, hbase 11 (by omega) (by omega),
+        hbase 3 (by omega) (by omega), hbase 2 (by omega) (by omega)]
+  have h20 : sha2Sched σ0 σ1 M' 20 = sha2Sched σ0 σ1 M 20 := by
+    unfold sha2Sched; simp only [Nat.reduceLT, ↓reduceDIte, Nat.reduceSub]
+    rw [h18, hbase 13 (by omega) (by omega),
+        hbase 5 (by omega) (by omega), hbase 4 (by omega) (by omega)]
+  have h22 : sha2Sched σ0 σ1 M' 22 = sha2Sched σ0 σ1 M 22 := by
+    unfold sha2Sched; simp only [Nat.reduceLT, ↓reduceDIte, Nat.reduceSub]
+    rw [h20, hbase 15 (by omega) (by omega),
+        hbase 7 (by omega) (by omega), hbase 6 (by omega) (by omega)]
+  have h10 : sha2Sched σ0 σ1 M' 10 = sha2Sched σ0 σ1 M 10 + δ := by
+    unfold sha2Sched; simp [M']
+  have h17 : sha2Sched σ0 σ1 M' 17 = sha2Sched σ0 σ1 M 17 + δ := by
+    unfold sha2Sched; simp only [Nat.reduceLT, ↓reduceDIte, Nat.reduceSub]
+    rw [hbase 15 (by omega) (by omega), h10,
+        hbase 2 (by omega) (by omega), hbase 1 (by omega) (by omega)]
+    ac_rfl
+  have h24 : sha2Sched σ0 σ1 M' 24 = sha2Sched σ0 σ1 M 24 + δ := by
+    unfold sha2Sched; simp only [Nat.reduceLT, ↓reduceDIte, Nat.reduceSub]
+    rw [h22, h17, hbase 9 (by omega) (by omega), hbase 8 (by omega) (by omega)]
+    ac_rfl
+  exact ⟨h16, h18, h20, h22, h24⟩
+
 #print axioms sha2_all_width_no_lc_le_8
 #print axioms sha256_s0_hw2_fixed_point_witness
 #print axioms sha512_21step_full_512bit_collision_and_22step_480bit_nearcol
+#print axioms sha2_all_width_w3_11_auto_dw25_zero
+#print axioms sha2_all_width_w24_linear_in_w10
 
 end Wave76Sha2Lmin9AndSha512

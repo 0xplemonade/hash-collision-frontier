@@ -193,7 +193,9 @@
       "matching_25step": 236,
       "lean4_theorems": [
         "HashFrontier.Sha256R39R40.sha256_domino_6step_and_dw26_exact",
-        "HashFrontier.Sha256R39R40.sha256_24step_full_collision_and_dw25_dw26_zero"
+        "HashFrontier.Sha256R39R40.sha256_24step_full_collision_and_dw25_dw26_zero",
+        "Wave76Sha2Lmin9AndSha512.sha2_all_width_w3_11_auto_dw25_zero",
+        "Wave76Sha2Lmin9AndSha512.sha2_all_width_w24_linear_in_w10"
       ]
     },
     "sha512_21step_full_512bit_collision_and_22step_480bit_nearcol": {

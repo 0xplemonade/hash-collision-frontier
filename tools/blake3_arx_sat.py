@@ -294,6 +294,14 @@ def run_concrete_g_audit(mode, delta, max_hw, solver=None, drat_out=None, drat_t
             db = [cnf.xor2(o1[1][i], o2[1][i]) for i in range(32)]
             dd = [cnf.xor2(o1[3][i], o2[3][i]) for i in range(32)]
             cnf.at_most_k([l for l in (db + dd) if l != cnf.F], max_hw)
+    elif mode == "double-zero-c7c15":
+        for i in range(32):
+            cnf.cl.extend([[-o1[1][i], o2[1][i]], [o1[1][i], -o2[1][i]]])
+            cnf.cl.extend([[-o1[3][i], o2[3][i]], [o1[3][i], -o2[3][i]]])
+        if max_hw < 64:
+            da = [cnf.xor2(o1[0][i], o2[0][i]) for i in range(32)]
+            dc = [cnf.xor2(o1[2][i], o2[2][i]) for i in range(32)]
+            cnf.at_most_k([l for l in (da + dc) if l != cnf.F], max_hw)
     elif mode == "g-out-floor":
         diffs = [cnf.xor2(o1[j][i], o2[j][i]) for j in range(4) for i in range(32)]
         cnf.at_most_k([l for l in diffs if l != cnf.F], max_hw)
@@ -326,7 +334,7 @@ def main():
     ap.add_argument("--msb-only", action="store_true")
     ap.add_argument("--free-r0", action="store_true")
     ap.add_argument("--max-w", type=int, default=None, help="Weight cap (-1 for W=inf)")
-    ap.add_argument("--g-audit", choices=["g-fold-floor", "double-zero-c3c7", "double-zero-c3c11", "g-out-floor"], default=None,
+    ap.add_argument("--g-audit", choices=["g-fold-floor", "double-zero-c3c7", "double-zero-c3c11", "double-zero-c7c15", "g-out-floor"], default=None,
                     help="Exact concrete-pair single-G barrier audit (drat-trim certifiable!)")
     ap.add_argument("--delta", default="0x80000000", help="Modular Δmx for --g-audit (e.g. 0x80000000 or 1 or 2)")
     ap.add_argument("--max-hw", type=int, default=3, help="Folded Hamming-weight cap for --g-audit g-fold-floor")

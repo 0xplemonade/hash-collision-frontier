@@ -8,6 +8,9 @@ BLAKE3-r3	single_G_msb_fold_hw3	UNSAT	s VERIFIED	1.02	python3 tools/blake3_arx_s
 BLAKE3-r3	single_G_c3c7_d2_impossible	UNSAT	s VERIFIED	0.10	python3 tools/blake3_arx_sat.py --g-audit double-zero-c3c7 --delta 2 --drat-out /tmp/b3_dz2.drat
 BLAKE3-r3	single_G_c3c11_b5_to_31_impossible	UNSAT	s VERIFIED	0.01	python3 tools/blake3_arx_sat.py --g-audit double-zero-c3c11 --delta 32 --max-hw 64 --drat-out /tmp/b3_c3c11_b5.drat
 BLAKE3-r3	single_G_c3c11_d1_hw52_floor	UNSAT	s VERIFIED	0.24	python3 tools/blake3_arx_sat.py --g-audit double-zero-c3c11 --delta 1 --max-hw 52 --drat-out /tmp/b3_c3c11_hw52.drat
+BLAKE3-r3	single_G_c3c11_d2_hw55_floor	UNSAT	s VERIFIED	0.15	python3 tools/blake3_arx_sat.py --g-audit double-zero-c3c11 --delta 2 --max-hw 55 --drat-out /tmp/b3_c3c11_d2_hw55.drat
+BLAKE3-r3	single_G_c7c15_d16_hw32_floor	UNSAT	s VERIFIED	0.31	python3 tools/blake3_arx_sat.py --g-audit double-zero-c7c15 --delta 16 --max-hw 32 --drat-out /tmp/b3_c7c15_d16_hw32.drat
+BLAKE3-r3	single_G_c7c15_b0_and_b17_impossible	UNSAT	s VERIFIED	0.02	python3 tools/blake3_arx_sat.py --g-audit double-zero-c7c15 --delta 1 --max-hw 64 --drat-out /tmp/b3_c7c15_d1.drat
 BLAKE2s-r2	single_G_d1_out_hw13_floor	UNSAT	s VERIFIED	4.92	python3 tools/blake3_arx_sat.py --g-audit g-out-floor --delta 1 --max-hw 13 --drat-out /tmp/b2s_hw13.drat
 SHA256-r39	s16_q13_NAF2	UNSAT	s VERIFIED	1.63	python3 tools/sha2_naf_schedule_sat.py --arch sha256 --rounds 39 --quiet-start 16 --quiet-len 13 --max-naf 2 --drat-out /tmp/s256_r39_t2.drat
 SHA256-r40	s17_q15_NAF5	UNSAT	s VERIFIED	19.24	python3 tools/sha2_naf_schedule_sat.py --arch sha256 --rounds 40 --quiet-start 17 --quiet-len 15 --max-naf 5 --drat-out /tmp/s256_r40_s17_t5.drat

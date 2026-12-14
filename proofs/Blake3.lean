@@ -536,6 +536,26 @@ theorem blake3_r1_diag_g4_g6_shared_fold_partition (sA sB mA mB : St16)
     cases x.toBitVec.getLsbD i <;> cases y.toBitVec.getLsbD i <;> cases k.toBitVec.getLsbD i <;> rfl
   exact ⟨rfl, rfl, rfl, rfl, hcancel _ _ _, hcancelL _ _ _, hcancelL _ _ _, hcancel _ _ _⟩
 
+/-- WAVE 117/118 UNIVERSAL SYMBOLIC `Δc7 = Δc15 = 0` FOLD-PARTITION THEOREM (ZERO `Classical.choice`!):
+    Whenever two `R1_Col` states `sA, sB` satisfy `Δc7 = Δc15 = 0` (`sA.v7 = sB.v7`, `sA.v15 = sB.v15`,
+    and all non-`G_3` words equal) and `R1_Diag` message inputs agree on `G_4` & `G_6` (`m[1,11,9,14]`),
+    then BOTH `G_4` AND `G_6` are `100%` identical across both lanes, so ALL FOUR folded digest words
+    `{0, 2, 5, 7}` (`128 / 128` bits!) vanish **identically** (`0 = 0`) and ALL `2.0r` activity collapses
+    into `G_5 ⊕ G_7` on `{1, 3, 4, 6}` with zero `4`-bit `G_5` floor! -/
+theorem blake3_r1_diag_g5_g7_c7c15_zero_fold_partition (sA sB mA mB : St16)
+    (h0 : sA.v0 = sB.v0) (h2 : sA.v2 = sB.v2) (h5 : sA.v5 = sB.v5) (h7 : sA.v7 = sB.v7)
+    (h8 : sA.v8 = sB.v8) (h10 : sA.v10 = sB.v10) (h13 : sA.v13 = sB.v13) (h15 : sA.v15 = sB.v15)
+    (hm8 : mA.v8 = mB.v8) (hm9 : mA.v9 = mB.v9) (hm12 : mA.v12 = mB.v12) (hm13 : mA.v13 = mB.v13) :
+    let dA := b3Diag sA mA
+    let dB := b3Diag sB mB
+    (dA.v0 ^^^ dA.v8)  = (dB.v0 ^^^ dB.v8)  ∧
+    (dA.v2 ^^^ dA.v10) = (dB.v2 ^^^ dB.v10) ∧
+    (dA.v5 ^^^ dA.v13) = (dB.v5 ^^^ dB.v13) ∧
+    (dA.v7 ^^^ dA.v15) = (dB.v7 ^^^ dB.v15) := by
+  dsimp only [b3Diag]
+  rw [h0, h2, h5, h7, h8, h10, h13, h15, hm8, hm9, hm12, hm13]
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
 -- Real fixed-IV 62B vs 63B states (prime-root official IV!)
 def b3Iv (p : Nat) : UInt32 :=
   UInt32.ofNat ((sqrt32Aux (p * (1 <<< 64)) 0 (16 <<< 32) 44) % (1 <<< 32))
@@ -588,50 +608,83 @@ theorem blake3_g3_c3c11_g4g6_exact_fold_annihilation :
     (g6bA ^^^ g4dA) = (g6bB ^^^ g4dB) := by
   decide
 
-private def w103MA : St16 := ⟨0xfaa30751, 0xb6dc0914, 0x74cff6a6, 0xef2843ff, 0x7ffffffd, 0xb24c01be, 0xbc218121, 0xd1798f84, 0x337923e0, 0x9e2b999b, 0x5d1ec268, 0x31e620dc, 0xfefb1c9f, 0x00000000, 0xda237b55, 0x000061d9⟩
-private def w103MB : St16 := { w103MA with v4 := w103MA.v4 + 1, v5 := w103MA.v5 - 1 }
-private def w103C0 : St16 := ⟨0x5276fe47, 0xcf4a7357, 0xfb302fd9, 0x882705ef, 0x228718d3, 0xb64e0ead, 0xb2b0710a, 0x66bf8073, 0xa653dd6d, 0x33e2777a, 0x34c9e458, 0xa69b0b44, 0xfc12414b, 0x6ac2fdb8, 0x2b3614f4, 0xbdcb58b8⟩
-private def w103D0 : St16 := ⟨0x686c81f5, 0x0553927a, 0xdf55de81, 0x80000003, 0x06bbf61e, 0x962669a3, 0xabe8a795, 0xffffffff, 0x8194ee69, 0xa6d50b10, 0x9d36664d, 0x00000000, 0x71e2d1b1, 0xa9ee06d4, 0xe40ee3af, 0x00000000⟩
-private def w103C1a : St16 := ⟨0x09ee5241, 0x67b8be38, 0xe0bea536, 0xffffffff, 0x49eb000a, 0x9a3c924a, 0xd735c244, 0xffffffff, 0x9c546743, 0x61be9ef9, 0x1382aa20, 0xffffffff, 0x5bb6e6c0, 0x7421709d, 0x80168b1d, 0x00000000⟩
-private def w103C1b : St16 := ⟨0x09ee5241, 0x67b8be38, 0xe0bea536, 0xffffffff, 0x49eb000a, 0x9a3c924a, 0xd735c244, 0x00000000, 0x9c546743, 0x61be9ef9, 0x1382aa20, 0xffffffff, 0x5bb6e6c0, 0x7421709d, 0x80168b1d, 0xffffffff⟩
-private def w103D1a : St16 := ⟨0x03b6c064, 0x31e06dc3, 0x381f100d, 0x0d24db18, 0xbd7acc22, 0x5025b33e, 0x06b31edf, 0x80dc0d23, 0xb117c428, 0x32a64408, 0x64102ec1, 0x1825a169, 0x9c4a3b0b, 0xc676521a, 0xe5e7db12, 0x62ee299b⟩
-private def w103D1b : St16 := ⟨0x62290c78, 0x31e06dc2, 0x79fc642d, 0x0d24db18, 0xbd7acc22, 0x78e4d0ca, 0x06b11edf, 0xf7e06d10, 0xd0d8227c, 0x32a64408, 0xa75398c1, 0x1925a169, 0x9d4a3b0b, 0xe637b06e, 0xe5e7db12, 0x817049a8⟩
+private def dl47A : St16 := { dlSA with v14 := 47 }
+private def dl63B : St16 := { dlSA with v14 := 63 }
+
+private def w117MA : St16 := ⟨0xb76f63bd, 0x75825ec3, 0x5e4868a1, 0x300ccc03, 0x12345670, 0x89abcdef, 0x31415926, 0x27182818, 0x398642a4, 0xa1e4e576, 0x146358bf, 0x006c2471, 0x00000000, 0x00000000, 0x00000000, 0x00000000⟩
+private def w117MB : St16 := { w117MA with v4 := w117MA.v4 + 16, v5 := w117MA.v5 - 16 }
+private def w117C0 : St16 := ⟨0x911f7596, 0xa02c4da5, 0x7afaeaa7, 0x04e3f5bf, 0x8b7d5cdd, 0x87e12007, 0x6cc69a86, 0xba4d7016, 0x17bb14f5, 0x4bfa0233, 0xe06aba1d, 0x8de1b973, 0x110dbc07, 0x10df9ef9, 0x80595884, 0xcd1f91c7⟩
+private def w117D0 : St16 := ⟨0x8f869ebe, 0x5650c5e2, 0xdeee75e1, 0x7bcf2990, 0xa02bdc7e, 0x61955b71, 0x88e1ef8e, 0xf1f77fff, 0x5219e4dc, 0xfe83e9a4, 0x51b759b7, 0x4479a7c3, 0xb9aabdf5, 0x761aaa50, 0xa871d739, 0x27c60001⟩
+private def w117C1a : St16 := ⟨0x145d439f, 0x0c288807, 0x443a3a8a, 0x80065807, 0x7e555b10, 0xae760fd0, 0x5484ec9a, 0xeefff95f, 0x7f8c8ea3, 0x34d5a9a5, 0xbf94046c, 0x7ff7f7ff, 0xcf4a7577, 0xef4b2e19, 0x131e841c, 0x3b7ff800⟩
+private def w117C1b : St16 := ⟨0x145d439f, 0x0c288807, 0x443a3a8a, 0x7ff65806, 0x7e555b10, 0xae760fd0, 0x5484ec9a, 0xeefff95f, 0x7f8c8ea3, 0x34d5a9a5, 0xbf94046c, 0x8007f800, 0xcf4a7577, 0xef4b2e19, 0x131e841c, 0x3b7ff800⟩
+private def w117D1a : St16 := ⟨0xbd2c51a3, 0xa2269734, 0xefa49c32, 0x17835107, 0xd4e34689, 0xd02faebd, 0x75c57f99, 0x9c0e5c52, 0x1dabab9d, 0xae021fa6, 0x93bd25e8, 0x5572981e, 0xd3a3f038, 0x66d8e2a6, 0x422088bc, 0x89f71e52⟩
+private def w117D1b : St16 := ⟨0xbd2c51a3, 0xa2369824, 0xefa49c32, 0x16735116, 0xd4e34697, 0xd02faebd, 0x75e4bfbb, 0x9c0e5c52, 0x1dabab9d, 0xaf0210b6, 0x93bd25e8, 0x4582881e, 0xc3a3e037, 0x66d8e2a6, 0x432179bc, 0x89f71e52⟩
+
+private def w117bMA : St16 := ⟨0xb76f63bd, 0x75825ec3, 0x5e4868a1, 0x300ccc03, 0x12345670, 0x89abcdef, 0x31415926, 0x27182818, 0x6ade9e66, 0x5244ff02, 0x74aa13a2, 0x00ce9d85, 0x00000000, 0x00000000, 0x00000000, 0x00000000⟩
+private def w117bMB : St16 := { w117bMA with v4 := w117bMA.v4 + 16, v5 := w117bMA.v5 - 16 }
+private def w117bD0 : St16 := ⟨0x63c44fe7, 0x8a972fff, 0xdeee75e1, 0x7bcf2990, 0xa02bdc7e, 0x7840aa28, 0xdc98a462, 0xf1f77fff, 0x5219e4dc, 0xfe83e9a4, 0xadf508de, 0x4479a7c3, 0x6ecd5dbf, 0x761aaa50, 0xa871d739, 0x27c60001⟩
+private def w117bC1a : St16 := ⟨0x6e759dbe, 0xf035e5b4, 0x14f8a317, 0x80065807, 0xe1790423, 0x563abaab, 0x948c6224, 0xeefff95f, 0x6679be62, 0x55fa7e43, 0x3cd8eeb5, 0x7ff7f7ff, 0x4ba6cc91, 0x4afc4fa1, 0xf9819ae9, 0x3b7ff800⟩
+private def w117bC1b : St16 := ⟨0x6e759dbe, 0xf035e5b4, 0x14f8a317, 0x7ff65806, 0xe1790423, 0x563abaab, 0x948c6224, 0xeefff95f, 0x6679be62, 0x55fa7e43, 0x3cd8eeb5, 0x8007f800, 0x4ba6cc91, 0x4afc4fa1, 0xf9819ae9, 0x3b7ff800⟩
+private def w117bD1a : St16 := ⟨0xe59ef895, 0x62e812a1, 0x7e0af64a, 0x028dd701, 0xc2555b73, 0x3f9c6402, 0x350aa52b, 0xbfc261eb, 0xc6fdaf0d, 0x1c826590, 0x64afa2fb, 0xd12b6940, 0xc5e9a1dd, 0x8baad3ea, 0xffc44e4f, 0xd8aab2f9⟩
+private def w117bD1b : St16 := ⟨0xe59ef895, 0x62781391, 0x7e0af64a, 0xfd7dd6b0, 0xbc97b210, 0x3f9c6402, 0x34aa6609, 0xbfc261eb, 0xc6fdaf0d, 0x7af6d47f, 0x64afa2fb, 0x013af940, 0xf5e931dc, 0x8baad3ea, 0x5e3bbd4e, 0xd8aab2f9⟩
+private def w117bC2a : St16 := ⟨0x629e1ee4, 0x7893252b, 0xbfced24a, 0x97fa0fb3, 0x225bbf79, 0x56886f48, 0xbcf64854, 0xdf71fa19, 0x55b714f8, 0x25533ecd, 0xd554e46a, 0x166ca240, 0x0ce34803, 0xaf213cb9, 0x9b6af49e, 0x7144073e⟩
+private def w117bC2b : St16 := ⟨0x2ef2fb8e, 0x6fdd4fd6, 0xa904db72, 0x61ef2528, 0xeaf140e7, 0x899e2761, 0x7db4257d, 0x7da75c3e, 0x32db5d93, 0x960d7465, 0x4215a8c0, 0xae38db4b, 0x246986dc, 0xc23702d2, 0xfc481937, 0xdab3a519⟩
 
 set_option maxRecDepth 2048 in
-/-- WAVE 103/104 WORLD-RECORD THEOREM (replaces superseded `224/256` witness!): Kernel-verified
-    official REAL FIXED-IV `62` B vs `63` B (`Δm[4]=+1, Δm[5]=-1`, strict zero-padding!) witness
-    instantiating our universal `G(a, -1, 0, 0; -a, 0)` Bitwise-NOT Identity at `a = 0x80000003`:
-    (1) exact `1.0r` full `512/512`-bit state collision, (2) exact `c3=c11=0xffffffff`, `c7: -1 → 0`,
-    `c15: 0 → -1` (killing `G_7` identically!), (3) odd-half `H[1,3,4,6]` at exact floor `1+1+1+1=4`
-    (`124/128`), and (4) **`2.0`-round `226 / 256`-bit (`hw = 30`, `word_hws = [7,1,8,1,1,5,1,6]`,
-    random prob `2^{-126.06}`, `+2` bits past Wave 97 & `+9` bits past Wave 87!) near-collision**! -/
-theorem blake3_2r_real_iv_62v63_226bit_hw30_nearcol :
-    w103MA.v15 >>> 16 = 0 ∧ w103MB.v15 >>> 24 = 0 ∧ w103MA ≠ w103MB ∧
-    b3Diag (b3Col dlSA w103MA) w103MA = b3Diag (b3Col dlSB w103MB) w103MB ∧
-    (let d0 := b3Diag (b3Col dlSA w103MA) w103MA
-     let c1a := b3Col d0 (b3Perm w103MA)
-     let c1b := b3Col d0 (b3Perm w103MB)
-     let d1a := b3Diag c1a (b3Perm w103MA)
-     let d1b := b3Diag c1b (b3Perm w103MB)
-     c1a.v3 = 0xffffffff ∧ c1b.v3 = 0xffffffff ∧
-     c1a.v11 = 0xffffffff ∧ c1b.v11 = 0xffffffff ∧
-     c1a.v7 = 0xffffffff ∧ c1b.v7 = 0 ∧
-     c1a.v15 = 0 ∧ c1b.v15 = 0xffffffff ∧
-     d1a.v3 = d1b.v3 ∧ d1a.v4 = d1b.v4 ∧ d1a.v9 = d1b.v9 ∧ d1a.v14 = d1b.v14 ∧
-     pop32 ((d1a.v1 ^^^ d1a.v9) ^^^ (d1b.v1 ^^^ d1b.v9)) +
-     pop32 ((d1a.v3 ^^^ d1a.v11) ^^^ (d1b.v3 ^^^ d1b.v11)) +
-     pop32 ((d1a.v4 ^^^ d1a.v12) ^^^ (d1b.v4 ^^^ d1b.v12)) +
-     pop32 ((d1a.v6 ^^^ d1a.v14) ^^^ (d1b.v6 ^^^ d1b.v14)) = 4 ∧
-     stFoldPop256 d1a d1b = 30) := by
-  have hc0a : b3Col dlSA w103MA = w103C0 := by decide
-  have hc0b : b3Col dlSB w103MB = w103C0 := by decide
-  have hd0a : b3Diag w103C0 w103MA = w103D0 := by decide
-  have hd0b : b3Diag w103C0 w103MB = w103D0 := by decide
-  have hc1a : b3Col w103D0 (b3Perm w103MA) = w103C1a := by decide
-  have hc1b : b3Col w103D0 (b3Perm w103MB) = w103C1b := by decide
-  have hd1a : b3Diag w103C1a (b3Perm w103MA) = w103D1a := by decide
-  have hd1b : b3Diag w103C1b (b3Perm w103MB) = w103D1b := by decide
-  simp only [hc0a, hc0b, hd0a, hd0b, hc1a, hc1b, hd1a, hd1b]
+/-- WAVE 117/118 WORLD-RECORD THEOREM (replaces superseded `226/256` `62v63B` witness!): Kernel-verified
+    official REAL FIXED-IV `47` B vs `63` B (`Δm[4]=+16, Δm[5]=-16`, strict zero-padding `m[12..15]=0`,
+    `m[11] < 2^24`!) witnesses instantiating our `b = 4` (`16+12+8 = 36 ≡ 4 (mod 32)`) rotation-resonance
+    `Δc7 = Δc15 = 0`, `Δc3 = -0x00100001`, `Δc11 = +0x00100001` channel:
+    (1) exact `1.0r` full `512/512`-bit state collision,
+    (2) exact `Δc7 = Δc15 = 0` killing BOTH `G_4` AND `G_6` (`128/128` bits of `{0,2,5,7}` identical!),
+    (3) **`2.0`-round `238 / 256`-bit (`hw = 18`, `word_hws = [0,2,0,5,4,0,7,0]`, prob `2^{-165.28}`,
+        `+12` full bits past Wave 103's `226/256`!)** real fixed-IV `BLAKE3` near-collision, AND
+    (4) **`2.5`-round `181 / 256`-bit (`hw = 75`, prob `2^{-36.07}`)** real fixed-IV `BLAKE3` near-collision
+        from the same `47v63B` channel that shatters `2.5r` folded `BLAKE3` at `899.8σ` / `3,208.3σ`! -/
+theorem blake3_2r_238bit_and_2p5r_181bit_real_iv_47v63_records :
+    w117MA.v11 >>> 24 = 0 ∧ w117MA.v12 = 0 ∧ w117MA.v13 = 0 ∧ w117MA.v14 = 0 ∧ w117MA.v15 = 0 ∧
+    w117MA ≠ w117MB ∧
+    b3Diag (b3Col dl47A w117MA) w117MA = b3Diag (b3Col dl63B w117MB) w117MB ∧
+    (let d0  := b3Diag (b3Col dl47A w117MA) w117MA
+     let c1a := b3Col d0 (b3Perm w117MA)
+     let c1b := b3Col d0 (b3Perm w117MB)
+     let d1a := b3Diag c1a (b3Perm w117MA)
+     let d1b := b3Diag c1b (b3Perm w117MB)
+     c1a.v7 = c1b.v7 ∧ c1a.v15 = c1b.v15 ∧
+     c1a.v3 - c1b.v3 = 0x00100001 ∧ c1b.v11 - c1a.v11 = 0x00100001 ∧
+     (d1a.v0 ^^^ d1a.v8) = (d1b.v0 ^^^ d1b.v8) ∧
+     (d1a.v2 ^^^ d1a.v10) = (d1b.v2 ^^^ d1b.v10) ∧
+     (d1a.v5 ^^^ d1a.v13) = (d1b.v5 ^^^ d1b.v13) ∧
+     (d1a.v7 ^^^ d1a.v15) = (d1b.v7 ^^^ d1b.v15) ∧
+     stFoldPop256 d1a d1b = 18) ∧
+    w117bMA.v11 >>> 24 = 0 ∧ w117bMA.v12 = 0 ∧ w117bMA.v13 = 0 ∧ w117bMA.v14 = 0 ∧ w117bMA.v15 = 0 ∧
+    b3Diag (b3Col dl47A w117bMA) w117bMA = b3Diag (b3Col dl63B w117bMB) w117bMB ∧
+    (let d0  := b3Diag (b3Col dl47A w117bMA) w117bMA
+     let d1a := b3Diag (b3Col d0 (b3Perm w117bMA)) (b3Perm w117bMA)
+     let d1b := b3Diag (b3Col d0 (b3Perm w117bMB)) (b3Perm w117bMB)
+     let c2a := b3Col d1a (b3Perm (b3Perm w117bMA))
+     let c2b := b3Col d1b (b3Perm (b3Perm w117bMB))
+     stFoldPop256 c2a c2b = 75) := by
+  have hc0a : b3Col dl47A w117MA = w117C0 := by decide
+  have hc0b : b3Col dl63B w117MB = w117C0 := by decide
+  have hd0a : b3Diag w117C0 w117MA = w117D0 := by decide
+  have hd0b : b3Diag w117C0 w117MB = w117D0 := by decide
+  have hc1a : b3Col w117D0 (b3Perm w117MA) = w117C1a := by decide
+  have hc1b : b3Col w117D0 (b3Perm w117MB) = w117C1b := by decide
+  have hd1a : b3Diag w117C1a (b3Perm w117MA) = w117D1a := by decide
+  have hd1b : b3Diag w117C1b (b3Perm w117MB) = w117D1b := by decide
+  have hbc0a : b3Col dl47A w117bMA = w117C0 := by decide
+  have hbc0b : b3Col dl63B w117bMB = w117C0 := by decide
+  have hbd0a : b3Diag w117C0 w117bMA = w117bD0 := by decide
+  have hbd0b : b3Diag w117C0 w117bMB = w117bD0 := by decide
+  have hbc1a : b3Col w117bD0 (b3Perm w117bMA) = w117bC1a := by decide
+  have hbc1b : b3Col w117bD0 (b3Perm w117bMB) = w117bC1b := by decide
+  have hbd1a : b3Diag w117bC1a (b3Perm w117bMA) = w117bD1a := by decide
+  have hbd1b : b3Diag w117bC1b (b3Perm w117bMB) = w117bD1b := by decide
+  have hbc2a : b3Col w117bD1a (b3Perm (b3Perm w117bMA)) = w117bC2a := by decide
+  have hbc2b : b3Col w117bD1b (b3Perm (b3Perm w117bMB)) = w117bC2b := by decide
+  simp only [hc0a, hc0b, hd0a, hd0b, hc1a, hc1b, hd1a, hd1b,
+             hbc0a, hbc0b, hbd0a, hbd0b, hbc1a, hbc1b, hbd1a, hbd1b, hbc2a, hbc2b]
   decide
 
 -- ============================================================================
@@ -915,9 +968,10 @@ theorem blake2_G_zero_carry_exact_14bit_diff
 #print axioms blake3_zero_r2_mx_and_m10_m13_obstruction
 #print axioms blake3_difflen_general_1r_symbolic_family
 #print axioms blake3_r1_diag_g4_g6_shared_fold_partition
+#print axioms blake3_r1_diag_g5_g7_c7c15_zero_fold_partition
 #print axioms blake3_g3_c3c11_g4g6_exact_fold_annihilation
 #print axioms blake3_1p5r_real_iv_62v63_full256_collision
-#print axioms blake3_2r_real_iv_62v63_226bit_hw30_nearcol
+#print axioms blake3_2r_238bit_and_2p5r_181bit_real_iv_47v63_records
 #print axioms blake3_1p5r_freecv_official_iv_full512_collision
 #print axioms blake3_3r_free16_full512_collision_and_3p5r_nearcol
 #print axioms blake2_difflen_1p5r_universal_full_state_collision

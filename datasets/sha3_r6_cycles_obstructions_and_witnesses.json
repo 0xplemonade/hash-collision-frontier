@@ -265,6 +265,10 @@
         14
       ]
     ],
-    "lean4_theorem": "HashFrontier.Keccak.turboshake128_5r_254bit_hw2_near_collision"
+    "lean4_theorem": "HashFrontier.Keccak.turboshake128_5r_254bit_hw2_near_collision",
+    "lean4_floor_and_a1_obstruction_theorems": [
+      "HashFrontier.Keccak.keccak_f1600_2bit_ker_5r_exact_floor_2",
+      "Wave72Chi5Linearization.chi5_ddt4_image_has_3_constant_output_eqs"
+    ]
   }
 }

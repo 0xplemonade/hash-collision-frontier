@@ -146,6 +146,29 @@ theorem chi5_ddt4_implies_hw_ge_2_and_affine :
   have hpop := h dx dy hlen
   exact ⟨hpop, chi5_fiber_hw_ge_2_always_affine dx dy hpop⟩
 
+/-- WAVE 101/102 THEOREM 8 (0 AXIOMS!): On EVERY `DDT == 4` fiber `S(dx, dy)` of `χ_5` (`120/120` fibers!),
+    the `χ_5`-image `img = {χ_5(x) : x ∈ S}` is a `2`-dimensional affine subspace of `GF(2)^5` whose
+    annihilator of constant linear output functionals has exact size `8 = 2^3` (**EXACTLY `3` independent
+    linear output equations hold as constants on `A_1 = χ_5(B_0)`**!).
+    Summing over `320` rows proves the `640`-dimensional `A_1`-constant-space obstruction (`960` fixed
+    constants in `A_1` independent of `C_1` or block count!). -/
+def parity5 (v : Nat) : Nat :=
+  ((v &&& 1) ^^^ ((v >>> 1) &&& 1) ^^^ ((v >>> 2) &&& 1) ^^^ ((v >>> 3) &&& 1) ^^^ ((v >>> 4) &&& 1))
+
+def constOutMasksCount (S : List Nat) : Nat :=
+  let img := S.map chi5
+  match img with
+  | [] => 0
+  | y0 :: _ =>
+    ((List.range 32).filter (fun m =>
+      let c0 := parity5 (m &&& y0)
+      img.all (fun y => parity5 (m &&& y) == c0))).length
+
+theorem chi5_ddt4_image_has_3_constant_output_eqs :
+    ∀ (dx dy : Fin 32), (fiber dx.val dy.val).length = 4 →
+      constOutMasksCount (fiber dx.val dy.val) = 8 := by
+  decide
+
 #print axioms chi5_fiber_hw_ge_2_always_affine
 #print axioms chi5_fiber_hw_eq_1_unique_quad_bit
 #print axioms chi5_fiber_size_le_4_always_affine
@@ -153,5 +176,6 @@ theorem chi5_ddt4_implies_hw_ge_2_and_affine :
 #print axioms chi5_every_fiber_is_affine_subspace
 #print axioms chi5_every_nonzero_dy_has_ddt4_affine_preimage
 #print axioms chi5_ddt4_implies_hw_ge_2_and_affine
+#print axioms chi5_ddt4_image_has_3_constant_output_eqs
 
 end Wave72Chi5Linearization

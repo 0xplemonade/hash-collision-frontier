@@ -119,6 +119,272 @@ theorem blake_G_universal_all_width_bitwise_not_annihilation
   simp only [BitVec.ofNat_eq_ofNat, BitVec.zero_xor, BitVec.xor_zero, BitVec.xor_self,
              BitVec.zero_add, BitVec.add_zero, rotateRight_zero_bv, rotateRight_allOnes_bv, and_self]
 
+private theorem bv_not_rotateRight {w : Nat} (r : Nat) (x : BitVec w) :
+    (~~~x).rotateRight r = ~~~(x.rotateRight r) := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  have hr : r % w < w := Nat.mod_lt _ (Nat.lt_of_le_of_lt (Nat.zero_le i) hi)
+  simp only [BitVec.getLsbD_rotateRight, BitVec.getLsbD_not, hi, decide_true, Bool.true_and]
+  split
+  · rename_i hlt
+    have h1 : r % w + i < w := by omega
+    rw [decide_eq_true h1]; rfl
+  · rename_i hge
+    have h1 : i - (w - r % w) < w := by omega
+    rw [decide_eq_true h1]; rfl
+
+private theorem bv_not_xor_not {w : Nat} (x y : BitVec w) :
+    (~~~x) ^^^ (~~~y) = x ^^^ y := by
+  apply BitVec.eq_of_getLsbD_eq; intro i hi; simp [hi]
+
+private theorem bv_xor_not_right {w : Nat} (x y : BitVec w) :
+    x ^^^ (~~~y) = ~~~(x ^^^ y) := by
+  apply BitVec.eq_of_getLsbD_eq; intro i hi; simp [hi]
+
+private theorem bv_rotateLeft_rotateRight {w : Nat} (r : Nat) (x : BitVec w) :
+    (x.rotateLeft r).rotateRight r = x := by
+  apply BitVec.eq_of_getLsbD_eq; intro i hi
+  have hr : r % w < w := Nat.mod_lt _ (Nat.lt_of_le_of_lt (Nat.zero_le i) hi)
+  simp only [BitVec.getLsbD_rotateRight, BitVec.getLsbD_rotateLeft]
+  by_cases h1 : i < w - r % w
+  · have h2 : ¬ (r % w + i < r % w) := by omega
+    have h3 : r % w + i - r % w = i := by omega
+    have h4 : r % w + i < w := by omega
+    simp only [h1, h2, h3, h4, ↓reduceIte, decide_true, Bool.true_and]
+  · have h2 : i - (w - r % w) < r % w := by omega
+    have h3 : w - r % w + (i - (w - r % w)) = i := by omega
+    simp only [h1, h2, h3, hi, ↓reduceIte, decide_true, Bool.true_and]
+
+private theorem bv_add_not_eq_neg_one {w : Nat} (x : BitVec w) :
+    x + ~~~x = -1#w := by
+  have h1 : x &&& ~~~x = 0#w := by
+    apply BitVec.eq_of_getLsbD_eq; intro i hi; simp [hi]
+  rw [BitVec.add_eq_or_of_and_eq_zero x (~~~x) h1]
+  apply BitVec.eq_of_getLsbD_eq; intro i hi
+  have hneg : (-1#w : BitVec w) = BitVec.allOnes w := by
+    apply BitVec.eq_of_toNat_eq
+    simp only [BitVec.toNat_neg, BitVec.toNat_ofNat, BitVec.toNat_allOnes]
+    have hw : 1 < 2 ^ w := Nat.one_lt_two_pow (Nat.ne_of_gt (Nat.lt_of_le_of_lt (Nat.zero_le i) hi))
+    rw [Nat.mod_eq_of_lt hw, Nat.mod_eq_of_lt (by omega)]
+  rw [hneg]; simp [hi]
+
+private theorem bv_not_eq_neg_one_sub {w : Nat} (x : BitVec w) :
+    ~~~x = (-1#w) - x := by
+  have h := bv_add_not_eq_neg_one x
+  have h2 : (x + ~~~x) - x = (-1#w) - x := congrArg (· - x) h
+  rw [BitVec.add_comm x (~~~x), BitVec.add_sub_cancel] at h2
+  exact h2
+
+private theorem bv_shiftLeft_one_rotateRight {w r1 : Nat} (hr1 : r1 < w) :
+    (1#w <<< r1).rotateRight r1 = 1#w := by
+  apply BitVec.eq_of_getLsbD_eq; intro i hi
+  have hm : r1 % w = r1 := Nat.mod_eq_of_lt hr1
+  simp only [BitVec.getLsbD_rotateRight, hm, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_ofNat]
+  split
+  · rename_i hlt
+    have hge : ¬ (r1 + i < r1) := by omega
+    have hsub : r1 + i - r1 = i := by omega
+    have hltw : r1 + i < w := by omega
+    simp [hge, hsub, hltw, hi]
+  · rename_i hge
+    have hlt2 : i - (w - r1) < r1 := by omega
+    cases i with
+    | zero => omega
+    | succ k =>
+      have htb : Nat.testBit 1 (k + 1) = false := by
+        rw [Nat.testBit, Nat.shiftRight_eq_div_pow, Nat.div_eq_of_lt (Nat.one_lt_two_pow (by omega))]
+        rfl
+      simp [hlt2, hi, htb]
+
+private theorem nat_testBit_pow_sub_pow (m n k : Nat) (hnm : n ≤ m) :
+    Nat.testBit (2 ^ m - 2 ^ n) k = decide (n ≤ k ∧ k < m) := by
+  have hdiv : (2 ^ m - 2 ^ n) / 2 ^ k =
+      if k < n then 2 ^ (m - k) - 2 ^ (n - k) else if k < m then 2 ^ (m - k) - 1 else 0 := by
+    split
+    · rename_i hkn
+      have h1' : 2 ^ m = 2 ^ (m - k) * 2 ^ k := by rw [← Nat.pow_add, Nat.sub_add_cancel (by omega)]
+      have h2' : 2 ^ n = 2 ^ (n - k) * 2 ^ k := by rw [← Nat.pow_add, Nat.sub_add_cancel (by omega)]
+      rw [h1', h2', ← Nat.sub_mul, Nat.mul_div_cancel _ (Nat.two_pow_pos k)]
+    · split
+      · rename_i hge hkm
+        have h1' : 2 ^ m = 2 ^ (m - k) * 2 ^ k := by rw [← Nat.pow_add, Nat.sub_add_cancel (by omega)]
+        have h2' : 2 ^ n ≤ 2 ^ k := Nat.pow_le_pow_right (by decide) (by omega)
+        have hpos : 1 ≤ 2 ^ (m - k) := Nat.one_le_two_pow
+        have h3' : 2 ^ m - 2 ^ n = 2 ^ k * (2 ^ (m - k) - 1) + (2 ^ k - 2 ^ n) := by
+          rw [Nat.mul_comm, Nat.sub_mul, Nat.one_mul, ← h1']
+          have : 2 ^ k ≤ 2 ^ m := Nat.pow_le_pow_right (by decide) (by omega)
+          omega
+        have hrem : 2 ^ k - 2 ^ n < 2 ^ k := by have := Nat.two_pow_pos n; omega
+        rw [h3', Nat.mul_add_div (Nat.two_pow_pos k), Nat.div_eq_of_lt hrem, Nat.add_zero]
+      · rename_i hge1 hge2
+        have h1' : 2 ^ m ≤ 2 ^ k := Nat.pow_le_pow_right (by decide) (by omega)
+        have hsub : 2 ^ m - 2 ^ n < 2 ^ m := Nat.sub_lt (Nat.two_pow_pos m) (Nat.two_pow_pos n)
+        exact Nat.div_eq_of_lt (Nat.lt_of_lt_of_le hsub h1')
+  rw [Nat.testBit, Nat.shiftRight_eq_div_pow, hdiv, Nat.and_comm, Nat.and_one_is_mod]
+  by_cases hkn : k < n
+  · simp only [hkn, ↓reduceIte]
+    have h1' : 2 ^ (m - k) % 2 = 0 := by rw [show m - k = (m - k - 1) + 1 by omega, Nat.pow_succ]; omega
+    have h2' : 2 ^ (n - k) % 2 = 0 := by rw [show n - k = (n - k - 1) + 1 by omega, Nat.pow_succ]; omega
+    have hle : 2 ^ (n - k) ≤ 2 ^ (m - k) := Nat.pow_le_pow_right (by decide) (by omega)
+    have h3' : (2 ^ (m - k) - 2 ^ (n - k)) % 2 = 0 := by omega
+    rw [h3']; simp [show ¬ n ≤ k by omega]
+  · by_cases hkm : k < m
+    · simp only [hkn, hkm, ↓reduceIte]
+      have h1' : 2 ^ (m - k) % 2 = 0 := by rw [show m - k = (m - k - 1) + 1 by omega, Nat.pow_succ]; omega
+      have hpos : 1 ≤ 2 ^ (m - k) := Nat.one_le_two_pow
+      have h3' : (2 ^ (m - k) - 1) % 2 = 1 := by omega
+      rw [h3']; simp [show n ≤ k by omega]
+    · simp only [hkn, hkm, ↓reduceIte]; simp
+
+private theorem bv_mask_sub_rotateRight {w r1 b : Nat} (hb : 0 < b) (hbr : b ≤ r1) (hr1 : r1 < w) :
+    ((1#w <<< r1) - (1#w <<< b)).rotateRight r1 = -(1#w <<< (b + w - r1)) := by
+  by_cases heq : b = r1
+  · subst heq
+    have hbw : b + w - b = w := by omega
+    rw [BitVec.sub_self, hbw]
+    have hz : (1#w <<< w : BitVec w) = 0#w := by apply BitVec.eq_of_toNat_eq; simp
+    rw [hz, BitVec.neg_zero]
+    apply BitVec.eq_of_getLsbD_eq; intro i hi; simp only [BitVec.getLsbD_rotateRight]; split <;> simp
+  · have hlt_br : b < r1 := by omega
+    have hlt_r1 : 2 ^ r1 < 2 ^ w := Nat.pow_lt_pow_right (by decide) hr1
+    have hle_b  : 2 ^ b ≤ 2 ^ r1 := Nat.pow_le_pow_right (by decide) hbr
+    have hlt_b  : 2 ^ b < 2 ^ w := Nat.lt_of_le_of_lt hle_b hlt_r1
+    have hlt_bw : 2 ^ (b + w - r1) < 2 ^ w := Nat.pow_lt_pow_right (by decide) (by omega)
+    have h1 : ((1#w <<< r1) - (1#w <<< b)).toNat = 2 ^ r1 - 2 ^ b := by
+      rw [BitVec.toNat_sub, BitVec.toNat_shiftLeft, BitVec.toNat_shiftLeft,
+          BitVec.toNat_ofNat, Nat.mod_eq_of_lt (Nat.one_lt_two_pow (by omega)),
+          Nat.shiftLeft_eq, Nat.shiftLeft_eq, Nat.one_mul, Nat.one_mul,
+          Nat.mod_eq_of_lt hlt_r1, Nat.mod_eq_of_lt hlt_b]
+      have hsum : 2 ^ w - 2 ^ b + 2 ^ r1 = 2 ^ w + (2 ^ r1 - 2 ^ b) := by omega
+      have hlt_sub : 2 ^ r1 - 2 ^ b < 2 ^ w := Nat.lt_of_le_of_lt (Nat.sub_le _ _) hlt_r1
+      rw [hsum, Nat.add_mod_left, Nat.mod_eq_of_lt hlt_sub]
+    have h2 : (-(1#w <<< (b + w - r1))).toNat = 2 ^ w - 2 ^ (b + w - r1) := by
+      rw [BitVec.toNat_neg, BitVec.toNat_shiftLeft, BitVec.toNat_ofNat,
+          Nat.mod_eq_of_lt (Nat.one_lt_two_pow (by omega)),
+          Nat.shiftLeft_eq, Nat.one_mul, Nat.mod_eq_of_lt hlt_bw]
+      have hpos : 0 < 2 ^ (b + w - r1) := Nat.two_pow_pos _
+      rw [Nat.mod_eq_of_lt (by omega)]
+    apply BitVec.eq_of_getLsbD_eq; intro i hi
+    have hm : r1 % w = r1 := Nat.mod_eq_of_lt hr1
+    simp only [BitVec.getLsbD_rotateRight, hm]
+    split
+    · rename_i hlt
+      rw [← BitVec.testBit_toNat, ← BitVec.testBit_toNat, h1, h2,
+          nat_testBit_pow_sub_pow r1 b (r1 + i) hbr,
+          nat_testBit_pow_sub_pow w (b + w - r1) i (by omega)]
+      have hL : ¬ (r1 + i < r1) := by omega
+      have hR : ¬ (b + w - r1 ≤ i) := by omega
+      simp [hL, hR]
+    · rename_i hge
+      simp only [hi, decide_true, Bool.true_and]
+      rw [← BitVec.testBit_toNat, ← BitVec.testBit_toNat, h1, h2,
+          nat_testBit_pow_sub_pow r1 b (i - (w - r1)) hbr,
+          nat_testBit_pow_sub_pow w (b + w - r1) i (by omega)]
+      have hL1 : b ≤ i - (w - r1) ↔ b + w - r1 ≤ i := by omega
+      have hL2 : i - (w - r1) < r1 := by omega
+      simp [hL1, hL2, hi]
+
+private theorem bv_two_mul_shiftLeft {w k : Nat} :
+    (1#w <<< k) + (1#w <<< k) = (1#w <<< (k + 1)) := by
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_add, BitVec.toNat_shiftLeft, BitVec.toNat_ofNat, Nat.shiftLeft_eq, Nat.pow_succ]
+  rw [Nat.add_mod_mod, Nat.mod_add_mod, ← Nat.mul_add, Nat.mul_two]
+
+/-- WAVE 119/120 UNIVERSAL ALL-WIDTH, ALL-ROTATION `Δb = Δd = 0` `2`-BIT MODULAR IDENTITY:
+    For EVERY bit width `w`, EVERY rotation quadruple `(r1, r2, r3, r4)`, EVERY `0 < b ≤ r1 < w`,
+    and EVERY free `a : BitVec w`, this closed-form construction forces `blakeG(..., mx + 2^b, my)`
+    vs `blakeG(..., mx, my)` to annihilate BOTH `Δb2 = 0` and `Δd2 = 0` (`dA = dB = 0`) while
+    compressing BOTH remaining modular differences to ONLY `2` bits: `aB - aA = cB - cA = 2^(b+w-r1) + 1`!
+    Unifies `BLAKE3`/`BLAKE2s` (`b ∈ [1..16]`) and `BLAKE2b` (`b ∈ [1..32]`) in ONE symbolic theorem! -/
+theorem blake_G_universal_all_width_dbd0_2bit_modular_identity
+    {w : Nat} (r1 r2 r3 r4 b : Nat) (a : BitVec w)
+    (hb : 0 < b) (hbr : b ≤ r1) (hr1 : r1 < w) :
+    let d   : BitVec w := 1#w <<< b
+    let a1A : BitVec w := (1#w <<< r1) - d
+    let d1A : BitVec w := a1A.rotateRight r1
+    let c1A : BitVec w := -((1#w <<< (b + w - r1 - 1)) + 1#w)
+    let b1A : BitVec w := (1#w <<< (b - 1)) - (1#w <<< (b + w - r1 - 1)) - 1#w
+    let c   : BitVec w := c1A - d1A
+    let bin : BitVec w := c1A ^^^ b1A.rotateLeft r2
+    let mx  : BitVec w := a1A - a - bin
+    let my  : BitVec w := d1A - a1A - b1A
+    let K   : BitVec w := (1#w <<< (b + w - r1)) + 1#w
+    let (aA, bA, cA, dA) := blakeG r1 r2 r3 r4 a bin c 0#w mx my
+    let (aB, bB, cB, dB) := blakeG r1 r2 r3 r4 a bin c 0#w (mx + d) my
+    bB = bA ∧ dA = 0#w ∧ dB = 0#w ∧ aB - aA = K ∧ cB - cA = K := by
+  intro d a1A d1A c1A b1A c bin mx my K
+  dsimp only [blakeG]
+  let Mh : BitVec w := 1#w <<< (b + w - r1 - 1)
+  let M  : BitVec w := 1#w <<< (b + w - r1)
+  let dh : BitVec w := 1#w <<< (b - 1)
+  have hM : Mh + Mh = M := by
+    show (1#w <<< (b + w - r1 - 1)) + (1#w <<< (b + w - r1 - 1)) = 1#w <<< (b + w - r1)
+    rw [bv_two_mul_shiftLeft, show b + w - r1 - 1 + 1 = b + w - r1 by omega]
+  have hd : dh + dh = d := by
+    show (1#w <<< (b - 1)) + (1#w <<< (b - 1)) = 1#w <<< b
+    rw [bv_two_mul_shiftLeft, show b - 1 + 1 = b by omega]
+  have ha1A : a + bin + mx = a1A := by
+    show a + bin + (a1A - a - bin) = a1A
+    rw [BitVec.sub_eq_add_neg, BitVec.sub_eq_add_neg]
+    have h : a + bin + (a1A + (-a) + (-bin)) = a1A + (a + (-a)) + (bin + (-bin)) := by ac_rfl
+    rw [h, BitVec.add_right_neg, BitVec.add_right_neg, BitVec.add_zero, BitVec.add_zero]
+  have ha1B : a + bin + (mx + d) = 1#w <<< r1 := by
+    rw [← BitVec.add_assoc, ha1A, show a1A + d = (1#w <<< r1) - d + d from rfl, BitVec.sub_add_cancel]
+  have hd1A_eq : d1A = -M := by
+    show ((1#w <<< r1) - (1#w <<< b)).rotateRight r1 = -(1#w <<< (b + w - r1))
+    exact bv_mask_sub_rotateRight hb hbr hr1
+  have hd1A : (0#w ^^^ a1A).rotateRight r1 = d1A := by rw [BitVec.zero_xor]
+  have hd1B : (0#w ^^^ (1#w <<< r1)).rotateRight r1 = 1#w := by
+    rw [BitVec.zero_xor]; exact bv_shiftLeft_one_rotateRight hr1
+  have hc1A : c + d1A = c1A := BitVec.sub_add_cancel c1A d1A
+  have hc1B : c + 1#w = ~~~c1A := by
+    rw [bv_not_eq_neg_one_sub]
+    show (c1A - d1A) + 1#w = (-1#w) - c1A
+    rw [hd1A_eq, BitVec.sub_neg]
+    show -(Mh + 1#w) + M + 1#w = (-1#w) - -(Mh + 1#w)
+    rw [BitVec.sub_neg, ← hM, BitVec.neg_add, BitVec.sub_eq_add_neg]
+    have h : (-Mh) + (-1#w) + (Mh + Mh) + 1#w = ((-Mh) + Mh) + ((-1#w) + 1#w) + Mh := by ac_rfl
+    have h' : (-1#w) + (Mh + 1#w) = ((-1#w) + 1#w) + Mh := by ac_rfl
+    rw [h, h', BitVec.add_left_neg, BitVec.zero_add]
+  have hb1A : (bin ^^^ c1A).rotateRight r2 = b1A := by
+    show ((c1A ^^^ b1A.rotateLeft r2) ^^^ c1A).rotateRight r2 = b1A
+    rw [BitVec.xor_comm c1A _, BitVec.xor_assoc, BitVec.xor_self, BitVec.xor_zero, bv_rotateLeft_rotateRight]
+  have hb1B : (bin ^^^ ~~~c1A).rotateRight r2 = ~~~b1A := by
+    rw [bv_xor_not_right, bv_not_rotateRight, hb1A]
+  have ha2A : a1A + b1A + my = d1A := by
+    show a1A + b1A + (d1A - a1A - b1A) = d1A
+    rw [BitVec.sub_eq_add_neg, BitVec.sub_eq_add_neg]
+    have h : a1A + b1A + (d1A + (-a1A) + (-b1A)) = d1A + (a1A + (-a1A)) + (b1A + (-b1A)) := by ac_rfl
+    rw [h, BitVec.add_right_neg, BitVec.add_right_neg, BitVec.add_zero, BitVec.add_zero]
+  have ha2B : (1#w <<< r1) + ~~~b1A + my = 1#w := by
+    have hstep : (1#w <<< r1) + ~~~b1A + my = d1A + d + (~~~b1A - b1A) := by
+      have hr : (1#w <<< r1) = a1A + d := (BitVec.sub_add_cancel (1#w <<< r1) d).symm
+      rw [hr]
+      show (a1A + d) + ~~~b1A + (d1A - a1A - b1A) = d1A + d + (~~~b1A - b1A)
+      rw [BitVec.sub_eq_add_neg, BitVec.sub_eq_add_neg, BitVec.sub_eq_add_neg]
+      have h : a1A + d + ~~~b1A + (d1A + (-a1A) + (-b1A)) = d1A + d + (~~~b1A + (-b1A)) + (a1A + (-a1A)) := by ac_rfl
+      rw [h, BitVec.add_right_neg, BitVec.add_zero]
+    rw [hstep, hd1A_eq, bv_not_eq_neg_one_sub]
+    have hnb : (-1#w) - b1A - b1A = (-1#w) - (b1A + b1A) := by
+      simp only [BitVec.sub_eq_add_neg, BitVec.neg_add]; ac_rfl
+    rw [hnb]
+    have h2b : b1A + b1A = d - M - (1#w + 1#w) := by
+      show (dh - Mh - 1#w) + (dh - Mh - 1#w) = d - M - (1#w + 1#w)
+      rw [← hd, ← hM]
+      simp only [BitVec.sub_eq_add_neg, BitVec.neg_add]; ac_rfl
+    rw [h2b]
+    simp only [BitVec.sub_eq_add_neg, BitVec.neg_add, BitVec.neg_neg]
+    have hfin : -M + d + (-1#w + (-d + M + (1#w + 1#w))) = 1#w + (M + (-M)) + (d + (-d)) + (1#w + (-1#w)) := by ac_rfl
+    rw [hfin, BitVec.add_right_neg, BitVec.add_right_neg, BitVec.add_right_neg, BitVec.add_zero, BitVec.add_zero, BitVec.add_zero]
+  have hr0 : (0#w : BitVec w).rotateRight r3 = 0#w := rotateRight_zero_bv r3
+  rw [ha1A, ha1B, hd1A, hd1B, hc1A, hc1B, hb1A, hb1B, ha2A, ha2B]
+  rw [BitVec.xor_self, BitVec.xor_self, hr0, BitVec.add_zero, BitVec.add_zero, bv_not_xor_not]
+  refine ⟨rfl, rfl, rfl, ?_, ?_⟩
+  · rw [hd1A_eq, BitVec.sub_neg, BitVec.add_comm]
+  · have hsub : c1A - d1A = c1A + M := by rw [hd1A_eq, BitVec.sub_neg]
+    rw [← hc1B]; show (c1A - d1A) + 1#w - c1A = K
+    rw [hsub, BitVec.add_assoc, BitVec.add_comm c1A _, BitVec.add_sub_cancel]
+
 /-- THEOREM 1 (All bit-widths `w`, all rotations `r1..r4`):
     In `blakeG` with fixed `(mx, my)`, agreement on `(a, b)` at both input and output
     forces agreement on `(c, d)` at both input and output. -/
@@ -536,6 +802,26 @@ theorem blake3_r1_diag_g4_g6_shared_fold_partition (sA sB mA mB : St16)
     cases x.toBitVec.getLsbD i <;> cases y.toBitVec.getLsbD i <;> cases k.toBitVec.getLsbD i <;> rfl
   exact ⟨rfl, rfl, rfl, rfl, hcancel _ _ _, hcancelL _ _ _, hcancelL _ _ _, hcancel _ _ _⟩
 
+/-- WAVE 117/118 UNIVERSAL SYMBOLIC `Δc7 = Δc15 = 0` FOLD-PARTITION THEOREM (ZERO `Classical.choice`!):
+    Whenever two `R1_Col` states `sA, sB` satisfy `Δc7 = Δc15 = 0` (`sA.v7 = sB.v7`, `sA.v15 = sB.v15`,
+    and all non-`G_3` words equal) and `R1_Diag` message inputs agree on `G_4` & `G_6` (`m[1,11,9,14]`),
+    then BOTH `G_4` AND `G_6` are `100%` identical across both lanes, so ALL FOUR folded digest words
+    `{0, 2, 5, 7}` (`128 / 128` bits!) vanish **identically** (`0 = 0`) and ALL `2.0r` activity collapses
+    into `G_5 ⊕ G_7` on `{1, 3, 4, 6}` with zero `4`-bit `G_5` floor! -/
+theorem blake3_r1_diag_g5_g7_c7c15_zero_fold_partition (sA sB mA mB : St16)
+    (h0 : sA.v0 = sB.v0) (h2 : sA.v2 = sB.v2) (h5 : sA.v5 = sB.v5) (h7 : sA.v7 = sB.v7)
+    (h8 : sA.v8 = sB.v8) (h10 : sA.v10 = sB.v10) (h13 : sA.v13 = sB.v13) (h15 : sA.v15 = sB.v15)
+    (hm8 : mA.v8 = mB.v8) (hm9 : mA.v9 = mB.v9) (hm12 : mA.v12 = mB.v12) (hm13 : mA.v13 = mB.v13) :
+    let dA := b3Diag sA mA
+    let dB := b3Diag sB mB
+    (dA.v0 ^^^ dA.v8)  = (dB.v0 ^^^ dB.v8)  ∧
+    (dA.v2 ^^^ dA.v10) = (dB.v2 ^^^ dB.v10) ∧
+    (dA.v5 ^^^ dA.v13) = (dB.v5 ^^^ dB.v13) ∧
+    (dA.v7 ^^^ dA.v15) = (dB.v7 ^^^ dB.v15) := by
+  dsimp only [b3Diag]
+  rw [h0, h2, h5, h7, h8, h10, h13, h15, hm8, hm9, hm12, hm13]
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
 -- Real fixed-IV 62B vs 63B states (prime-root official IV!)
 def b3Iv (p : Nat) : UInt32 :=
   UInt32.ofNat ((sqrt32Aux (p * (1 <<< 64)) 0 (16 <<< 32) 44) % (1 <<< 32))
@@ -588,50 +874,83 @@ theorem blake3_g3_c3c11_g4g6_exact_fold_annihilation :
     (g6bA ^^^ g4dA) = (g6bB ^^^ g4dB) := by
   decide
 
-private def w103MA : St16 := ⟨0xfaa30751, 0xb6dc0914, 0x74cff6a6, 0xef2843ff, 0x7ffffffd, 0xb24c01be, 0xbc218121, 0xd1798f84, 0x337923e0, 0x9e2b999b, 0x5d1ec268, 0x31e620dc, 0xfefb1c9f, 0x00000000, 0xda237b55, 0x000061d9⟩
-private def w103MB : St16 := { w103MA with v4 := w103MA.v4 + 1, v5 := w103MA.v5 - 1 }
-private def w103C0 : St16 := ⟨0x5276fe47, 0xcf4a7357, 0xfb302fd9, 0x882705ef, 0x228718d3, 0xb64e0ead, 0xb2b0710a, 0x66bf8073, 0xa653dd6d, 0x33e2777a, 0x34c9e458, 0xa69b0b44, 0xfc12414b, 0x6ac2fdb8, 0x2b3614f4, 0xbdcb58b8⟩
-private def w103D0 : St16 := ⟨0x686c81f5, 0x0553927a, 0xdf55de81, 0x80000003, 0x06bbf61e, 0x962669a3, 0xabe8a795, 0xffffffff, 0x8194ee69, 0xa6d50b10, 0x9d36664d, 0x00000000, 0x71e2d1b1, 0xa9ee06d4, 0xe40ee3af, 0x00000000⟩
-private def w103C1a : St16 := ⟨0x09ee5241, 0x67b8be38, 0xe0bea536, 0xffffffff, 0x49eb000a, 0x9a3c924a, 0xd735c244, 0xffffffff, 0x9c546743, 0x61be9ef9, 0x1382aa20, 0xffffffff, 0x5bb6e6c0, 0x7421709d, 0x80168b1d, 0x00000000⟩
-private def w103C1b : St16 := ⟨0x09ee5241, 0x67b8be38, 0xe0bea536, 0xffffffff, 0x49eb000a, 0x9a3c924a, 0xd735c244, 0x00000000, 0x9c546743, 0x61be9ef9, 0x1382aa20, 0xffffffff, 0x5bb6e6c0, 0x7421709d, 0x80168b1d, 0xffffffff⟩
-private def w103D1a : St16 := ⟨0x03b6c064, 0x31e06dc3, 0x381f100d, 0x0d24db18, 0xbd7acc22, 0x5025b33e, 0x06b31edf, 0x80dc0d23, 0xb117c428, 0x32a64408, 0x64102ec1, 0x1825a169, 0x9c4a3b0b, 0xc676521a, 0xe5e7db12, 0x62ee299b⟩
-private def w103D1b : St16 := ⟨0x62290c78, 0x31e06dc2, 0x79fc642d, 0x0d24db18, 0xbd7acc22, 0x78e4d0ca, 0x06b11edf, 0xf7e06d10, 0xd0d8227c, 0x32a64408, 0xa75398c1, 0x1925a169, 0x9d4a3b0b, 0xe637b06e, 0xe5e7db12, 0x817049a8⟩
+private def dl47A : St16 := { dlSA with v14 := 47 }
+private def dl63B : St16 := { dlSA with v14 := 63 }
+
+private def w117MA : St16 := ⟨0xb76f63bd, 0x75825ec3, 0x5e4868a1, 0x300ccc03, 0x12345670, 0x89abcdef, 0x31415926, 0x27182818, 0x398642a4, 0xa1e4e576, 0x146358bf, 0x006c2471, 0x00000000, 0x00000000, 0x00000000, 0x00000000⟩
+private def w117MB : St16 := { w117MA with v4 := w117MA.v4 + 16, v5 := w117MA.v5 - 16 }
+private def w117C0 : St16 := ⟨0x911f7596, 0xa02c4da5, 0x7afaeaa7, 0x04e3f5bf, 0x8b7d5cdd, 0x87e12007, 0x6cc69a86, 0xba4d7016, 0x17bb14f5, 0x4bfa0233, 0xe06aba1d, 0x8de1b973, 0x110dbc07, 0x10df9ef9, 0x80595884, 0xcd1f91c7⟩
+private def w117D0 : St16 := ⟨0x8f869ebe, 0x5650c5e2, 0xdeee75e1, 0x7bcf2990, 0xa02bdc7e, 0x61955b71, 0x88e1ef8e, 0xf1f77fff, 0x5219e4dc, 0xfe83e9a4, 0x51b759b7, 0x4479a7c3, 0xb9aabdf5, 0x761aaa50, 0xa871d739, 0x27c60001⟩
+private def w117C1a : St16 := ⟨0x145d439f, 0x0c288807, 0x443a3a8a, 0x80065807, 0x7e555b10, 0xae760fd0, 0x5484ec9a, 0xeefff95f, 0x7f8c8ea3, 0x34d5a9a5, 0xbf94046c, 0x7ff7f7ff, 0xcf4a7577, 0xef4b2e19, 0x131e841c, 0x3b7ff800⟩
+private def w117C1b : St16 := ⟨0x145d439f, 0x0c288807, 0x443a3a8a, 0x7ff65806, 0x7e555b10, 0xae760fd0, 0x5484ec9a, 0xeefff95f, 0x7f8c8ea3, 0x34d5a9a5, 0xbf94046c, 0x8007f800, 0xcf4a7577, 0xef4b2e19, 0x131e841c, 0x3b7ff800⟩
+private def w117D1a : St16 := ⟨0xbd2c51a3, 0xa2269734, 0xefa49c32, 0x17835107, 0xd4e34689, 0xd02faebd, 0x75c57f99, 0x9c0e5c52, 0x1dabab9d, 0xae021fa6, 0x93bd25e8, 0x5572981e, 0xd3a3f038, 0x66d8e2a6, 0x422088bc, 0x89f71e52⟩
+private def w117D1b : St16 := ⟨0xbd2c51a3, 0xa2369824, 0xefa49c32, 0x16735116, 0xd4e34697, 0xd02faebd, 0x75e4bfbb, 0x9c0e5c52, 0x1dabab9d, 0xaf0210b6, 0x93bd25e8, 0x4582881e, 0xc3a3e037, 0x66d8e2a6, 0x432179bc, 0x89f71e52⟩
+
+private def w117bMA : St16 := ⟨0xb76f63bd, 0x75825ec3, 0x5e4868a1, 0x300ccc03, 0x12345670, 0x89abcdef, 0x31415926, 0x27182818, 0x6ade9e66, 0x5244ff02, 0x74aa13a2, 0x00ce9d85, 0x00000000, 0x00000000, 0x00000000, 0x00000000⟩
+private def w117bMB : St16 := { w117bMA with v4 := w117bMA.v4 + 16, v5 := w117bMA.v5 - 16 }
+private def w117bD0 : St16 := ⟨0x63c44fe7, 0x8a972fff, 0xdeee75e1, 0x7bcf2990, 0xa02bdc7e, 0x7840aa28, 0xdc98a462, 0xf1f77fff, 0x5219e4dc, 0xfe83e9a4, 0xadf508de, 0x4479a7c3, 0x6ecd5dbf, 0x761aaa50, 0xa871d739, 0x27c60001⟩
+private def w117bC1a : St16 := ⟨0x6e759dbe, 0xf035e5b4, 0x14f8a317, 0x80065807, 0xe1790423, 0x563abaab, 0x948c6224, 0xeefff95f, 0x6679be62, 0x55fa7e43, 0x3cd8eeb5, 0x7ff7f7ff, 0x4ba6cc91, 0x4afc4fa1, 0xf9819ae9, 0x3b7ff800⟩
+private def w117bC1b : St16 := ⟨0x6e759dbe, 0xf035e5b4, 0x14f8a317, 0x7ff65806, 0xe1790423, 0x563abaab, 0x948c6224, 0xeefff95f, 0x6679be62, 0x55fa7e43, 0x3cd8eeb5, 0x8007f800, 0x4ba6cc91, 0x4afc4fa1, 0xf9819ae9, 0x3b7ff800⟩
+private def w117bD1a : St16 := ⟨0xe59ef895, 0x62e812a1, 0x7e0af64a, 0x028dd701, 0xc2555b73, 0x3f9c6402, 0x350aa52b, 0xbfc261eb, 0xc6fdaf0d, 0x1c826590, 0x64afa2fb, 0xd12b6940, 0xc5e9a1dd, 0x8baad3ea, 0xffc44e4f, 0xd8aab2f9⟩
+private def w117bD1b : St16 := ⟨0xe59ef895, 0x62781391, 0x7e0af64a, 0xfd7dd6b0, 0xbc97b210, 0x3f9c6402, 0x34aa6609, 0xbfc261eb, 0xc6fdaf0d, 0x7af6d47f, 0x64afa2fb, 0x013af940, 0xf5e931dc, 0x8baad3ea, 0x5e3bbd4e, 0xd8aab2f9⟩
+private def w117bC2a : St16 := ⟨0x629e1ee4, 0x7893252b, 0xbfced24a, 0x97fa0fb3, 0x225bbf79, 0x56886f48, 0xbcf64854, 0xdf71fa19, 0x55b714f8, 0x25533ecd, 0xd554e46a, 0x166ca240, 0x0ce34803, 0xaf213cb9, 0x9b6af49e, 0x7144073e⟩
+private def w117bC2b : St16 := ⟨0x2ef2fb8e, 0x6fdd4fd6, 0xa904db72, 0x61ef2528, 0xeaf140e7, 0x899e2761, 0x7db4257d, 0x7da75c3e, 0x32db5d93, 0x960d7465, 0x4215a8c0, 0xae38db4b, 0x246986dc, 0xc23702d2, 0xfc481937, 0xdab3a519⟩
 
 set_option maxRecDepth 2048 in
-/-- WAVE 103/104 WORLD-RECORD THEOREM (replaces superseded `224/256` witness!): Kernel-verified
-    official REAL FIXED-IV `62` B vs `63` B (`Δm[4]=+1, Δm[5]=-1`, strict zero-padding!) witness
-    instantiating our universal `G(a, -1, 0, 0; -a, 0)` Bitwise-NOT Identity at `a = 0x80000003`:
-    (1) exact `1.0r` full `512/512`-bit state collision, (2) exact `c3=c11=0xffffffff`, `c7: -1 → 0`,
-    `c15: 0 → -1` (killing `G_7` identically!), (3) odd-half `H[1,3,4,6]` at exact floor `1+1+1+1=4`
-    (`124/128`), and (4) **`2.0`-round `226 / 256`-bit (`hw = 30`, `word_hws = [7,1,8,1,1,5,1,6]`,
-    random prob `2^{-126.06}`, `+2` bits past Wave 97 & `+9` bits past Wave 87!) near-collision**! -/
-theorem blake3_2r_real_iv_62v63_226bit_hw30_nearcol :
-    w103MA.v15 >>> 16 = 0 ∧ w103MB.v15 >>> 24 = 0 ∧ w103MA ≠ w103MB ∧
-    b3Diag (b3Col dlSA w103MA) w103MA = b3Diag (b3Col dlSB w103MB) w103MB ∧
-    (let d0 := b3Diag (b3Col dlSA w103MA) w103MA
-     let c1a := b3Col d0 (b3Perm w103MA)
-     let c1b := b3Col d0 (b3Perm w103MB)
-     let d1a := b3Diag c1a (b3Perm w103MA)
-     let d1b := b3Diag c1b (b3Perm w103MB)
-     c1a.v3 = 0xffffffff ∧ c1b.v3 = 0xffffffff ∧
-     c1a.v11 = 0xffffffff ∧ c1b.v11 = 0xffffffff ∧
-     c1a.v7 = 0xffffffff ∧ c1b.v7 = 0 ∧
-     c1a.v15 = 0 ∧ c1b.v15 = 0xffffffff ∧
-     d1a.v3 = d1b.v3 ∧ d1a.v4 = d1b.v4 ∧ d1a.v9 = d1b.v9 ∧ d1a.v14 = d1b.v14 ∧
-     pop32 ((d1a.v1 ^^^ d1a.v9) ^^^ (d1b.v1 ^^^ d1b.v9)) +
-     pop32 ((d1a.v3 ^^^ d1a.v11) ^^^ (d1b.v3 ^^^ d1b.v11)) +
-     pop32 ((d1a.v4 ^^^ d1a.v12) ^^^ (d1b.v4 ^^^ d1b.v12)) +
-     pop32 ((d1a.v6 ^^^ d1a.v14) ^^^ (d1b.v6 ^^^ d1b.v14)) = 4 ∧
-     stFoldPop256 d1a d1b = 30) := by
-  have hc0a : b3Col dlSA w103MA = w103C0 := by decide
-  have hc0b : b3Col dlSB w103MB = w103C0 := by decide
-  have hd0a : b3Diag w103C0 w103MA = w103D0 := by decide
-  have hd0b : b3Diag w103C0 w103MB = w103D0 := by decide
-  have hc1a : b3Col w103D0 (b3Perm w103MA) = w103C1a := by decide
-  have hc1b : b3Col w103D0 (b3Perm w103MB) = w103C1b := by decide
-  have hd1a : b3Diag w103C1a (b3Perm w103MA) = w103D1a := by decide
-  have hd1b : b3Diag w103C1b (b3Perm w103MB) = w103D1b := by decide
-  simp only [hc0a, hc0b, hd0a, hd0b, hc1a, hc1b, hd1a, hd1b]
+/-- WAVE 117/118 WORLD-RECORD THEOREM (replaces superseded `226/256` `62v63B` witness!): Kernel-verified
+    official REAL FIXED-IV `47` B vs `63` B (`Δm[4]=+16, Δm[5]=-16`, strict zero-padding `m[12..15]=0`,
+    `m[11] < 2^24`!) witnesses instantiating our `b = 4` (`16+12+8 = 36 ≡ 4 (mod 32)`) rotation-resonance
+    `Δc7 = Δc15 = 0`, `Δc3 = -0x00100001`, `Δc11 = +0x00100001` channel:
+    (1) exact `1.0r` full `512/512`-bit state collision,
+    (2) exact `Δc7 = Δc15 = 0` killing BOTH `G_4` AND `G_6` (`128/128` bits of `{0,2,5,7}` identical!),
+    (3) **`2.0`-round `238 / 256`-bit (`hw = 18`, `word_hws = [0,2,0,5,4,0,7,0]`, prob `2^{-165.28}`,
+        `+12` full bits past Wave 103's `226/256`!)** real fixed-IV `BLAKE3` near-collision, AND
+    (4) **`2.5`-round `181 / 256`-bit (`hw = 75`, prob `2^{-36.07}`)** real fixed-IV `BLAKE3` near-collision
+        from the same `47v63B` channel that shatters `2.5r` folded `BLAKE3` at `899.8σ` / `3,208.3σ`! -/
+theorem blake3_2r_238bit_and_2p5r_181bit_real_iv_47v63_records :
+    w117MA.v11 >>> 24 = 0 ∧ w117MA.v12 = 0 ∧ w117MA.v13 = 0 ∧ w117MA.v14 = 0 ∧ w117MA.v15 = 0 ∧
+    w117MA ≠ w117MB ∧
+    b3Diag (b3Col dl47A w117MA) w117MA = b3Diag (b3Col dl63B w117MB) w117MB ∧
+    (let d0  := b3Diag (b3Col dl47A w117MA) w117MA
+     let c1a := b3Col d0 (b3Perm w117MA)
+     let c1b := b3Col d0 (b3Perm w117MB)
+     let d1a := b3Diag c1a (b3Perm w117MA)
+     let d1b := b3Diag c1b (b3Perm w117MB)
+     c1a.v7 = c1b.v7 ∧ c1a.v15 = c1b.v15 ∧
+     c1a.v3 - c1b.v3 = 0x00100001 ∧ c1b.v11 - c1a.v11 = 0x00100001 ∧
+     (d1a.v0 ^^^ d1a.v8) = (d1b.v0 ^^^ d1b.v8) ∧
+     (d1a.v2 ^^^ d1a.v10) = (d1b.v2 ^^^ d1b.v10) ∧
+     (d1a.v5 ^^^ d1a.v13) = (d1b.v5 ^^^ d1b.v13) ∧
+     (d1a.v7 ^^^ d1a.v15) = (d1b.v7 ^^^ d1b.v15) ∧
+     stFoldPop256 d1a d1b = 18) ∧
+    w117bMA.v11 >>> 24 = 0 ∧ w117bMA.v12 = 0 ∧ w117bMA.v13 = 0 ∧ w117bMA.v14 = 0 ∧ w117bMA.v15 = 0 ∧
+    b3Diag (b3Col dl47A w117bMA) w117bMA = b3Diag (b3Col dl63B w117bMB) w117bMB ∧
+    (let d0  := b3Diag (b3Col dl47A w117bMA) w117bMA
+     let d1a := b3Diag (b3Col d0 (b3Perm w117bMA)) (b3Perm w117bMA)
+     let d1b := b3Diag (b3Col d0 (b3Perm w117bMB)) (b3Perm w117bMB)
+     let c2a := b3Col d1a (b3Perm (b3Perm w117bMA))
+     let c2b := b3Col d1b (b3Perm (b3Perm w117bMB))
+     stFoldPop256 c2a c2b = 75) := by
+  have hc0a : b3Col dl47A w117MA = w117C0 := by decide
+  have hc0b : b3Col dl63B w117MB = w117C0 := by decide
+  have hd0a : b3Diag w117C0 w117MA = w117D0 := by decide
+  have hd0b : b3Diag w117C0 w117MB = w117D0 := by decide
+  have hc1a : b3Col w117D0 (b3Perm w117MA) = w117C1a := by decide
+  have hc1b : b3Col w117D0 (b3Perm w117MB) = w117C1b := by decide
+  have hd1a : b3Diag w117C1a (b3Perm w117MA) = w117D1a := by decide
+  have hd1b : b3Diag w117C1b (b3Perm w117MB) = w117D1b := by decide
+  have hbc0a : b3Col dl47A w117bMA = w117C0 := by decide
+  have hbc0b : b3Col dl63B w117bMB = w117C0 := by decide
+  have hbd0a : b3Diag w117C0 w117bMA = w117bD0 := by decide
+  have hbd0b : b3Diag w117C0 w117bMB = w117bD0 := by decide
+  have hbc1a : b3Col w117bD0 (b3Perm w117bMA) = w117bC1a := by decide
+  have hbc1b : b3Col w117bD0 (b3Perm w117bMB) = w117bC1b := by decide
+  have hbd1a : b3Diag w117bC1a (b3Perm w117bMA) = w117bD1a := by decide
+  have hbd1b : b3Diag w117bC1b (b3Perm w117bMB) = w117bD1b := by decide
+  have hbc2a : b3Col w117bD1a (b3Perm (b3Perm w117bMA)) = w117bC2a := by decide
+  have hbc2b : b3Col w117bD1b (b3Perm (b3Perm w117bMB)) = w117bC2b := by decide
+  simp only [hc0a, hc0b, hd0a, hd0b, hc1a, hc1b, hd1a, hd1b,
+             hbc0a, hbc0b, hbd0a, hbd0b, hbc1a, hbc1b, hbd1a, hbd1b, hbc2a, hbc2b]
   decide
 
 -- ============================================================================
@@ -907,7 +1226,80 @@ theorem blake2_G_zero_carry_exact_14bit_diff
     rw [← BitVec.xor_assoc, BitVec.xor_self, BitVec.zero_xor]
   exact ⟨hcan _ _, hcan _ _, hcan _ _, hcan _ _⟩
 
+private def b2sPerm2 (m : St16) : St16 :=
+  ⟨m.v11, m.v8, m.v12, m.v0, m.v5, m.v2, m.v15, m.v13,
+   m.v10, m.v14, m.v3, m.v6, m.v7, m.v1, m.v9, m.v4⟩
+
+private def w119sS0A : St16 := ⟨0x0625d53a, 0xd990698b, 0xdb833c73, 0x8697269f, 0x086f1b3c, 0x4fc2abba, 0xbfbc3856, 0x7bde4894, 0x2ee19274, 0x9dd56545, 0x26a78f40, 0x14489537, 0x93c7ffa1, 0x2b5eba1e, 0x75651911, 0x3f1344f2⟩
+private def w119sS0B : St16 := { w119sS0A with v12 := w119sS0A.v12 ^^^ 16 }
+private def w119sMA  : St16 := ⟨0x673cc030, 0xc2b47c7a, 0xfff70009, 0xd1b102df, 0x1b17d257, 0xfe1bbcc2, 0xe288be62, 0xf981e3cd, 0x8734052b, 0xee302bf5, 0x92d88359, 0x1e00c5d2, 0xfff70009, 0xd69e3cbf, 0x95e37506, 0xb0a09118⟩
+private def w119sMB  : St16 := { w119sMA with v0 := w119sMA.v0 + 16, v1 := w119sMA.v1 - 16 }
+private def w119sC0  : St16 := ⟨0x73ed8586, 0xc92b46a9, 0x56b6ba38, 0x79807845, 0x166a8275, 0xc3897799, 0x7a5944df, 0x497d827c, 0x0e2662ed, 0x0a8be29d, 0x8ee1d9eb, 0x25c158c7, 0x903cea63, 0xbd667b44, 0x0a088779, 0xa810e7a3⟩
+private def w119sD0  : St16 := ⟨0x20d6a277, 0xb3d4d660, 0x9b2b6f9c, 0xd7dd53d1, 0x4c17d448, 0xc464d688, 0x2b69dbe8, 0x18073b49, 0x27fc52ac, 0x0a8476df, 0x4190305a, 0x0b9af5b8, 0x01575690, 0xd1dcd272, 0x173f647c, 0xccc53fb4⟩
+private def w119sC1  : St16 := ⟨0xbd550386, 0x18ccbfc0, 0x612e0851, 0xf46d0a47, 0xb585f784, 0x7ff78000, 0x7ff78000, 0xe696ccff, 0xe5515632, 0x05873b69, 0x0007ffff, 0x0007ffff, 0x00000000, 0x4db581fd, 0xab722bab, 0x00000000⟩
+private def w119sD1a : St16 := ⟨0x00000001, 0xfff00000, 0x8525e95a, 0x0fd2b3f8, 0x3312b582, 0xf0001fff, 0xf0001fff, 0x101e1c26, 0x2ad07963, 0x1f483395, 0x00080000, 0xfff7ffff, 0x00000000, 0x2a9ffac1, 0x849af4b0, 0x00000000⟩
+private def w119sD1b : St16 := ⟨0xfff00000, 0x00000001, 0x8525e95a, 0x0fd2b3f8, 0x3312b582, 0xf0001fff, 0xf0001fff, 0x101e1c26, 0x2ad07963, 0x1f483395, 0xfff7ffff, 0x00080000, 0x00000000, 0x2a9ffac1, 0x849af4b0, 0x00000000⟩
+private def w119sC2a : St16 := ⟨0xd790d3f7, 0xc6448156, 0xf584f162, 0x7296b101, 0x1eeb37b9, 0x9e8e1c4e, 0xbedc6e1b, 0xfa744ac7, 0x8ad28ff8, 0x282e8651, 0xec7b26e1, 0xf14270f1, 0xe4acc582, 0x2e1c8d44, 0xb9c72f06, 0x9013a061⟩
+private def w119sC2b : St16 := ⟨0xd680d3e6, 0xc7548157, 0xf594f062, 0x72a6b001, 0x1eeb379b, 0x9e921c68, 0xbedc6e39, 0xfa744ae5, 0x8bd29ee8, 0x392e9541, 0xec6b36e1, 0xf15260f1, 0xe5add482, 0x3f1d9c44, 0xb9c73f07, 0x90139060⟩
+
+private def w119bS0A : St16_64 := ⟨0x210f7bf0ad0ebcab, 0x49534138ee2833de, 0x34857922bcc15dd7, 0x5cd2816268e96935, 0x331e7cdfe4067eee, 0x1ad683b7788b7d02, 0xf903bdb0c1cc17cf, 0x12254f8c1899e113, 0x978d8b1a9b93c18a, 0xe94d20fd2b029430, 0xdb3ef029b57b7318, 0x7107f7162e4f3216, 0x37d34aa177a75d5b, 0xc2fd7efb45537cc9, 0x7a67a53abb20003e, 0x6d3a7980df7a54c1⟩
+private def w119bS0B : St16_64 := { w119bS0A with v12 := w119bS0A.v12 ^^^ 256 }
+private def w119bMA  : St16_64 := ⟨0x6f47828b7d1c852b, 0x4625a93b5cd78b7b, 0xffffff7f00000081, 0xc429164e183b028f, 0x9d4c3588c1d6ed68, 0xd90bb34462bfa2fa, 0x2a7804b64b4c7644, 0xc91fcb97698a7824, 0xd7966865bb624ff1, 0x48d4d4e4c2b10b7d, 0x9bbd631d5aa5aad8, 0x0f625f89ffd8855a, 0xffffff7f00000081, 0x649b17b0c8bc621c, 0x12febb3093e83df0, 0xff50c28261e3d7d3⟩
+private def w119bMB  : St16_64 := { w119bMA with v0 := w119bMA.v0 + 256, v1 := w119bMA.v1 - 256 }
+private def w119bC0  : St16_64 := ⟨0x49288db9a55db1b3, 0x8486a0d57a5bc699, 0x860cd0d02412f0af, 0x9fcecad2cf1f20ea, 0x5dfe60b5346841ed, 0xaa10a037887073f5, 0xe4cec31935c07773, 0x59667c923301e37c, 0x91725978a0604582, 0x893b960c3f552b53, 0x104cd0a31a0ed11e, 0x118c17df81441984, 0x804e30be102651fb, 0x7c0da7666d7ddc8f, 0x39c97d48b3e094a0, 0x8cce8c7b5e9f3b4a⟩
+private def w119bD0  : St16_64 := ⟨0x933d29a998a0c2fe, 0x75db6c5ec7ae5471, 0x22e0da24dcee4538, 0x4fa3582b2dfe3ef6, 0xdaaf36dfc01214c6, 0xbeaff4ca566b1009, 0x62a20be6cde36437, 0x48901f6951f77dd3, 0x7a9a7a2615e6b099, 0x52d1359fd4a3cc3f, 0xa0cf4408c78ac9ec, 0xd037403bdbe25428, 0xa3c36f3cd54142f2, 0xaebf1889d2077f90, 0xa5066b2c6c4c04fc, 0xd8d32492677adea1⟩
+private def w119bC1  : St16_64 := ⟨0x39da574623287485, 0x10b87df602e379d5, 0x0da87d330f668cbe, 0x2fc8c044241dabd7, 0x528a1205c5d12dcf, 0x7fffff7f80000000, 0x7fffff7f80000000, 0x1104586edfc1d2a2, 0xb474d16c390f251e, 0x58b58161a790d802, 0x0000007fffffffff, 0x0000007fffffffff, 0x0000000000000000, 0xf7ed1d4f53847d8b, 0x5d620c66cd236437, 0x0000000000000000⟩
+private def w119bD1a : St16_64 := ⟨0x0000000000000001, 0xffffff0000000000, 0x27ce212555be4dab, 0x3bd3c1652d757c97, 0xa71ce3be9e68e0b7, 0x000001ffffffff00, 0x000001ffffffff00, 0xccac4b126c6e5227, 0xd6c905e8cb05d9de, 0xcfc2545787bf8d33, 0x0000008000000000, 0xffffff7fffffffff, 0x0000000000000000, 0x65cf9b4ab8148c5c, 0xf57fba5ed9f22b49, 0x0000000000000000⟩
+private def w119bD1b : St16_64 := ⟨0xffffff0000000000, 0x0000000000000001, 0x27ce212555be4dab, 0x3bd3c1652d757c97, 0xa71ce3be9e68e0b7, 0x000001ffffffff00, 0x000001ffffffff00, 0xccac4b126c6e5227, 0xd6c905e8cb05d9de, 0xcfc2545787bf8d33, 0xffffff7fffffffff, 0x0000008000000000, 0x0000000000000000, 0x65cf9b4ab8148c5c, 0xf57fba5ed9f22b49, 0x0000000000000000⟩
+private def w119bC2a : St16_64 := ⟨0x7c133d80702bfb22, 0xe01eea222ae64fbe, 0x5a6d0d4a48428330, 0x2b08c5e230710c18, 0x8111bf3f973f4ccb, 0x39de2e7a548f7905, 0x12086c5c61137222, 0x006b53ae01520be4, 0x2d754e4ddd17e37a, 0xec38702a878e7790, 0x5097014fbf4d2a1b, 0xbea976e06b440699, 0xb86ae2525b92c654, 0xd48aa7f599ff4f29, 0xef073be2c9a6bde4, 0xc2e1d0cf637337a1⟩
+private def w119bC2b : St16_64 := ⟨0x7c123c80702bfa21, 0xe01feb222ae64fbf, 0x5a6d0c4a48438330, 0x2b08c4e230700c18, 0x8111bf3f953d4ccb, 0x3bc22e7a56857905, 0x12086c5c63117222, 0x006b53ae03500be4, 0x2d744e4ddc16e27a, 0xed39702a868b7690, 0x5097004fbe4d2a1b, 0xbea977e06a440699, 0xb869e2535a91c654, 0xd58ba7f498fc4f29, 0xef073be2c8a6bde5, 0xc2e1d0cf627337a0⟩
+
+set_option maxRecDepth 2048 in
+/-- WAVE 119/120 FREE-START `Δb = Δd = 0` RESONANCE RECORDS (`ΔS0[12] = d` ONLY — `15/16` initial words
+    identical!): Kernel-verified end-to-end `RFC 7693` witnesses instantiating our universal all-width
+    `blake_G_universal_all_width_dbd0_2bit_modular_identity` on BOTH `R1_Diag G_4` and `G_5`:
+    (1) `BLAKE2s` (`d = 16`): `1.5r` FULL `512/512` + `2.5r` **`214 / 256` (`hw = 42`, `2^{-94.74}`,
+        channel breaks `3.0r` `BLAKE2s` at `38.6σ`!)**;
+    (2) `BLAKE2b` (`d = 256`): `1.5r` FULL `1,024/1,024` + `2.5r` **`471 / 512` (`hw = 41`, `2^{-309.76}`,
+        channel breaks `3.0r` `BLAKE2b` at `2,002σ` / `~4` pairs!)**. -/
+theorem blake2s_and_blake2b_freestart_dbd0_resonance_2p5r_records :
+    w119sS0A ≠ w119sS0B ∧ w119bS0A ≠ w119bS0B ∧
+    (let c1a := b3Col (b3Diag (b3Col w119sS0A w119sMA) w119sMA) (b2Perm w119sMA)
+     let c1b := b3Col (b3Diag (b3Col w119sS0B w119sMB) w119sMB) (b2Perm w119sMB)
+     let c2a := b3Col (b3Diag c1a (b2Perm w119sMA)) (b2sPerm2 w119sMA)
+     let c2b := b3Col (b3Diag c1b (b2Perm w119sMB)) (b2sPerm2 w119sMB)
+     c1a = c1b ∧ stFoldPop256 c2a c2b = 42) ∧
+    (let c1a := b2bCol (b2bDiag (b2bCol w119bS0A w119bMA) w119bMA) (b2bPerm w119bMA)
+     let c1b := b2bCol (b2bDiag (b2bCol w119bS0B w119bMB) w119bMB) (b2bPerm w119bMB)
+     let c2a := b2bCol (b2bDiag c1a (b2bPerm w119bMA)) (b2bPerm2 w119bMA)
+     let c2b := b2bCol (b2bDiag c1b (b2bPerm w119bMB)) (b2bPerm2 w119bMB)
+     c1a = c1b ∧ stFoldPop512 c2a c2b = 41) := by
+  have hs0a : b3Col w119sS0A w119sMA = w119sC0 := by decide
+  have hs0b : b3Col w119sS0B w119sMB = w119sC0 := by decide
+  have hs1a : b3Diag w119sC0 w119sMA = w119sD0 := by decide
+  have hs1b : b3Diag w119sC0 w119sMB = w119sD0 := by decide
+  have hs2a : b3Col w119sD0 (b2Perm w119sMA) = w119sC1 := by decide
+  have hs2b : b3Col w119sD0 (b2Perm w119sMB) = w119sC1 := by decide
+  have hs3a : b3Diag w119sC1 (b2Perm w119sMA) = w119sD1a := by decide
+  have hs3b : b3Diag w119sC1 (b2Perm w119sMB) = w119sD1b := by decide
+  have hs4a : b3Col w119sD1a (b2sPerm2 w119sMA) = w119sC2a := by decide
+  have hs4b : b3Col w119sD1b (b2sPerm2 w119sMB) = w119sC2b := by decide
+  have hb0a : b2bCol w119bS0A w119bMA = w119bC0 := by decide
+  have hb0b : b2bCol w119bS0B w119bMB = w119bC0 := by decide
+  have hb1a : b2bDiag w119bC0 w119bMA = w119bD0 := by decide
+  have hb1b : b2bDiag w119bC0 w119bMB = w119bD0 := by decide
+  have hb2a : b2bCol w119bD0 (b2bPerm w119bMA) = w119bC1 := by decide
+  have hb2b : b2bCol w119bD0 (b2bPerm w119bMB) = w119bC1 := by decide
+  have hb3a : b2bDiag w119bC1 (b2bPerm w119bMA) = w119bD1a := by decide
+  have hb3b : b2bDiag w119bC1 (b2bPerm w119bMB) = w119bD1b := by decide
+  have hb4a : b2bCol w119bD1a (b2bPerm2 w119bMA) = w119bC2a := by decide
+  have hb4b : b2bCol w119bD1b (b2bPerm2 w119bMB) = w119bC2b := by decide
+  simp only [hs0a, hs0b, hs1a, hs1b, hs2a, hs2b, hs3a, hs3b, hs4a, hs4b,
+             hb0a, hb0b, hb1a, hb1b, hb2a, hb2b, hb3a, hb3b, hb4a, hb4b]
+  decide
+
 #print axioms blake_G_universal_all_width_bitwise_not_annihilation
+#print axioms blake_G_universal_all_width_dbd0_2bit_modular_identity
 #print axioms blake_G_zero_ab_forces_zero_cd
 #print axioms blake_G_injective_for_fixed_msg
 #print axioms blake3_msgPerm_bijective
@@ -915,14 +1307,16 @@ theorem blake2_G_zero_carry_exact_14bit_diff
 #print axioms blake3_zero_r2_mx_and_m10_m13_obstruction
 #print axioms blake3_difflen_general_1r_symbolic_family
 #print axioms blake3_r1_diag_g4_g6_shared_fold_partition
+#print axioms blake3_r1_diag_g5_g7_c7c15_zero_fold_partition
 #print axioms blake3_g3_c3c11_g4g6_exact_fold_annihilation
 #print axioms blake3_1p5r_real_iv_62v63_full256_collision
-#print axioms blake3_2r_real_iv_62v63_226bit_hw30_nearcol
+#print axioms blake3_2r_238bit_and_2p5r_181bit_real_iv_47v63_records
 #print axioms blake3_1p5r_freecv_official_iv_full512_collision
 #print axioms blake3_3r_free16_full512_collision_and_3p5r_nearcol
 #print axioms blake2_difflen_1p5r_universal_full_state_collision
 #print axioms blake2s_1p5r_full512_and_2r_228bit_hw28
 #print axioms blake2b_1p5r_2r_2p5r_real_iv_records
+#print axioms blake2s_and_blake2b_freestart_dbd0_resonance_2p5r_records
 #print axioms blake2_G_zero_carry_exact_14bit_diff
 
 end HashFrontier.Blake3

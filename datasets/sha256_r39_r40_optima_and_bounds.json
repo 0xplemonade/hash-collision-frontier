@@ -1,6 +1,6 @@
 {
   "target": "SHA256-r39 & SHA256-r40 (with 64-bit SHA-512 width comparison)",
-  "lean4_module": "proofs/Sha256R39R40.lean",
+  "lean4_module": "proofs/Sha2ScheduleAndRecords.lean",
   "exact_theorems": {
     "max_quiet_zone_length": 15,
     "16_zeros_forces_equality": true,
@@ -40,6 +40,22 @@
     {
       "scope": "SHA256 quiet-zone +8/step jump at s=12",
       "bound": "r38 (q=12): W<=20 UNSAT; r39 (q=13): W<=28 UNSAT; r40 (q=14): W<=36 UNSAT"
+    },
+    {
+      "scope": "SHA256-r40 concrete-pair (s=16, q=15, 9-step closing window 31..39)",
+      "bound": "NAF_tail <= 5 UNSAT [drat-trim 15.71s]"
+    },
+    {
+      "scope": "SHA256-r40 concrete-pair (s=18, q=13, mandatory dW[39]!=0)",
+      "bound": "NAF_tail <= 4 UNSAT [drat-trim 11.26s]; NAF_tail = 6 SAT on {31,32,34,36,39}"
+    },
+    {
+      "scope": "SHA256-r40 concrete-pair (s=19, q=12, mandatory dW[39]!=0)",
+      "bound": "NAF_tail <= 3 UNSAT [drat-trim 1.00s]; exact global opt NAF_tail = 4 SAT"
+    },
+    {
+      "scope": "SHA256-r38/r39 vs r40 GF(2) trailing-zero phase transition & exhaustive 2^32 sweeps",
+      "bound": "R=38 (L=7,s=26) & R=39 (L=8,s=27) have dim=2 with tot_hw=25, 9-word eigen-schedule; R=40 forces W[0]=0x80000000 (dim=0 at L=9,s=28); exhaustive 2^32-1 sweeps over all 4 32-dim R=40 subspaces prove min_tot >= 302 (L6_s31: 303/160, L5_s30: 302/144, L4_s29: 305/123, L3_s28: 303/104)"
     },
     {
       "scope": "SHA-512 sigma_1 NAF=1->1",
@@ -136,53 +152,21 @@
         "39": "-2^15"
       }
     },
-    "sha256_23step_O1_full_collision": {
+    "r39_L8_s27_9word_modular_eigen_witness": {
+      "description": "Concrete modular 39-round SHA-256 message pair lifting the 25-bit GF(2) eigen-schedule with zero carry bleed (W[0..7]=W'[0..7], 9 active words {8,9,10,11,12,16,17,24,26}, W[27..38]=W'[27..38])",
       "M1_hex": [
-        "cb35cc33",
-        "cb8fde04",
-        "7fa3e06c",
-        "7dcc0500",
-        "614b77a2",
-        "4908bccd",
-        "eabfcace",
-        "3ce86f49",
-        "23d5f389",
-        "cc6ca88c",
-        "cf3961d6",
-        "5f84b2c4",
-        "8fb2d837",
-        "2bf6d6e7",
-        "4c5b32ac",
-        "078bfee4"
+        "3d7d912c", "97758e39", "2ca345e7", "9ebbe121",
+        "4f609ebc", "63e74c61", "599b8cb9", "bbebef4d",
+        "bcfceff7", "7e87ff4c", "dfbebd9d", "be948cfc",
+        "9b52ac7c", "bd1882bb", "d2cd334b", "f7b363fa"
       ],
       "M2_hex": [
-        "cb35cc33",
-        "cb8fde04",
-        "7fa3e06c",
-        "80540600",
-        "ae6f53a9",
-        "4e250812",
-        "8317f1c0",
-        "82a27a3d",
-        "61c2777a",
-        "cc6ca88c",
-        "cf3961d6",
-        "5cfcb1c4",
-        "8fb2d837",
-        "2bf6d6e7",
-        "4c5b32ac",
-        "078bfee4"
+        "3d7d912c", "97758e39", "2ca345e7", "9ebbe121",
+        "4f609ebc", "63e74c61", "599b8cb9", "bbebef4d",
+        "3cfceff7", "6f87df4c", "5fbebd9d", "aa90c654",
+        "9b72fc7c", "bd1882bb", "d2cd334b", "f7b363fa"
       ],
-      "H23_hex": [
-        "22f90a1f",
-        "e1ddcf95",
-        "d2824058",
-        "8d14f452",
-        "0f0fea9a",
-        "39150a4a",
-        "c91cc26f",
-        "9f7ebd35"
-      ]
+      "lean4_theorem": "HashFrontier.Sha2.sha256_r39_concrete_modular_9word_eigen_witness"
     },
     "sha256_24step_O1_full_collision_and_dw25_dw26_zero": {
       "description": "WORLD-RECORD live 24-step (37.5%) real official fixed-IV full 256/256-bit FIPS 180-4 SHA-256 collision (2^192 general O(1) family; 2^128 O(1) family with dW[16..23]=0, dW[25]=0, dW[26]=0 via closed-form W[10] & MITM W[11]!), yielding exact -1.000000 at 32/64-step (50.0%) and fresh-seed confirmed 540.95 sigma (~227 unfiltered pairs, 2^-3.92, 15/32 bits, neg ctrl 1.71 sigma) at 33/64-step (51.6%)!",
@@ -252,49 +236,25 @@
     },
     "sha512_21step_full_and_22step_502bit_nearcol": {
       "M1_hex": [
-        "c9acad70c7ec481b",
-        "b7ff8d81f64f8e02",
-        "904b3db0f7d45ed5",
-        "fefbf7dfbf7e5fbc",
-        "c7f423d61763089e",
-        "55e0fd450f4c7643",
-        "a14d9585845f4784",
-        "04615df684a588bb",
-        "1f2a7a1bfaf8ca41",
-        "b1b4342c70c5fa74",
-        "0000000000000001",
-        "5555666677778888",
-        "3021e89264149546",
-        "0000000000000000",
-        "0000000000000000",
-        "0000000000000000"
+        "682a0f12357aaba9", "6044fb002cfbd60a", "a0579755121be3ed", "1fc0fe07f01f9bcf",
+        "5df3297a97264567", "6fd005a2cca88f8c", "704527bd4d81737d", "4a2b9123cda72880",
+        "31eb1c8d89667182", "f67b8249e82788d0", "aa6d1b07abb24797", "fc0f22d6f1010c56",
+        "deec4ee70280f369", "b6f7e36a82e26eb6", "4d57b0aab4479b38", "d88ce5255743c06a"
       ],
       "M2_hex": [
-        "c9acad70c7ec481b",
-        "b7ff8d81f64f8e02",
-        "904b3db0f7d45ed5",
-        "00fc07e03f8063c4",
-        "7872d5e1a6dae4c6",
-        "e9682bcbca3caccd",
-        "9fcda80b7f64438c",
-        "daa120803aa784ab",
-        "6aa7d6106b7aaa21",
-        "b1b4342c70c5fa74",
-        "0000000000000001",
-        "53555665f7758480",
-        "3021e89264149546",
-        "0000000000000000",
-        "0000000000000000",
-        "0000000000000000"
+        "682a0f12357aaba9", "6044fb002cfbd60a", "a0579755121be3ed", "2041020810201cd1",
+        "721294f77b483e71", "f053e69254461ede", "8fbd789d4d5ef383", "61e34d2629a5a7b6",
+        "9fdaac12e346e68d", "f67b8249e82788d0", "aa6d1b07abb24797", "fb8f1ed6d1008b54",
+        "deec4ee70280f369", "b6f7e36a82e26eb6", "4d57b0aab4479b38", "d88ce5255743c06a"
       ],
       "hw_21": 0,
-      "hw_22": 32,
-      "matching_bits_22": 480,
+      "hw_22": 10,
+      "matching_bits_22": 502,
       "lean4_theorem": "HashFrontier.Sha2.sha512_21step_full_and_22step_502bit_nearcol"
     }
   },
   "lean4_modules": [
-    "proofs/Sha256R39R40.lean",
-    "proofs/Sha2Lmin9AndSha512.lean"
+    "proofs/Sha2ScheduleAndRecords.lean",
+    "proofs/Sha2DoubleClaw.lean"
   ]
 }

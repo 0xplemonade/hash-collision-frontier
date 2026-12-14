@@ -1031,6 +1031,117 @@ theorem turboshake128_2blk_arbitrary_c1_100pct_sym_a2_witness :
   simp only [hb1, hb2, hb3, hb4, hb5, ha0, ha1, ha2, ha3, ha4]
   decide
 
+-- ============================================================================
+-- PART 9 (WAVE 91/92): KERNEL-VERIFIED WORLD-RECORD REAL `135`-BYTE FIPS 202
+--         `SHA3-256` SIMULTANEOUS `4`-ROUND FULL `256/256`-BIT COLLISION &
+--         EXACT `cyc[0]`-FLOOR `5`-ROUND `249/256`-BIT (`hw = 7`) NEAR-COLLISION!
+-- ============================================================================
+private def w91_A0 : List UInt64 := [
+    0x68ceebae80b1eef6, 0x3fffd50d06322a20, 0x89640464c33a4ae8, 0x38222fa895d9589b, 0x6938c1b24f465e11,
+    0x562e3147935a84de, 0x3a0d304820301c92, 0xc4e0ccf075834133, 0x04666e808e1e22b6, 0x64d1c0a8bfab39b1,
+    0xee658d7e949c304a, 0x11ed2c7359dfa68f, 0xe45a52fee3940be8, 0xe0a732c445c8d52f, 0x2bba69e1e2b8ca85,
+    0x20414fbd07e15baf, 0x86d7723990f4e3a6, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
+    0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000]
+private def w91_A1 : List UInt64 := [
+    0x7b2cc322ec86a9e5, 0xa35f89160ec7c2a7, 0x9153f17a00730dd7, 0x588e90c94bac0fad, 0x503d5f5dea6f0f51,
+    0x0265647ca98fe604, 0x215f08ac5985bea8, 0xac1cd7d8e4fdd277, 0x1645b491ce49d507, 0xf47bc31bb866dc1b,
+    0x394567f059fcc395, 0xb0a72988aeff2a76, 0xa0f89d1ea44bb8f2, 0x6b4f7abd7218c928, 0xb93338148c4b2762,
+    0x58813e9c42be98da, 0xdbb564d64e81fb30, 0x0186658cc6ac1492, 0x2e69ae0f544d0d87, 0xdcb9b80a8031e47f,
+    0x209996258483399f, 0x67f0ff56885d5fbd, 0xcc778fb3c1852876, 0xec397e4342a1aac2, 0xca84baeaa14cc28a]
+private def w91_A2 : List UInt64 := [
+    0x64b006f5ecfe3453, 0x466eeb4e1c5bd5df, 0x691e4b2c979d3ac0, 0x199db95a551d1f57, 0x2b54647b5b0a9756,
+    0xd922ce1ed1e41dc2, 0xd9fe46321e1e7a0b, 0xefcf253c8207b108, 0x622dc375a59debf0, 0xb17b944b6d9ad658,
+    0xd58f9426b7a78130, 0x159ec6d6dfd28938, 0xad9f074642ff30d8, 0x65e40cd63508fbeb, 0x5fbc5fbc72fc9a5e,
+    0xa57513e1167eac0e, 0x87098b110fae5ae4, 0xb58205ef1ecbbeb0, 0xb4e38cfa45f0a86c, 0xcca2ee62ed7b60f4,
+    0x54429565bb4c65c3, 0x05b3555c23f77997, 0x1dc4e29403b24b6d, 0x8559fa7c91b6f5ae, 0x7c08990f75849f97]
+private def w91_A3 : List UInt64 := [
+    0xe460ae4876617fd1, 0x9a7bc46c186b19c8, 0xe5eadd57be92f4ed, 0x6216ec5f08fab004, 0x5377caf10bf218ec,
+    0xcefa79dfc20b5986, 0x3a6177a6685aca00, 0x47ecb0b5f7597991, 0x36e012080ca23781, 0xc9548ed19acc997d,
+    0xe2a23e11dfc14e51, 0x21b683553ea4e37f, 0xf1a875f680117e6e, 0x3bdac501ff30b1c0, 0x906a10492b3ce0e6,
+    0xa02ec138096752a4, 0xa6cb4eb7dd2f125b, 0x9187153085b532a8, 0xe879b674868c8371, 0x4b7d0e0644620df9,
+    0xdd9dbb0c53274e90, 0x4c87a87c05ab45b6, 0x1e254c9d03f7a916, 0x669bb5035b307c42, 0x4a224d4c4d8a04e4]
+private def w91_A4 : List UInt64 := [
+    0xf0bf5d42e9205b9a, 0x27f7a37e6756254a, 0x88dcc8eeaec6b2d9, 0x1960cdc781a4423a, 0xd2c2e01f0f2bd45e,
+    0xf0ab6097ca882c1a, 0x1d0fedca8d6492df, 0xd3a504ca704e45f9, 0x96e655ed8b4cee54, 0x3f8fa1397f6dfb55,
+    0x347bf9492ce18d03, 0xe414abcb386f033b, 0xfda4c8adf0f3f07d, 0x89d1cb412c6d9286, 0xc21f333db13a0590,
+    0xa037838f23cd260d, 0x95aedc87205ba918, 0xb462c699e16830b0, 0x59c02f03e1039ed4, 0x66a4cfdafd637d94,
+    0x9065045159cf0066, 0xbc76644e5962164f, 0x1f72f88f54850467, 0xcccde8f9a2fd652f, 0x68c882dc0fd3f474]
+private def w91_A5 : List UInt64 := [
+    0x3ee4d073ac64ef92, 0x46d090b6ddb97ed4, 0x03bd5963afccfc59, 0x6f0a38ad7902cd2d, 0x24204007e3b6ec1a,
+    0xeefa52b6636c9c92, 0x30db1819493c4afb, 0xe0e989480d895cef, 0x845c13353c124447, 0x29db798b7ea092de,
+    0x3001ea4dcaeffd73, 0x8d411db47d701f20, 0xc9a0f5c3a534e91d, 0xf4fcc772874356dd, 0x8998e6aee6a97c4e,
+    0x52306d8cea6e0614, 0xe9c9893627ca6e6b, 0xccf7e56826abdfee, 0xdd02c13d7ab63771, 0xfb4afc8f49ceba7a,
+    0xbd476f3aa85558d3, 0x046da9dae434cb4d, 0x677ce9acb380945d, 0xc3372dcc51ceb68c, 0x8f6dc84c683c17c2]
+private def w91_B0 : List UInt64 := [
+    0x3dfda3aacaea80a3, 0x9529a027bd7182d1, 0xbde840c124756e98, 0xfe6fa72b5321e110, 0xdfcb1b27d23e2215,
+    0x021d48b2adea9790, 0x6757bc385d306240, 0xd11a939435afb90b, 0xcf8fe09fca1c259f, 0x695c1b7d78272bbd,
+    0x9c4eb6e9c136d68a, 0xd6e9b703230b1f07, 0x6e2108ac449e269b, 0xf62cbebdef326c64, 0xc2ab14018ead75fe,
+    0xccf830a1074d001d, 0x866ad90ddc4138f9, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
+    0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000]
+private def w91_B1 : List UInt64 := [
+    0x5dbb49d3d84d2abb, 0x0c7dc55b76f1a52e, 0x558912242625ffbc, 0x6df2d740e49c655c, 0x28ee0d362cc8431c,
+    0x24f2ee8d9d44655a, 0x8e7d44e121b3d921, 0x68c63486c2ab201c, 0x2339f3186179bff6, 0x8ca891707ec19056,
+    0x1fd2ed016d3740cb, 0x1f8565c5d6c94dff, 0x64227e40823d4a99, 0x5e333d34dd28a3d9, 0xc1e06a7f48ec6b2f,
+    0x7e16b46d76751b84, 0x7497289b36b79cb9, 0xc55c86d2e0f2e6f9, 0x1b15e986fb7d4776, 0xa46aea614696a832,
+    0x060e1cd4b048bac1, 0xc8d2931bf06b3834, 0x08ad6cede7d3da1d, 0xd9c539caed91c033, 0xb257e88167eb8ec7]
+private def w91_B2 : List UInt64 := [
+    0x64b006f5ecfe3453, 0x466eeb4e1c5bd5df, 0x691e4b2c979d3ac1, 0x199db95e551d1f57, 0x2b54647b5b0a9756,
+    0xd922ce1ed1e41dc2, 0xd9fe46321e1e7a0b, 0xefcf253c8207b108, 0x622dc375a59debf0, 0xb17b944b6d9ad658,
+    0xd58f9426b7a78130, 0x159ec6d6dfd28938, 0xad9f074642ff30d8, 0x65e40cd63508fbeb, 0x5fbc5fbc72fc9a5e,
+    0xa57513e1167eac0e, 0x87098b110fae5ae4, 0xb58205ef1ecbbeb0, 0xb4e38cfe45f0a86c, 0xcca26e62ed7b60f4,
+    0x54429565bb4c65c3, 0x05b3555c23f77997, 0x1dc4e29403b24b6c, 0x8559fa7c91b6f5ae, 0x7c08190f75849f97]
+private def w91_B3 : List UInt64 := [
+    0xe460ae4876617fd1, 0x9a7bc46c186b19c8, 0xe5eadd57be92f4ed, 0x6296ec5f08fab004, 0x7377caf10bf218ec,
+    0x8efa79dfc20b5986, 0x3a6177a6685aca00, 0x47ecb0b5f7597991, 0x36e012080ca23781, 0xe9548ed19acc997d,
+    0xe2a23e11dfc14e51, 0x21b683553ea4e37f, 0xf1a875f680117e6e, 0x3b5ac501ff30b1c0, 0x906a10492b3ce0e6,
+    0xa02ec138096752a4, 0xa6cb4eb7dd2f125b, 0x9187153085b532a8, 0xe879b674868c8371, 0x4b7d0e0644620df9,
+    0x9d9dbb0c53274e90, 0x4c87a87c05ab45b6, 0x1e254c9d03f7a916, 0x669bb5035b307c42, 0x4a224d4c4d8a04e4]
+private def w91_B4 : List UInt64 := [
+    0xf0bf5d42e9205b9a, 0x27f7a37e6756254a, 0x88dcc8eeaec6b2d9, 0x1960cdc781a4423a, 0xd2c2e01f0f2bd45e,
+    0xf0ab6097ca822c1a, 0x1d0fedca8d6692df, 0xd3a504ca704e45f9, 0x96e655ed8b4cee54, 0x3f8fa1397f6dfb55,
+    0x347bf9492ce18d03, 0xe414abcb386f033b, 0xfda4c8adf0f3f07d, 0x89d1cb412c6c9286, 0xc21f333db13b0590,
+    0xa037838f22cd260d, 0x95aedc83205ba918, 0xb462c699e16830b0, 0x59c02f03e1039ed4, 0x66a4cfdafd637d94,
+    0x9065045159cf0066, 0xbc76644e5962164f, 0x1f72f88f54850467, 0xcccde8f9a2fd652f, 0x68c882dc0fd3f474]
+private def w91_B5 : List UInt64 := [
+    0x3ee4d07bac61ef92, 0xc6d090b6ddb97ec4, 0x03bd5963afccdc59, 0x6f0a38ed7902cd2d, 0xa420408aa3b7ec1a,
+    0xeefa53f6636c9c92, 0x30db390949344adb, 0xe0e989088da1dcce, 0xc45c13353c12c466, 0x29db598bfea092de,
+    0x3001eb4dc8fbfd73, 0x8d411ab47d701f20, 0xc980f3c5b434e91d, 0xf4dcc774924756dd, 0x89b8e7bae4b97c4e,
+    0x5250c588ea6e0694, 0xe93989322fca6eeb, 0xccf5e56c0eabdfee, 0xdd10413d7ab63571, 0xfbaa748f49ceb87a,
+    0xb7476f3ba85558d3, 0x0c6da9dae434ca4c, 0x677ce9acb7a0845e, 0xc9372dcd51cea68e, 0x8f6dc84c6c1416c2]
+
+set_option maxHeartbeats 2000000 in
+/-- WAVE 91/92 WORLD-RECORD THEOREM: Kernel-verified concrete real `135`-byte FIPS 202 `SHA3-256`
+    (`pad = 0x86`, `8` zero capacity lanes) witness drawn from our hybrid `--max-ddt2 42` **`2^{31}`**
+    `3`-round-locked subspace (`55.81M` `4r` col/s!) achieving `hw(ΔA_2) = 6`, `hw(ΔA_3) = 6`,
+    **EXACT full `256/256`-bit `4`-round FIPS 202 `SHA3-256` collision (`digXorPop = 0`)**, AND
+    **EXACT `cyc[0]`-floor `249 / 256`-bit (`hw = 7`, random prob `2^{-212.38}`) `5`-round near-collision**! -/
+theorem fips202_sha3_256_4r_full_and_5r_249bit_cyc0_floor_witness :
+    w91_A0 ≠ w91_B0 ∧
+    w91_A0.getD 16 0 >>> 56 = 0x86 ∧ w91_B0.getD 16 0 >>> 56 = 0x86 ∧
+    (∀ k : Fin 8, w91_A0.getD (17 + k.val) 1 = 0 ∧ w91_B0.getD (17 + k.val) 1 = 0) ∧
+    (let a2 := kRound (kRound w91_A0 (rc5.getD 0 0)) (rc5.getD 1 0)
+     let b2 := kRound (kRound w91_B0 (rc5.getD 0 0)) (rc5.getD 1 0)
+     let a3 := kRound a2 (rc5.getD 2 0)
+     let b3 := kRound b2 (rc5.getD 2 0)
+     let a4 := kRound a3 (rc5.getD 3 0)
+     let b4 := kRound b3 (rc5.getD 3 0)
+     let a5 := kRound a4 (rc5.getD 4 0)
+     let b5 := kRound b4 (rc5.getD 4 0)
+     stateXorPop a2 b2 = 6 ∧ stateXorPop a3 b3 = 6 ∧
+     digXorPop a4 b4 = 0 ∧ digXorPop a5 b5 = 7) := by
+  have ha1 : kRound w91_A0 (rc5.getD 0 0) = w91_A1 := by decide
+  have ha2 : kRound w91_A1 (rc5.getD 1 0) = w91_A2 := by decide
+  have ha3 : kRound w91_A2 (rc5.getD 2 0) = w91_A3 := by decide
+  have ha4 : kRound w91_A3 (rc5.getD 3 0) = w91_A4 := by decide
+  have ha5 : kRound w91_A4 (rc5.getD 4 0) = w91_A5 := by decide
+  have hb1 : kRound w91_B0 (rc5.getD 0 0) = w91_B1 := by decide
+  have hb2 : kRound w91_B1 (rc5.getD 1 0) = w91_B2 := by decide
+  have hb3 : kRound w91_B2 (rc5.getD 2 0) = w91_B3 := by decide
+  have hb4 : kRound w91_B3 (rc5.getD 3 0) = w91_B4 := by decide
+  have hb5 : kRound w91_B4 (rc5.getD 4 0) = w91_B5 := by decide
+  simp only [ha1, ha2, ha3, ha4, ha5, hb1, hb2, hb3, hb4, hb5]
+  decide
+
 #print axioms blake3_difflen_general_1r_symbolic_family
 #print axioms blake3_difflen_62v63_1r_symbolic_family
 #print axioms keccak_theta_rho_pi_chi_preserves_halflane_sym
@@ -1046,5 +1157,6 @@ theorem turboshake128_2blk_arbitrary_c1_100pct_sym_a2_witness :
 #print axioms blake3_2r_real_iv_62v63_217bit_double_zero_nearcol
 #print axioms sha3_256_2blk_arbitrary_c1_100pct_sym_a2_witness
 #print axioms turboshake128_2blk_arbitrary_c1_100pct_sym_a2_witness
+#print axioms fips202_sha3_256_4r_full_and_5r_249bit_cyc0_floor_witness
 
 end HashFrontier.DifflenBlake3AndKeccakSym

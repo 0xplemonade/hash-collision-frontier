@@ -143,6 +143,23 @@ class CNF:
         if lit == self.F: assert val == 0; return
         if lit == self.T: assert val == 1; return
         self.cl.append([lit if val else -lit])
+    def at_most(self, lits, k):
+        n = len(lits)
+        if k >= n: return
+        if k == 0:
+            for l in lits: self.cl.append([-l])
+            return
+        s = [[self.new() for _ in range(k)] for _ in range(n - 1)]
+        self.cl.append([-lits[0], s[0][0]])
+        for j in range(1, k): self.cl.append([-s[0][j]])
+        for i in range(1, n - 1):
+            self.cl.append([-lits[i], s[i][0]])
+            self.cl.append([-s[i-1][0], s[i][0]])
+            for j in range(1, k):
+                self.cl.append([-lits[i], -s[i-1][j-1], s[i][j]])
+                self.cl.append([-s[i-1][j], s[i][j]])
+            self.cl.append([-lits[i], -s[i-1][k-1]])
+        self.cl.append([-lits[n-1], -s[n-2][k-1]])
 
 def find_solver(explicit=None):
     for cand in [explicit, shutil.which("kissat"), "/home/devon/arx-sat-bin/kissat",
@@ -175,7 +192,7 @@ def _make_affine_fibers(min_ddt=2):
 AFFINE_FIBERS = _make_affine_fibers(2)
 DDT4_AFFINE_FIBERS = _make_affine_fibers(4)
 
-def build_2r_subspace(target_pts, profile="sha3-256", seed=5, tlim=30, solver=None, force_all_affine=False, ddt4=False):
+def build_2r_subspace(target_pts, profile="sha3-256", seed=5, tlim=30, solver=None, force_all_affine=False, ddt4=False, max_ddt2=None):
     prof = PROFILES[profile]
     rl = prof["rate_lanes"]; pad_byte = prof["pad_byte"]
     n_free = rl * 64 - 8
@@ -207,14 +224,19 @@ def build_2r_subspace(target_pts, profile="sha3-256", seed=5, tlim=30, solver=No
         return B
 
     B0 = build_B0(m_v); dB0 = build_B0(dm_v)
+    ddt2_inds = []
     for by in range(5):
         for bz in range(64):
             dy = sum((((dA1[bx][by] >> bz) & 1) << bx) for bx in range(5))
             dvs = [dB0[bx][by][bz] for bx in range(5)]; xvs = [B0[bx][by][bz] for bx in range(5)]
-            if force_all_affine or ddt4:
+            if force_all_affine or ddt4 or max_ddt2 is not None:
+                ind = cnf.new() if max_ddt2 is not None else None
+                if ind is not None: ddt2_inds.append(ind)
                 allowed = DDT4_AFFINE_FIBERS if ddt4 else AFFINE_FIBERS
                 for dx in range(32):
-                    if (dx, dy) not in allowed:
+                    in_all = (dx, dy) in allowed
+                    need_ind = (max_ddt2 is not None) and in_all and ((dx, dy) not in DDT4_AFFINE_FIBERS)
+                    if (not in_all) or need_ind:
                         cl = []; skip = False
                         for bx in range(5):
                             bit = (dx >> bx) & 1; v = dvs[bx]
@@ -223,11 +245,15 @@ def build_2r_subspace(target_pts, profile="sha3-256", seed=5, tlim=30, solver=No
                             elif v == cnf.T:
                                 if bit == 0: skip = True; break
                             else: cl.append(-v if bit else v)
-                        if not skip: cnf.cl.append(cl)
+                        if not skip:
+                            if need_ind: cl.append(ind)
+                            cnf.cl.append(cl)
             for i in range(5):
                 d0, d1, d2 = dvs[i], dvs[(i+1)%5], dvs[(i+2)%5]
                 x1, x2 = xvs[(i+1)%5], xvs[(i+2)%5]
                 cnf.eq_const(cnf.xor_list([d0, d2, cnf.and2(d1, d2), cnf.and2(d1, x2), cnf.and2(d2, x1)]), (dy >> i) & 1)
+    if max_ddt2 is not None:
+        cnf.at_most(ddt2_inds, max_ddt2)
 
     a1_cache = {}
     def get_a1(ax, ay, az):
@@ -326,7 +352,7 @@ def build_2r_subspace(target_pts, profile="sha3-256", seed=5, tlim=30, solver=No
 
     assert eval_ctrl(m_bits) == 0
     L_val = [eval_ctrl(m_bits ^ basis[i]) for i in range(D_dim)]
-    if force_all_affine or ddt4:
+    if force_all_affine or ddt4 or max_ddt2 is not None:
         # Proved in proofs/Chi5DerivativeLinearization.lean: all hw(dx)>=2 fibers are 100% affine => Q_val === 0!
         rng_chk = random.Random(72)
         for _ in range(min(32, D_dim)):
@@ -393,14 +419,14 @@ def build_2r_subspace(target_pts, profile="sha3-256", seed=5, tlim=30, solver=No
         "sat_sec": t_sat, "bits_to_st": bits_to_st, "eval_ctrl": eval_ctrl, "dB1": dB1,
     }
 
-def build_3r_subspace(target_pts, profile="sha3-256", seed=5, tlim=30, solver=None, max_dim=260, ddt4=False):
+def build_3r_subspace(target_pts, profile="sha3-256", seed=5, tlim=30, solver=None, max_dim=260, ddt4=False, max_ddt2=None):
     """3-Round-Locked (R_0 + R_1 + R_2 = 100.00%!) Connector via Chi_5 Derivative Linearization!
-    Forces hw(ΔB_0[r]) >= 2 across all 320 rows (and with ddt4=True, |S(dx,dy)|==4 -> exact 3 eqs/row,
-    lifting TurboSHAKE128 from 2^75 to 2^238!) -> ALL 1,600 bits of B_1 are 100% affine-linear
-    -> ALL 1,600 bits of B_2 have exact degree <= 2 -> extracts a totally isotropic affine subspace
+    Forces hw(ΔB_0[r]) >= 2 across all 320 rows (ddt4=True -> |S|==4 on all 320 rows: 2^98 SHA3-224, 2^240 TurboSHAKE128;
+    max_ddt2=42 -> hybrid |S|==4 on >=278/320 rows: lifts FIPS 202 SHA3-256 from 2^5 to 2^31!) -> ALL 1,600 bits of B_1
+    are 100% affine-linear -> ALL 1,600 bits of B_2 have exact degree <= 2 -> extracts a totally isotropic affine subspace
     locking R_0, R_1, and R_2 with probability 1.000000 (O(1) 4-round collisions!)."""
     info = build_2r_subspace(target_pts, profile=profile, seed=seed, tlim=tlim, solver=solver,
-                             force_all_affine=True, ddt4=ddt4)
+                             force_all_affine=True, ddt4=ddt4, max_ddt2=max_ddt2)
     assert info["bilin_rank"] == 0, f"Expected bilin_rank==0, got {info['bilin_rank']}"
     basis2 = info["iso_msgs"]; D2 = len(basis2); m_bits = info["m_bits"]
     b2_pts = [(y, (2*x + 3*y) % 5, (z + RHO[x][y]) % 64) for x, y, z in target_pts]
@@ -517,7 +543,9 @@ def main():
     ap.add_argument("--mode", choices=["2r", "3r"], default="2r",
                     help="2r: R_0+R_1 locked (2^112 -> 2^{-7.68}); 3r: R_0+R_1+R_2 locked (100%% prob-1 O(1)!)")
     ap.add_argument("--ddt4", action="store_true",
-                    help="Restrict Round-0 fibers to |S(dx,dy)|==4 (3 eqs/row -> 2^238 3r-locked TurboSHAKE128!)")
+                    help="Restrict Round-0 fibers to |S(dx,dy)|==4 (3 eqs/row -> 2^98 SHA3-224, 2^240 TurboSHAKE128!)")
+    ap.add_argument("--max-ddt2", type=int, default=None,
+                    help="Hybrid cap on |S(dx,dy)|==2 rows (e.g. --max-ddt2 42 lifts FIPS 202 SHA3-256 2^5 -> 2^31!)")
     ap.add_argument("--target", default=None, help="Semicolon-separated x,y,z bits for ΔB_1 (default: cyc[0])")
     ap.add_argument("--seed", type=int, default=5)
     ap.add_argument("--tlim", type=int, default=30)
@@ -532,7 +560,7 @@ def main():
     pts = DEFAULT_CYC0 if not args.target else [tuple(map(int, p.split(","))) for p in args.target.split(";")]
     if args.mode == "3r":
         info = build_3r_subspace(pts, profile=args.profile, seed=args.seed, tlim=args.tlim,
-                                 solver=args.solver, ddt4=args.ddt4)
+                                 solver=args.solver, ddt4=args.ddt4, max_ddt2=args.max_ddt2)
         dim = len(info["iso_msgs"])
         print(f"[3R-CONNECTOR] profile={args.profile} sat={info['sat_sec']:.2f}s | linB1_dim={info['linB1_dim']} | "
               f"bilin_rank_R1=0 | 3r-LOCKED DIM={dim} (2^{dim} pairs at EXACT prob 1.000000!)")

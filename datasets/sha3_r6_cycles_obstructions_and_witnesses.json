@@ -143,6 +143,19 @@
       "M2_hex": "7815875ae5cee8dce3fd2d30a8d7b8bf05aa31db63af1957f64bcac7827fa8ff226ad963f42a2003d763420b96483ad201c19fb87c6ede2ff9d6f133100807627b198d924286e3a4de626ff1312db2ea2e4d5a39f199049457204564eeae394a32ef9373085f63a4467a902036dc3ed462cdd47794a396cb2f8e7036348d6fdd53054a0f821dd4",
       "XOR_hex": "000005000800002010400000000000a000200000040002000000000040000000"
     },
+    "fips202_5r_sha3_256_249bit_cyc0_floor_and_4r_o1_collision": {
+      "length_bytes": 135,
+      "padding": "FIPS 202 0x06..0x80 (byte 135 = 0x86)",
+      "engine": "Hybrid --max-ddt2 42 3-Round-Locked Connector (linB1_dim=148 -> dim_3r=31, 2^31 prob-1.000000 4r pairs; 1,073,741,824/1,073,741,824 in 19.24 s = 55.81M col/s!)",
+      "H4_hex": "9a5b20e9425dbff04a2556677ea3f727d9b2c6aeeec8dc883a42a481c7cd6019",
+      "H5_M1_hex": "92ef64ac73d0e43ed47eb9ddb690d04659fcccaf6359bd032dcd0279ad380a6f",
+      "H5_M2_hex": "92ef61ac7bd0e43ec47eb9ddb690d0c659dcccaf6359bd032dcd0279ed380a6f",
+      "XOR5_hex": "0000050008000000100000000000008000200000000000000000000040000000",
+      "differing_bits_5r": 7,
+      "matching_bits_5r": 249,
+      "random_prob_5r": "2^{-212.38} (exact cyc[0] theoretical floor!)",
+      "lean4_theorem": "HashFrontier.DifflenBlake3AndKeccakSym.fips202_sha3_256_4r_full_and_5r_249bit_cyc0_floor_witness"
+    },
     "turboshake128_5r_248bit_near_collision_and_4r_o1_collision": {
       "length_bytes": 167,
       "padding": "RFC 9861 TurboSHAKE128 (byte 167 = 0x9F)",
@@ -197,6 +210,8 @@
       "linB1_dim": 64,
       "locked_3r_dim": 5,
       "ddt4_status": "UNSAT [kissat 0.14s]",
+      "hybrid_max_ddt2_42_linB1_dim": 148,
+      "hybrid_max_ddt2_42_locked_3r_dim": 31,
       "prob_4r": 1.0
     },
     "sha3_224": {

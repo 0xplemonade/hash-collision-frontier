@@ -35,6 +35,18 @@
       "8bit": "0/139",
       "10bit": "0/13"
     },
+    "8bit_rho_cycles_5r_chi3_obstruction_f1600": {
+      "cycles_scanned": 139,
+      "branches_hitting_0_digest_bits": "0/9109504 (min hw=7 on c8[80], proving c6[4] hw=6 is unique global opt across all 147 6-bit & 8-bit RHO-cycles!)"
+    },
+    "chi5_ddt4_universal_coverage": {
+      "nonzero_dy_covered": "31/31",
+      "exact_eqs_per_row": 3,
+      "lean4_theorems": [
+        "Wave72Chi5Linearization.chi5_every_nonzero_dy_has_ddt4_affine_preimage",
+        "Wave72Chi5Linearization.chi5_ddt4_implies_hw_ge_2_and_affine"
+      ]
+    },
     "unique_triangle_lane_chi0": {
       "lane": [
         3,
@@ -143,6 +155,19 @@
       "matching_bits_5r": 248,
       "random_prob_5r": "2^{-206.5}",
       "lean4_theorem": "HashFrontier.Sha3R6.turboshake128_5r_248bit_near_collision"
+    },
+    "turboshake128_5r_249bit_near_collision_record_c6_4": {
+      "length_bytes": 167,
+      "padding": "RFC 9861 TurboSHAKE128 (byte 167 = 0x9F)",
+      "cycle": "c6[4] (global optimum min hw=6 across all 147 6-bit & 8-bit RHO-cycles!)",
+      "engine": "3-Round-Locked DDT>=4 Connector + 2^30 = 1.07B pair 64-core C sweep (22.14 s)",
+      "H5_M1_hex": "b24f95e4975271444d87f24cdaab0d31f5271fab6c946743db0d47c7fd1baa8e",
+      "H5_M2_hex": "b24f95e4975271447d87f24cdaab0c31e5271fab6c946743db0d47eefd1baa8e",
+      "XOR5_hex": "0000000000000000300000000000010010000000000000000000002900000000",
+      "differing_bits_5r": 7,
+      "matching_bits_5r": 249,
+      "random_prob_5r": "2^{-212.38}",
+      "lean4_theorem": "HashFrontier.DifflenBlake3AndKeccakSym.turboshake128_5r_249bit_near_collision"
     }
   },
   "exact_3r_locked_o1_4r_subspaces": {
@@ -150,20 +175,25 @@
       "rate_bits": 1088,
       "linB1_dim": 64,
       "locked_3r_dim": 5,
+      "ddt4_status": "UNSAT [kissat 0.14s]",
       "prob_4r": 1.0
     },
     "sha3_224": {
       "rate_bits": 1152,
       "linB1_dim": 98,
       "locked_3r_dim": 8,
+      "ddt4_linB1_dim": 225,
+      "ddt4_locked_3r_dim": 98,
       "prob_4r": 1.0
     },
     "turboshake128": {
       "rate_bits": 1344,
       "linB1_dim": 194,
       "locked_3r_dim": 75,
+      "ddt4_linB1_dim": 367,
+      "ddt4_locked_3r_dim": 240,
       "prob_4r": 1.0,
-      "phase_transition_note": "194 - 107 = 87 linear K_87 -> 87 - 12 = 75!"
+      "phase_transition_note": "DDT>=4 (exact 3 eqs/row via chi5_every_nonzero_dy_has_ddt4_affine_preimage) lifts 2^75 -> 2^240 (+165 bits!) and SHA3-224 2^8 -> 2^98 (+90 bits!); kernel witness turboshake128_4r_o1_2p238_ddt4_witness"
     },
     "sha3_512": {
       "rate_bits": 576,

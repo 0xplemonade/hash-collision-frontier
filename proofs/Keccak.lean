@@ -1623,7 +1623,7 @@ private theorem laneKV_bit_zero_eq {w : Nat} {a b k v : BitVec w} (z : Nat) (hz 
     a.getLsbD z = b.getLsbD z := by
   have e := congrArg (fun x => x.getLsbD z) h
   simp only [BitVec.getLsbD_and, BitVec.getLsbD_xor, BitVec.getLsbD_not, BitVec.getLsbD_zero,
-             hz, decide_true, Bool.true_and, hk, hv, Bool.not_false, Bool.and_true, Bool.xor_false] at e
+             hz, decide_true, hk, hv, Bool.not_false, Bool.and_true, Bool.xor_false] at e
   cases ha : a.getLsbD z <;> cases hb : b.getLsbD z <;> simp_all
 
 def dA4OfOrbit (x y1 y2 : Nat) : Fin 5 → Fin 5 → BitVec 64 :=
@@ -2062,6 +2062,401 @@ theorem fips202_shake128_6r_224bit_hw32_miracle_3134 :
   simp only [ha1, ha2, ha3, ha4, ha5, ha6, hb1, hb2, hb3, hb4, hb5, hb6]
   decide
 
+private def pack5 (b0 b1 b2 b3 b4 : Bool) : BitVec 5 :=
+  BitVec.ofNat 5 (
+    (if b0 then 1 else 0) + (if b1 then 2 else 0) +
+    (if b2 then 4 else 0) + (if b3 then 8 else 0) + (if b4 then 16 else 0))
+
+private theorem pack5_getLsbD :
+    ∀ (b0 b1 b2 b3 b4 : Bool) (i : Fin 5),
+      (pack5 b0 b1 b2 b3 b4).getLsbD i.val =
+        match i with
+        | ⟨0,_⟩ => b0 | ⟨1,_⟩ => b1 | ⟨2,_⟩ => b2 | ⟨3,_⟩ => b3 | ⟨4,_⟩ => b4 := by
+  decide
+
+def row5BV {w : Nat} (S : Fin 5 → Fin 5 → BitVec w) (y : Fin 5) (z : Nat) : BitVec 5 :=
+  pack5 ((S 0 y).getLsbD z) ((S 1 y).getLsbD z) ((S 2 y).getLsbD z) ((S 3 y).getLsbD z) ((S 4 y).getLsbD z)
+
+def kvRow0Kills {w : Nat} (BK BV : Fin 5 → Fin 5 → BitVec w) (z : Nat) : Bool :=
+  let k5 := row5BV BK 0 z
+  let v5 := row5BV BV 0 z
+  (List.range 32).all (fun d =>
+    if ((BitVec.ofNat 5 d ^^^ k5) &&& ~~~v5) == 0#5 then !canDigestZero d else true)
+
+private theorem row5BV_getLsbD {w : Nat} (S : Fin 5 → Fin 5 → BitVec w) (y : Fin 5) (z : Nat)
+    (i : Fin 5) : (row5BV S y z).getLsbD i.val = (S i y).getLsbD z := by
+  dsimp only [row5BV]
+  rw [pack5_getLsbD]
+  match i with | ⟨0,_⟩ | ⟨1,_⟩ | ⟨2,_⟩ | ⟨3,_⟩ | ⟨4,_⟩ => rfl
+
+private theorem chi5_bv5_eq4_canDigestZero :
+    ∀ a b : BitVec 5,
+      (∀ i : Fin 4,
+        (a.getLsbD i.val ^^ (!(a.getLsbD ((i.val + 1) % 5)) && a.getLsbD ((i.val + 2) % 5))) =
+        (b.getLsbD i.val ^^ (!(b.getLsbD ((i.val + 1) % 5)) && b.getLsbD ((i.val + 2) % 5)))) →
+      canDigestZero (a ^^^ b).toNat = true := by
+  decide
+
+private theorem bv5_eq_zero_of_getLsbD (x : BitVec 5)
+    (h : ∀ i : Fin 5, x.getLsbD i.val = false) : x = 0#5 := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  simp only [BitVec.getLsbD_zero]
+  exact h ⟨i, hi⟩
+
+private theorem chi_iota_row0_kv_kills {w : Nat}
+    (BA BB BK BV : Fin 5 → Fin 5 → BitVec w) (rc : BitVec w)
+    (hb : respectsKV BA BB BK BV) (z : Nat) (hz : z < w)
+    (hkill : kvRow0Kills BK BV z = true) :
+    let step (S : Fin 5 → Fin 5 → BitVec w) (x y : Fin 5) :=
+      let c := S x y ^^^ (~~~(S ⟨(x.val + 1) % 5, Nat.mod_lt _ (by decide)⟩ y) &&&
+                          S ⟨(x.val + 2) % 5, Nat.mod_lt _ (by decide)⟩ y)
+      if x = 0 ∧ y = 0 then c ^^^ rc else c
+    ¬ (step BA 0 0 = step BB 0 0 ∧ step BA 1 0 = step BB 1 0 ∧
+       step BA 2 0 = step BB 2 0 ∧ step BA 3 0 = step BB 3 0) := by
+  intro step ⟨h0, h1, h2, h3⟩
+  let a5 := row5BV BA 0 z
+  let b5v := row5BV BB 0 z
+  have hvalid : canDigestZero (a5 ^^^ b5v).toNat = true := by
+    apply chi5_bv5_eq4_canDigestZero a5 b5v
+    have ra0 : a5.getLsbD 0 = (BA 0 0).getLsbD z := row5BV_getLsbD BA 0 z 0
+    have ra1 : a5.getLsbD 1 = (BA 1 0).getLsbD z := row5BV_getLsbD BA 0 z 1
+    have ra2 : a5.getLsbD 2 = (BA 2 0).getLsbD z := row5BV_getLsbD BA 0 z 2
+    have ra3 : a5.getLsbD 3 = (BA 3 0).getLsbD z := row5BV_getLsbD BA 0 z 3
+    have ra4 : a5.getLsbD 4 = (BA 4 0).getLsbD z := row5BV_getLsbD BA 0 z 4
+    have rb0 : b5v.getLsbD 0 = (BB 0 0).getLsbD z := row5BV_getLsbD BB 0 z 0
+    have rb1 : b5v.getLsbD 1 = (BB 1 0).getLsbD z := row5BV_getLsbD BB 0 z 1
+    have rb2 : b5v.getLsbD 2 = (BB 2 0).getLsbD z := row5BV_getLsbD BB 0 z 2
+    have rb3 : b5v.getLsbD 3 = (BB 3 0).getLsbD z := row5BV_getLsbD BB 0 z 3
+    have rb4 : b5v.getLsbD 4 = (BB 4 0).getLsbD z := row5BV_getLsbD BB 0 z 4
+    intro i
+    match i with
+    | ⟨0, _⟩ =>
+      have hbit := congrArg (fun u => u.getLsbD z) h0
+      dsimp only [step] at hbit
+      simp only [and_self, ite_true, BitVec.getLsbD_xor, BitVec.getLsbD_and, BitVec.getLsbD_not,
+                 hz, decide_true, Bool.true_and] at hbit
+      have hrc := congrArg (fun u => u ^^ rc.getLsbD z) hbit
+      simp only [Bool.xor_assoc, Bool.xor_self, Bool.xor_false] at hrc
+      dsimp only; rw [ra0, ra1, ra2, rb0, rb1, rb2]; exact hrc
+    | ⟨1, _⟩ =>
+      have hbit := congrArg (fun u => u.getLsbD z) h1
+      dsimp only [step] at hbit
+      have hne : ((1 : Fin 5) = 0) = False := by decide
+      simp only [hne, false_and, ite_false, BitVec.getLsbD_xor, BitVec.getLsbD_and, BitVec.getLsbD_not,
+                 hz, decide_true, Bool.true_and] at hbit
+      dsimp only; rw [ra1, ra2, ra3, rb1, rb2, rb3]; exact hbit
+    | ⟨2, _⟩ =>
+      have hbit := congrArg (fun u => u.getLsbD z) h2
+      dsimp only [step] at hbit
+      have hne : ((2 : Fin 5) = 0) = False := by decide
+      simp only [hne, false_and, ite_false, BitVec.getLsbD_xor, BitVec.getLsbD_and, BitVec.getLsbD_not,
+                 hz, decide_true, Bool.true_and] at hbit
+      dsimp only; rw [ra2, ra3, ra4, rb2, rb3, rb4]; exact hbit
+    | ⟨3, _⟩ =>
+      have hbit := congrArg (fun u => u.getLsbD z) h3
+      dsimp only [step] at hbit
+      have hne : ((3 : Fin 5) = 0) = False := by decide
+      simp only [hne, false_and, ite_false, BitVec.getLsbD_xor, BitVec.getLsbD_and, BitVec.getLsbD_not,
+                 hz, decide_true, Bool.true_and] at hbit
+      dsimp only; rw [ra3, ra4, ra0, rb3, rb4, rb0]; exact hbit
+  have hcompat : (((a5 ^^^ b5v) ^^^ row5BV BK 0 z) &&& ~~~(row5BV BV 0 z)) = 0#5 := by
+    apply bv5_eq_zero_of_getLsbD
+    intro i
+    have hkv := congrArg (fun u => u.getLsbD z) (hb i 0)
+    simp only [BitVec.getLsbD_and, BitVec.getLsbD_xor, BitVec.getLsbD_not, BitVec.getLsbD_zero,
+               hz, decide_true, Bool.true_and] at hkv
+    simp only [a5, b5v, BitVec.getLsbD_and, BitVec.getLsbD_xor, BitVec.getLsbD_not,
+               i.isLt, decide_true, Bool.true_and, row5BV_getLsbD]
+    exact hkv
+  have hall := List.all_eq_true.mp hkill (a5 ^^^ b5v).toNat (List.mem_range.mpr (a5 ^^^ b5v).isLt)
+  simp only [BitVec.ofNat_toNat, BitVec.setWidth_eq, hcompat, beq_self_eq_true, ↓reduceIte, hvalid, Bool.not_true] at hall
+  exact Bool.noConfusion hall
+
+/-- WAVE 123/124 UNIVERSAL ALL-WIDTH SYMBOLIC CONCRETE-PAIR IMPOSSIBILITY BRIDGE:
+    For ANY lane width `w`, ANY rotation table `rho`, ANY `π`, ANY round constants
+    `rc3, rc4, rc5`, and ANY concrete state pair `(A, B)` with difference `D`:
+    if propagating `(D, 0)` through `2` full `(K, V)` rounds + `1` linear layer `L_5`
+    produces ANY Row-`0` slice `z < w` where `kvRow0Kills b5.1 b5.2 z = true` (every
+    differential pattern in the affine hull `K_B5(z) + span(V_B5(z))` is outside the
+    `10` valid `χ_5` digest-zero patterns), then `(A, B)` can **NEVER** collide on the
+    `4` `SHA3-256` digest lanes `(0,0)..(3,0)` after `3` full Keccak rounds!
+    Holds over all `2^{25w}` concrete states with zero differential independence assumptions. -/
+theorem keccak_kv_row0_kills_3r_sha3_256_collision {w : Nat}
+    (rho : Fin 5 → Fin 5 → Nat) (invPiX invPiY : Fin 5 → Fin 5 → Fin 5)
+    (A B D : Fin 5 → Fin 5 → BitVec w) (rc3 rc4 rc5 : BitVec w)
+    (hdiff : ∀ x y, A x y ^^^ B x y = D x y)
+    (z : Nat) (hz : z < w)
+    (hkill : let s1 := keccakKVStep rho invPiX invPiY D (fun _ _ => 0#w)
+             let s2 := keccakKVStep rho invPiX invPiY s1.1 s1.2
+             let b5 := keccakLinearKV rho invPiX invPiY s2.1 s2.2
+             kvRow0Kills b5.1 b5.2 z = true) :
+    let A6 := keccakRoundBV rho invPiX invPiY
+                (keccakRoundBV rho invPiX invPiY
+                  (keccakRoundBV rho invPiX invPiY A rc3) rc4) rc5
+    let B6 := keccakRoundBV rho invPiX invPiY
+                (keccakRoundBV rho invPiX invPiY
+                  (keccakRoundBV rho invPiX invPiY B rc3) rc4) rc5
+    ¬ (A6 0 0 = B6 0 0 ∧ A6 1 0 = B6 1 0 ∧ A6 2 0 = B6 2 0 ∧ A6 3 0 = B6 3 0) := by
+  have hr0 : respectsKV A B D (fun _ _ => 0#w) := by
+    intro x y; simp only [laneKV, hdiff x y, BitVec.xor_self, BitVec.zero_and]
+  have hr1 := keccak_round_kv_affine_hull_sound rho invPiX invPiY A B D (fun _ _ => 0#w) rc3 hr0
+  have hr2 := keccak_round_kv_affine_hull_sound rho invPiX invPiY _ _ _ _ rc4 hr1
+  have hb5 := keccak_linear_kv_sound rho invPiX invPiY _ _ _ _ hr2
+  exact chi_iota_row0_kv_kills _ _ _ _ rc5 hb5 z hz hkill
+
+def dA3_2bit (x y1 y2 : Fin 5) : Fin 5 → Fin 5 → BitVec 64 :=
+  fun u v => if u = x ∧ (v = y1 ∨ v = y2) then 1#64 else 0#64
+
+def dA3_4bit1col (x ySkip : Fin 5) : Fin 5 → Fin 5 → BitVec 64 :=
+  fun u v => if u = x ∧ v ≠ ySkip then 1#64 else 0#64
+
+def dA3_cyc0 : Fin 5 → Fin 5 → BitVec 64
+  | ⟨0,_⟩, ⟨0,_⟩ => 1#64
+  | ⟨0,_⟩, ⟨2,_⟩ => 1#64
+  | ⟨1,_⟩, ⟨2,_⟩ => 1#64 <<< 36
+  | ⟨1,_⟩, ⟨3,_⟩ => 1#64 <<< 36
+  | ⟨2,_⟩, ⟨0,_⟩ => 1#64 <<< 9
+  | ⟨2,_⟩, ⟨3,_⟩ => 1#64 <<< 9
+  | _, _ => 0#64
+
+def dA3_cyc6 : Fin 5 → Fin 5 → BitVec 64
+  | ⟨0,_⟩, ⟨2,_⟩ => 1#64
+  | ⟨0,_⟩, ⟨3,_⟩ => 1#64
+  | ⟨2,_⟩, ⟨0,_⟩ => 1#64 <<< 9
+  | ⟨2,_⟩, ⟨3,_⟩ => 1#64 <<< 9
+  | ⟨3,_⟩, ⟨2,_⟩ => 1#64 <<< 45
+  | ⟨3,_⟩, ⟨3,_⟩ => 1#64 <<< 45
+  | _, _ => 0#64
+
+-- Strict 5x5 tuple memoizer so Lean's kernel evaluates each (K, V) round in O(25) instead of O(15^3)!
+private abbrev Row5BV := BitVec 64 × BitVec 64 × BitVec 64 × BitVec 64 × BitVec 64
+private abbrev Grid5BV := Row5BV × Row5BV × Row5BV × Row5BV × Row5BV
+
+private def getRow5 (r : Row5BV) : Fin 5 → BitVec 64
+  | ⟨0,_⟩ => r.1 | ⟨1,_⟩ => r.2.1 | ⟨2,_⟩ => r.2.2.1 | ⟨3,_⟩ => r.2.2.2.1 | ⟨4,_⟩ => r.2.2.2.2
+
+private def getGrid5 (g : Grid5BV) (x y : Fin 5) : BitVec 64 :=
+  match y with
+  | ⟨0,_⟩ => getRow5 g.1 x | ⟨1,_⟩ => getRow5 g.2.1 x | ⟨2,_⟩ => getRow5 g.2.2.1 x
+  | ⟨3,_⟩ => getRow5 g.2.2.2.1 x | ⟨4,_⟩ => getRow5 g.2.2.2.2 x
+
+private def mkRow5 (f : Fin 5 → BitVec 64) : Row5BV := (f 0, f 1, f 2, f 3, f 4)
+private def mkGrid5 (f : Fin 5 → Fin 5 → BitVec 64) : Grid5BV :=
+  (mkRow5 (fun x => f x 0), mkRow5 (fun x => f x 1), mkRow5 (fun x => f x 2),
+   mkRow5 (fun x => f x 3), mkRow5 (fun x => f x 4))
+
+private theorem getGrid5_mkGrid5 (f : Fin 5 → Fin 5 → BitVec 64) :
+    getGrid5 (mkGrid5 f) = f := by
+  funext x y
+  match x, y with
+  | ⟨0,_⟩, ⟨0,_⟩ | ⟨1,_⟩, ⟨0,_⟩ | ⟨2,_⟩, ⟨0,_⟩ | ⟨3,_⟩, ⟨0,_⟩ | ⟨4,_⟩, ⟨0,_⟩
+  | ⟨0,_⟩, ⟨1,_⟩ | ⟨1,_⟩, ⟨1,_⟩ | ⟨2,_⟩, ⟨1,_⟩ | ⟨3,_⟩, ⟨1,_⟩ | ⟨4,_⟩, ⟨1,_⟩
+  | ⟨0,_⟩, ⟨2,_⟩ | ⟨1,_⟩, ⟨2,_⟩ | ⟨2,_⟩, ⟨2,_⟩ | ⟨3,_⟩, ⟨2,_⟩ | ⟨4,_⟩, ⟨2,_⟩
+  | ⟨0,_⟩, ⟨3,_⟩ | ⟨1,_⟩, ⟨3,_⟩ | ⟨2,_⟩, ⟨3,_⟩ | ⟨3,_⟩, ⟨3,_⟩ | ⟨4,_⟩, ⟨3,_⟩
+  | ⟨0,_⟩, ⟨4,_⟩ | ⟨1,_⟩, ⟨4,_⟩ | ⟨2,_⟩, ⟨4,_⟩ | ⟨3,_⟩, ⟨4,_⟩ | ⟨4,_⟩, ⟨4,_⟩ => rfl
+
+private theorem getRow5_mkRow5 (f : Fin 5 → BitVec 64) : getRow5 (mkRow5 f) = f := by
+  funext x; match x with | ⟨0,_⟩ | ⟨1,_⟩ | ⟨2,_⟩ | ⟨3,_⟩ | ⟨4,_⟩ => rfl
+
+private def keccakLinearKVFast (gK gV : Grid5BV) : Grid5BV × Grid5BV :=
+  let cK := mkRow5 (fun x => getGrid5 gK x 0 ^^^ getGrid5 gK x 1 ^^^ getGrid5 gK x 2 ^^^ getGrid5 gK x 3 ^^^ getGrid5 gK x 4)
+  let cV := mkRow5 (fun x => getGrid5 gV x 0 ||| getGrid5 gV x 1 ||| getGrid5 gV x 2 ||| getGrid5 gV x 3 ||| getGrid5 gV x 4)
+  let dK := mkRow5 (fun x => getRow5 cK ⟨(x.val + 4) % 5, Nat.mod_lt _ (by decide)⟩ ^^^
+                              BitVec.rotateLeft (getRow5 cK ⟨(x.val + 1) % 5, Nat.mod_lt _ (by decide)⟩) 1)
+  let dV := mkRow5 (fun x => getRow5 cV ⟨(x.val + 4) % 5, Nat.mod_lt _ (by decide)⟩ |||
+                              BitVec.rotateLeft (getRow5 cV ⟨(x.val + 1) % 5, Nat.mod_lt _ (by decide)⟩) 1)
+  (mkGrid5 (fun bx by_ => let ax := invPiX5 bx by_; let ay := invPiY5 bx by_
+                          BitVec.rotateLeft (getGrid5 gK ax ay ^^^ getRow5 dK ax) (rhoTable ax ay)),
+   mkGrid5 (fun bx by_ => let ax := invPiX5 bx by_; let ay := invPiY5 bx by_
+                          BitVec.rotateLeft (getGrid5 gV ax ay ||| getRow5 dV ax) (rhoTable ax ay)))
+
+private theorem keccakLinearKVFast_fst (gK gV : Grid5BV) :
+    getGrid5 (keccakLinearKVFast gK gV).1 = (keccakLinearKV rhoTable invPiX5 invPiY5 (getGrid5 gK) (getGrid5 gV)).1 := by
+  simp only [keccakLinearKVFast, keccakLinearKV, getGrid5_mkGrid5, getRow5_mkRow5]
+
+private theorem keccakLinearKVFast_snd (gK gV : Grid5BV) :
+    getGrid5 (keccakLinearKVFast gK gV).2 = (keccakLinearKV rhoTable invPiX5 invPiY5 (getGrid5 gK) (getGrid5 gV)).2 := by
+  simp only [keccakLinearKVFast, keccakLinearKV, getGrid5_mkGrid5, getRow5_mkRow5]
+
+private def keccakKVStepFast (gK gV : Grid5BV) : Grid5BV × Grid5BV :=
+  let (gbK, gbV) := keccakLinearKVFast gK gV
+  let V' (x y : Fin 5) :=
+    getGrid5 gbV x y ||| getGrid5 gbK ⟨(x.val + 1) % 5, Nat.mod_lt _ (by decide)⟩ y
+                     ||| getGrid5 gbV ⟨(x.val + 1) % 5, Nat.mod_lt _ (by decide)⟩ y
+                     ||| getGrid5 gbK ⟨(x.val + 2) % 5, Nat.mod_lt _ (by decide)⟩ y
+                     ||| getGrid5 gbV ⟨(x.val + 2) % 5, Nat.mod_lt _ (by decide)⟩ y
+  let gV' := mkGrid5 V'
+  let gK' := mkGrid5 (fun x y => getGrid5 gbK x y &&& ~~~(getGrid5 gV' x y))
+  (gK', gV')
+
+private theorem keccakKVStepFast_fst (gK gV : Grid5BV) :
+    getGrid5 (keccakKVStepFast gK gV).1 = (keccakKVStep rhoTable invPiX5 invPiY5 (getGrid5 gK) (getGrid5 gV)).1 := by
+  simp only [keccakKVStepFast, keccakKVStep, getGrid5_mkGrid5, keccakLinearKVFast_fst, keccakLinearKVFast_snd]
+
+private theorem keccakKVStepFast_snd (gK gV : Grid5BV) :
+    getGrid5 (keccakKVStepFast gK gV).2 = (keccakKVStep rhoTable invPiX5 invPiY5 (getGrid5 gK) (getGrid5 gV)).2 := by
+  simp only [keccakKVStepFast, keccakKVStep, getGrid5_mkGrid5, keccakLinearKVFast_fst, keccakLinearKVFast_snd]
+
+private def b5Row0Fast (D : Fin 5 → Fin 5 → BitVec 64) : Row5BV × Row5BV :=
+  let s1 := keccakKVStepFast (mkGrid5 D) (mkGrid5 zeroStateBV)
+  let s2 := keccakKVStepFast s1.1 s1.2
+  let b5 := keccakLinearKVFast s2.1 s2.2
+  (b5.1.1, b5.2.1)
+
+private def canDigestZeroFast (d : Nat) : Bool :=
+  (0xf5310001#32).getLsbD d
+
+private theorem canDigestZeroFast_eq :
+    ∀ d : Fin 32, canDigestZeroFast d.val = canDigestZero d.val := by
+  decide
+
+private def row0FastKills (rk rv : Row5BV) (z : Nat) : Bool :=
+  let k5 := pack5 (rk.1.getLsbD z) (rk.2.1.getLsbD z) (rk.2.2.1.getLsbD z) (rk.2.2.2.1.getLsbD z) (rk.2.2.2.2.getLsbD z)
+  let v5 := pack5 (rv.1.getLsbD z) (rv.2.1.getLsbD z) (rv.2.2.1.getLsbD z) (rv.2.2.2.1.getLsbD z) (rv.2.2.2.2.getLsbD z)
+  (List.range 32).all (fun d =>
+    if ((BitVec.ofNat 5 d ^^^ k5) &&& ~~~v5) == 0#5 then !canDigestZeroFast d else true)
+
+private theorem all32_canDigestZeroFast_eq (k5 v5 : BitVec 5) :
+    (List.range 32).all (fun d => if ((BitVec.ofNat 5 d ^^^ k5) &&& ~~~v5) == 0#5 then !canDigestZeroFast d else true) =
+    (List.range 32).all (fun d => if ((BitVec.ofNat 5 d ^^^ k5) &&& ~~~v5) == 0#5 then !canDigestZero d else true) := by
+  rw [Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
+  constructor
+  · intro hf d hd; rw [← canDigestZeroFast_eq ⟨d, List.mem_range.mp hd⟩]; exact hf d hd
+  · intro hg d hd; rw [canDigestZeroFast_eq ⟨d, List.mem_range.mp hd⟩]; exact hg d hd
+
+private theorem row0FastKills_congr (rk rv : Row5BV) (BK BV : Fin 5 → Fin 5 → BitVec 64) (z : Nat)
+    (hK : ∀ x : Fin 5, getRow5 rk x = BK x 0) (hV : ∀ x : Fin 5, getRow5 rv x = BV x 0) :
+    row0FastKills rk rv z = kvRow0Kills BK BV z := by
+  have hk0 := hK 0; have hk1 := hK 1; have hk2 := hK 2; have hk3 := hK 3; have hk4 := hK 4
+  have hv0 := hV 0; have hv1 := hV 1; have hv2 := hV 2; have hv3 := hV 3; have hv4 := hV 4
+  dsimp only [getRow5] at hk0 hk1 hk2 hk3 hk4 hv0 hv1 hv2 hv3 hv4
+  dsimp only [row0FastKills, kvRow0Kills, row5BV]
+  rw [hk0, hk1, hk2, hk3, hk4, hv0, hv1, hv2, hv3, hv4]
+  exact all32_canDigestZeroFast_eq _ _
+
+private theorem row0FastKills_eq (D : Fin 5 → Fin 5 → BitVec 64) (z : Nat) :
+    row0FastKills (b5Row0Fast D).1 (b5Row0Fast D).2 z =
+    (let s1 := keccakKVStep rhoTable invPiX5 invPiY5 D zeroStateBV
+     let s2 := keccakKVStep rhoTable invPiX5 invPiY5 s1.1 s1.2
+     let b5 := keccakLinearKV rhoTable invPiX5 invPiY5 s2.1 s2.2
+     kvRow0Kills b5.1 b5.2 z) := by
+  let f1 := keccakKVStepFast (mkGrid5 D) (mkGrid5 zeroStateBV)
+  let f2 := keccakKVStepFast f1.1 f1.2
+  let fb := keccakLinearKVFast f2.1 f2.2
+  have h1 : getGrid5 f1.1 = (keccakKVStep rhoTable invPiX5 invPiY5 D zeroStateBV).1 := by
+    dsimp only [f1]; rw [keccakKVStepFast_fst, getGrid5_mkGrid5, getGrid5_mkGrid5]
+  have h2 : getGrid5 f1.2 = (keccakKVStep rhoTable invPiX5 invPiY5 D zeroStateBV).2 := by
+    dsimp only [f1]; rw [keccakKVStepFast_snd, getGrid5_mkGrid5, getGrid5_mkGrid5]
+  have h3 : getGrid5 f2.1 = (keccakKVStep rhoTable invPiX5 invPiY5 (getGrid5 f1.1) (getGrid5 f1.2)).1 :=
+    keccakKVStepFast_fst f1.1 f1.2
+  have h4 : getGrid5 f2.2 = (keccakKVStep rhoTable invPiX5 invPiY5 (getGrid5 f1.1) (getGrid5 f1.2)).2 :=
+    keccakKVStepFast_snd f1.1 f1.2
+  have h5 : getGrid5 fb.1 = (keccakLinearKV rhoTable invPiX5 invPiY5 (getGrid5 f2.1) (getGrid5 f2.2)).1 :=
+    keccakLinearKVFast_fst f2.1 f2.2
+  have h6 : getGrid5 fb.2 = (keccakLinearKV rhoTable invPiX5 invPiY5 (getGrid5 f2.1) (getGrid5 f2.2)).2 :=
+    keccakLinearKVFast_snd f2.1 f2.2
+  apply row0FastKills_congr
+  · intro x; change getGrid5 fb.1 x 0 = _; rw [h5, h3, h4, h1, h2]
+  · intro x; change getGrid5 fb.2 x 0 = _; rw [h6, h3, h4, h1, h2]
+
+private def k2KillZ (x y1 y2 : Fin 5) : Nat :=
+  match x.val, y1.val, y2.val with
+  | 0, 0, 1 => 0  | 0, 0, 2 => 0  | 0, 0, 3 => 2  | 0, 0, 4 => 2  | 0, 1, 2 => 6
+  | 0, 1, 3 => 10 | 0, 1, 4 => 20 | 0, 2, 3 => 4  | 0, 2, 4 => 1  | 0, 3, 4 => 48
+  | 1, 0, 1 => 9  | 1, 0, 2 => 3  | 1, 0, 3 => 1  | 1, 0, 4 => 3  | 1, 1, 2 => 11
+  | 1, 1, 3 => 29 | 1, 1, 4 => 11 | 1, 2, 3 => 13 | 1, 2, 4 => 13 | 1, 3, 4 => 11
+  | 2, 0, 1 => 3  | 2, 0, 2 => 25 | 2, 0, 3 => 0  | 2, 0, 4 => 44 | 2, 1, 2 => 3
+  | 2, 1, 3 => 6  | 2, 1, 4 => 6  | 2, 2, 3 => 25 | 2, 2, 4 => 41 | 2, 3, 4 => 29
+  | 3, 0, 1 => 25 | 3, 0, 2 => 19 | 3, 0, 3 => 9  | 3, 0, 4 => 1  | 3, 1, 2 => 39
+  | 3, 1, 3 => 28 | 3, 1, 4 => 1  | 3, 2, 3 => 28 | 3, 2, 4 => 7  | 3, 3, 4 => 1
+  | 4, 0, 1 => 8  | 4, 0, 2 => 8  | 4, 0, 3 => 9  | 4, 0, 4 => 8  | 4, 1, 2 => 5
+  | 4, 1, 3 => 5  | 4, 1, 4 => 16 | 4, 2, 3 => 9  | 4, 2, 4 => 31 | 4, 3, 4 => 15
+  | _, _, _ => 0
+
+private def k4KillZ (x ys : Fin 5) : Nat :=
+  match x.val, ys.val with
+  | 0, 0 => 21 | 0, 1 => 2  | 0, 2 => 2  | 0, 3 => 2  | 0, 4 => 2
+  | 1, 0 => 13 | 1, 1 => 13 | 1, 2 => 56 | 1, 3 => 13 | 1, 4 => 13
+  | 2, 0 => 6  | 2, 1 => 29 | 2, 2 => 6  | 2, 3 => 6  | 2, 4 => 6
+  | 3, 0 => 59 | 3, 1 => 59 | 3, 2 => 1  | 3, 3 => 59 | 3, 4 => 52
+  | 4, 1 => 61 | 4, 3 => 31 | 4, 4 => 9
+  | _, _ => 0
+
+set_option maxHeartbeats 4000000 in
+private theorem all50_2bit_kill_fast :
+    ∀ x y1 y2 : Fin 5, y1 < y2 →
+      k2KillZ x y1 y2 < 64 ∧
+      row0FastKills (b5Row0Fast (dA3_2bit x y1 y2)).1 (b5Row0Fast (dA3_2bit x y1 y2)).2 (k2KillZ x y1 y2) = true := by
+  decide
+
+set_option maxHeartbeats 4000000 in
+private theorem cyc0_cyc6_k4_kill_fast :
+    row0FastKills (b5Row0Fast dA3_cyc0).1 (b5Row0Fast dA3_cyc0).2 4 = true ∧
+    row0FastKills (b5Row0Fast dA3_cyc6).1 (b5Row0Fast dA3_cyc6).2 4 = true ∧
+    (((List.finRange 5).flatMap (fun x => (List.finRange 5).map (fun ys =>
+      let r := b5Row0Fast (dA3_4bit1col x ys)
+      row0FastKills r.1 r.2 (k4KillZ x ys)))).filter id).length = 23 := by
+  decide
+
+/-- WAVE 123/124 EXHAUSTIVE CONCRETE-PAIR `SHA3-256-r6` IMPOSSIBILITY THEOREM:
+    1. **ALL `50 / 50` `2`-bit `ker(θ)` `ΔA_3` orbits** (`3,200` states under `z`-rotation):
+       for **EVERY** concrete `Keccak-f[1600]` state pair `(A3, B3)` with `A3 ^^^ B3 = dA3_2bit x y1 y2`
+       (`y1 < y2`) and **EVERY** triple of round constants `rc3, rc4, rc5`, `3` full Keccak rounds
+       can **NEVER** collide on the `256`-bit `SHA3-256` digest `(0,0)..(3,0)`!
+    2. **Unique `1`-block cap-free `6`-bit `RHO`-cycle `cyc[0]` AND `cyc[6]`:** for **EVERY**
+       concrete state pair `(A3, B3)` with `A3 ^^^ B3 = dA3_cyc0` (or `dA3_cyc6`) and ANY
+       `rc3, rc4, rc5`, `3` full Keccak rounds can **NEVER** collide on `SHA3-256`!
+    3. **`23 / 25` single-column `4`-bit `ker(θ)` `ΔA_3` orbits** are likewise killed by pure `(K, V)`. -/
+theorem keccak_f1600_all_50_2bit_ker_and_cyc0_cyc6_3r_sha3_256_concrete_impossible :
+    (∀ (x y1 y2 : Fin 5), y1 < y2 →
+      ∀ (A3 B3 : Fin 5 → Fin 5 → BitVec 64) (rc3 rc4 rc5 : BitVec 64),
+        (∀ u v, A3 u v ^^^ B3 u v = dA3_2bit x y1 y2 u v) →
+        let A6 := keccakRoundBV rhoTable invPiX5 invPiY5
+                    (keccakRoundBV rhoTable invPiX5 invPiY5
+                      (keccakRoundBV rhoTable invPiX5 invPiY5 A3 rc3) rc4) rc5
+        let B6 := keccakRoundBV rhoTable invPiX5 invPiY5
+                    (keccakRoundBV rhoTable invPiX5 invPiY5
+                      (keccakRoundBV rhoTable invPiX5 invPiY5 B3 rc3) rc4) rc5
+        ¬ (A6 0 0 = B6 0 0 ∧ A6 1 0 = B6 1 0 ∧ A6 2 0 = B6 2 0 ∧ A6 3 0 = B6 3 0)) ∧
+    (∀ (A3 B3 : Fin 5 → Fin 5 → BitVec 64) (rc3 rc4 rc5 : BitVec 64),
+      (∀ u v, A3 u v ^^^ B3 u v = dA3_cyc0 u v) →
+      let A6 := keccakRoundBV rhoTable invPiX5 invPiY5
+                  (keccakRoundBV rhoTable invPiX5 invPiY5
+                    (keccakRoundBV rhoTable invPiX5 invPiY5 A3 rc3) rc4) rc5
+      let B6 := keccakRoundBV rhoTable invPiX5 invPiY5
+                  (keccakRoundBV rhoTable invPiX5 invPiY5
+                    (keccakRoundBV rhoTable invPiX5 invPiY5 B3 rc3) rc4) rc5
+      ¬ (A6 0 0 = B6 0 0 ∧ A6 1 0 = B6 1 0 ∧ A6 2 0 = B6 2 0 ∧ A6 3 0 = B6 3 0)) ∧
+    (∀ (A3 B3 : Fin 5 → Fin 5 → BitVec 64) (rc3 rc4 rc5 : BitVec 64),
+      (∀ u v, A3 u v ^^^ B3 u v = dA3_cyc6 u v) →
+      let A6 := keccakRoundBV rhoTable invPiX5 invPiY5
+                  (keccakRoundBV rhoTable invPiX5 invPiY5
+                    (keccakRoundBV rhoTable invPiX5 invPiY5 A3 rc3) rc4) rc5
+      let B6 := keccakRoundBV rhoTable invPiX5 invPiY5
+                  (keccakRoundBV rhoTable invPiX5 invPiY5
+                    (keccakRoundBV rhoTable invPiX5 invPiY5 B3 rc3) rc4) rc5
+      ¬ (A6 0 0 = B6 0 0 ∧ A6 1 0 = B6 1 0 ∧ A6 2 0 = B6 2 0 ∧ A6 3 0 = B6 3 0)) ∧
+    (((List.finRange 5).flatMap (fun x => (List.finRange 5).map (fun ys =>
+      let r := b5Row0Fast (dA3_4bit1col x ys)
+      row0FastKills r.1 r.2 (k4KillZ x ys)))).filter id).length = 23 := by
+  refine ⟨?_, ?_, ?_, cyc0_cyc6_k4_kill_fast.2.2⟩
+  · intro x y1 y2 hlt A3 B3 rc3 rc4 rc5 hdiff
+    have hk := all50_2bit_kill_fast x y1 y2 hlt
+    rw [row0FastKills_eq] at hk
+    exact keccak_kv_row0_kills_3r_sha3_256_collision rhoTable invPiX5 invPiY5 A3 B3 (dA3_2bit x y1 y2)
+            rc3 rc4 rc5 hdiff (k2KillZ x y1 y2) hk.1 hk.2
+  · intro A3 B3 rc3 rc4 rc5 hdiff
+    have hk := cyc0_cyc6_k4_kill_fast.1
+    rw [row0FastKills_eq] at hk
+    exact keccak_kv_row0_kills_3r_sha3_256_collision rhoTable invPiX5 invPiY5 A3 B3 dA3_cyc0
+            rc3 rc4 rc5 hdiff 4 (by decide) hk
+  · intro A3 B3 rc3 rc4 rc5 hdiff
+    have hk := cyc0_cyc6_k4_kill_fast.2.1
+    rw [row0FastKills_eq] at hk
+    exact keccak_kv_row0_kills_3r_sha3_256_collision rhoTable invPiX5 invPiY5 A3 B3 dA3_cyc6
+            rc3 rc4 rc5 hdiff 4 (by decide) hk
+
 #print axioms sha3_256_chi5_valid_row0_patterns
 #print axioms sha3_256_valid_nonzero_requires_L4
 #print axioms keccak_f1600_no_l2_rho_cycle
@@ -2093,5 +2488,7 @@ theorem fips202_shake128_6r_224bit_hw32_miracle_3134 :
 #print axioms keccak_f1600_7r_deterministic_bit_out3_b53_and_6r_127det
 #print axioms keccak_f1600_cyc0_hw5_sha3_256_6r_11det_and_sha3_224_9det
 #print axioms fips202_shake128_6r_224bit_hw32_miracle_3134
+#print axioms keccak_kv_row0_kills_3r_sha3_256_collision
+#print axioms keccak_f1600_all_50_2bit_ker_and_cyc0_cyc6_3r_sha3_256_concrete_impossible
 
 end HashFrontier.Keccak

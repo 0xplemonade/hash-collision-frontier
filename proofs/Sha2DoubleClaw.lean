@@ -556,10 +556,60 @@ theorem sha2_r40_q15_s17_tail_lc_impossible {w : Nat}
     stepCh_zero_t2_forces_d S1 K f2 36 (R 4) (R' 4) (W 36) (W' 36) ha4 ha3 ha2 ha5 he5
   exact stepCh_same_state_same_a_forces_w S1 K f2 32 s32 (W 32) (W' 32) ha1
 
+-- ============================================================================
+-- PART 5 (WAVE 82 / TOCK 11): ALL-WIDTH DOUBLE-CLAW `dW[16] & dW[17]` INVARIANCE!
+-- ============================================================================
+
+/-- Standard SHA-2 message-schedule expansion step `W[t] = σ1(W[t-2]) + W[t-7] + σ0(W[t-15]) + W[t-16]`
+    at arbitrary bit width `w` with arbitrary `s0, s1`. -/
+def sha2Expand1 {w : Nat} (s0 s1 : BitVec w → BitVec w) (W : Nat → BitVec w) (t : Nat) : BitVec w :=
+  s1 (W (t - 2)) + W (t - 7) + s0 (W (t - 15)) + W (t - 16)
+
+private theorem bv_sub_cancel_common_pair {w : Nat} (a b c d x y : BitVec w) :
+    (a + b + x + y) - (c + d + x + y) = (a - c) + (b - d) := by
+  have h1 : (a + b + x + y) - (c + d + x + y) = ((a - c) + (b - d)) + ((x - x) + (y - y)) := by
+    simp only [BitVec.sub_eq_add_neg, BitVec.neg_add]
+    ac_rfl
+  rw [h1, BitVec.sub_self, BitVec.sub_self, BitVec.add_zero, BitVec.add_zero]
+
+/-- **ALL-WIDTH DOUBLE-CLAW `W[16]` & `W[17]` MODULAR-DIFFERENCE INVARIANCE THEOREM:**
+    For ANY bit width `w`, ANY `s0, s1`, ANY `(iv, core, a0, e5', e6', e7', eL9)`, and ANY paired cores `(wL, wR)`:
+    under `doubleClawFullW`, BOTH expanded modular differences `W_L[16] - W_R[16]` AND `W_L[17] - W_R[17]`
+    are **100% INVARIANT** across all `3w + (w - hw(ΔE[9]))` neutral perturbations (`W[18]` is the exact
+    first expanded step that sees the neutral shift through `σ_1(W[16])`)! -/
+theorem sha2_double_claw_preserves_dw16_dw17 {w : Nat}
+    (S1 s0 s1 : BitVec w → BitVec w) (K : Nat → BitVec w)
+    (f2 : BitVec w → BitVec w → BitVec w → BitVec w)
+    (iv core : Sha2State w) (a0 e5' e6' e7' eL9 : BitVec w)
+    (wL wR : Nat → BitVec w) :
+    let mL := doubleClawFullW S1 K f2 iv core a0 e5' e6' e7' eL9 wL
+    let mR := doubleClawFullW S1 K f2 iv core a0 e5' e6' e7' eL9 wR
+    sha2Expand1 s0 s1 mL 16 - sha2Expand1 s0 s1 mR 16 =
+      (s1 (wL 14) - s1 (wR 14)) + (wL 9 - wR 9) ∧
+    sha2Expand1 s0 s1 mL 17 - sha2Expand1 s0 s1 mR 17 =
+      (s1 (wL 15) - s1 (wR 15)) + (wL 10 - wR 10) := by
+  intro mL mR
+  have hpres := doubleClawFullW_preserves_diffs S1 K f2 iv core a0 e5' e6' e7' eL9 wL wR
+  have h0 : mL 0 = mR 0 := hpres.1 0 (by decide)
+  have h1 : mL 1 = mR 1 := hpres.1 1 (by decide)
+  have h2 : mL 2 = mR 2 := hpres.1 2 (by decide)
+  have h9 : mL 9 - mR 9 = wL 9 - wR 9 := hpres.2 9 (by decide)
+  have h10 : mL 10 - mR 10 = wL 10 - wR 10 := hpres.2 10 (by decide)
+  have h14L : mL 14 = wL 14 := by simp [mL, doubleClawFullW]
+  have h14R : mR 14 = wR 14 := by simp [mR, doubleClawFullW]
+  have h15L : mL 15 = wL 15 := by simp [mL, doubleClawFullW]
+  have h15R : mR 15 = wR 15 := by simp [mR, doubleClawFullW]
+  constructor
+  · simp only [sha2Expand1]
+    rw [h0, h1, h14L, h14R, bv_sub_cancel_common_pair, h9]
+  · simp only [sha2Expand1]
+    rw [h1, h2, h15L, h15R, bv_sub_cancel_common_pair, h10]
+
 #print axioms ch_neutral_third_arg_mod_sub
 #print axioms sha2_all_width_9step_std_iv_connect
 #print axioms doubleClawFullW_preserves_diffs
 #print axioms sha2_double_claw_e567_neutral_absorb
 #print axioms sha2_r40_q15_s17_tail_lc_impossible
+#print axioms sha2_double_claw_preserves_dw16_dw17
 
 end Sha2DoubleClaw

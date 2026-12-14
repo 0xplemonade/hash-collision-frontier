@@ -353,9 +353,126 @@ theorem turboshake128_1blk_100pct_sym_a2_witness :
   simp only [h1, h2, h3, h4]
   decide
 
+-- ============================================================================
+-- PART 5 (WAVE 81/82): `RC[3]` WEIGHT-`1` HALF-LANE ASYMMETRY & KERNEL-VERIFIED
+--         `digAsym(A_4) = 9` (`119/128` FLOOR!) WITNESSES ON `SHA3-256` & `TurboSHAKE128`!
+-- ============================================================================
+
+/-- WAVE 81/82 THEOREM: `RC[3]` (`0x8000000080008000`) has exact `32`-bit half-lane asymmetry
+    Hamming weight `1` (`bit 15` vs `bit 47` only!), matching `RC[0]` (`bit 0` only). -/
+theorem keccak_rc3_halflane_asym_weight_one :
+    let r3 := rc4.getD 3 0
+    (r3 ^^^ rol64u r3 32).toUInt32 = 0x00008000 ∧
+    pop32 (r3 ^^^ rol64u r3 32).toUInt32 = 1 := by
+  decide
+
+private def s3FA0 : List UInt64 := [
+    0x39cdec1bb61d6a5b, 0xe57886fe5638e05f, 0xf400a00920000002, 0xf097b99400004401, 0xc210b85900004028,
+    0x07a0f90c19a00a54, 0xc7dc8d42e0015005, 0x5fffbcb7d8e443ac, 0x01d9a35d00a021ad, 0x027300c5061808f4,
+    0x29367466308689fe, 0x9ca9654ee37f9802, 0xd8d5c40d00fd7a00, 0x2a3936682a97b7fb, 0xc57b4f99c6d44f83,
+    0x730781ad02c0f656, 0x8641f7010788b246, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
+    0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000]
+private def s3FA1 : List UInt64 := [
+    0x2c6c225a736c391b, 0x96c5d4591fc59b98, 0xca658ee3a165a4a3, 0x930718ae62073a6e, 0x38c5c07577c5c437,
+    0xe7b49711b8b40cd2, 0xc7935d1f4e9312de, 0xe5bddc3c8ebdf67c, 0xfddfa7a80cdf8568, 0x29953098669534da,
+    0x6e43828a31431949, 0x191611a790165e66, 0xb1a6a845daa68205, 0x028f329bf38f105b, 0x029194714d919033,
+    0x084e4961574ed2a2, 0xaf1b9237261bddf6, 0x90f2ce1cfbf2e45c, 0x68de871999deb5d9, 0xd768892098688d62,
+    0x5ee9940f01e90fcc, 0x7fb6434ef6b60c8f, 0x82f4498be9f463cb, 0xf502f20f0402d0cf, 0x083127ad453123ed]
+private def s3FA2 : List UInt64 := [
+    0xd12a3769d12a3769, 0xf2b31268f2b31268, 0xe0961b42e0961b42, 0xd7cf8ae4d7cf8ae4, 0xe64ec7f4e64ec7f4,
+    0x0068f6140068f614, 0xb493c6f3b493c6f3, 0x972f4b7c972f4b7c, 0xf0144982f0144982, 0x6ba2de416ba2de41,
+    0x903508ca903508ca, 0x01595ce701595ce7, 0x4e3587984e358798, 0x50a5f59050a5f590, 0x3572aa8a3572aa8a,
+    0x4979b3a74979b3a7, 0xbc25d305bc25d305, 0x68a445d068a445d0, 0x3350c1e03350c1e0, 0x87e40b1b87e40b1b,
+    0xdcef5d13dcef5d13, 0x4b544a474b544a47, 0xf0159c8af0159c8a, 0x342601fb342601fb, 0x52f94dce52f94dce]
+private def s3FA3 : List UInt64 := [
+    0x3ca2802fbca200a5, 0x17c09f2417c09f24, 0x079be279079be279, 0x99b9ed7699b9ed76, 0xfe0930ccfe0930cc,
+    0x4fdb8e944fdb8e94, 0x7ab223957ab22395, 0xed36f2e4ed36f2e4, 0xd7e1b7a7d7e1b7a7, 0xf421ac0ff421ac0f,
+    0xf8004924f8004924, 0xc30f276fc30f276f, 0x70553a8170553a81, 0xeef3e15aeef3e15a, 0x2fbee3e32fbee3e3,
+    0xf1f445b7f1f445b7, 0x0bb010300bb01030, 0x0adc76ff0adc76ff, 0xfc2a3f46fc2a3f46, 0xdd4c04e4dd4c04e4,
+    0xa42bd9c9a42bd9c9, 0xd58557dfd58557df, 0x7f3cb2007f3cb200, 0x5cca59815cca5981, 0x2679c4e12679c4e1]
+private def s3FA4 : List UInt64 := [
+    0x8230c76c0230c7e6, 0xf7471913ff4fb113, 0x50eb604e50eb604e, 0xfdd5cf95fdd5cf95, 0xb3d8f65dfb959edf,
+    0xfd3c06cfec2c06df, 0xaa55120cbb04121c, 0x30be098f30ae598f, 0x3ed1842c2ec0d42c, 0x21fceab530bceab5,
+    0xabb77a85abb67b90, 0x7063316770633467, 0xd56958e4d56958e4, 0x4eeb78604feb6c70, 0x2a7a69052a7b6800,
+    0x721d52d2da1f78da, 0x96b2853696b0ad36, 0x4181a5c643838fc6, 0x9a3b5f131a3b5713, 0x258e18ec2d8e10ec,
+    0x45d5017c45d501fc, 0x07c31e8507439e05, 0x0c8c3a290c0eb289, 0x8515c18f8515c1af, 0xd64b99e6d6499bcc]
+
+private def tsFA0 : List UInt64 := [
+    0xdbea25b62aa0a5bf, 0x27420b90e0ae87f0, 0x4e9fd207001c1a24, 0x529f222008000000, 0x4bf466232a600400,
+    0x1853559585801000, 0x9ca76b3899b00a22, 0x718a258465a801c3, 0x62e62cd4910c1aa5, 0x307910682e054c01,
+    0x2732e0c7fbb64ec0, 0xbd8f30a0388b88b0, 0xa438ad2c23fa205e, 0x666dfe2cadfd9000, 0xced2659b391da218,
+    0x6be8ac0df7846c47, 0xf7b2b29547bd6871, 0x7af67a42df854afd, 0x7a331a117b9e79f0, 0x844e318d5fb83be8,
+    0x9ff02428e2e9ecf4, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000]
+private def tsFA1 : List UInt64 := [
+    0x2d03cad418e1bf28, 0x59b6b668212c0eba, 0x5b4d394f7df15fd8, 0xc1ccfa446edf9566, 0xa6e6c70e623143d4,
+    0x79c4b92a4c264c54, 0xa018a956d8821184, 0x8d805f65ab3c39f2, 0x5e628d98f171e2ba, 0xb708e62573df62ff,
+    0x186de9152d8f1c6b, 0x0f4c22ed77d69a3f, 0xf7f75fe1d14b3976, 0xaf2a428300392da1, 0x0a3e330dcee9b7d7,
+    0x4f9188057a737d7b, 0xb701bffccf9b072e, 0xa9a7b16f8f1bd7f8, 0xe792a3bb4881cc99, 0x1683cc0cd25448d6,
+    0xbbc159038e23ac7d, 0x297c8eb651e63664, 0x86432ee8a0ff487f, 0x198d3a70b69e5552, 0x4ca5e2cd88726617]
+private def tsFA2 : List UInt64 := [
+    0xbddb6f03bddb6f03, 0xfdef6458fdef6458, 0xc83228e2c83228e2, 0x8e86170e8e86170e, 0xf440aca6f440aca6,
+    0x75c1825c75c1825c, 0x44b1863544b18635, 0x6d422b276d422b27, 0x8793a25c8793a25c, 0xac5d6b4aac5d6b4a,
+    0xf9a7621bf9a7621b, 0xe6b1f79fe6b1f79f, 0x134c9d3e134c9d3e, 0xe45401b3e45401b3, 0xf1583921f1583921,
+    0x24da6fe224da6fe2, 0x42a0c3f942a0c3f9, 0x2d06f3482d06f348, 0xfa276e05fa276e05, 0x63953ff963953ff9,
+    0x0bbd5a6d0bbd5a6d, 0x1eb2288d1eb2288d, 0xa820275aa820275a, 0x384af98f384af98f, 0x34ae870e34ae870e]
+private def tsFA3 : List UInt64 := [
+    0xc577e4074577648d, 0xe8964bc5e8964bc5, 0xad7333ffad7333ff, 0x1324ac051324ac05, 0x4efcca4d4efcca4d,
+    0x24120c3124120c31, 0x07f3ea4207f3ea42, 0x033679c8033679c8, 0xfd9a0b51fd9a0b51, 0x85d953a385d953a3,
+    0x4c11b6814c11b681, 0x39ccddbd39ccddbd, 0xdf51ad0cdf51ad0c, 0x0669127106691271, 0xb48b81afb48b81af,
+    0xe416c783e416c783, 0x44cfb6a844cfb6a8, 0x6d119e576d119e57, 0x698c7b91698c7b91, 0x13b6bc1713b6bc17,
+    0x25f6206d25f6206d, 0x7f2c3b387f2c3b38, 0xe0e7f830e0e7f830, 0x9bac49969bac4996, 0xd97004c3d97004c3]
+private def tsFA4 : List UInt64 := [
+    0xa80fb7d2280fb758, 0x715a6eea7952c6ea, 0x2297103722971037, 0x7e55d6b37e55d6b3, 0xb9448e83f901c689,
+    0x3412fcc62552fcc6, 0xa3bc3058b2fc6048, 0x1967aac11967eac1, 0xf9e96c37e9f83c37, 0x842c40d3952c40c3,
+    0xf28fd44bf28ed55e, 0x84a88be684a98be6, 0x8b949d898b959d89, 0x1943469218425282, 0x8ad521998ad4208d,
+    0xa56019540d62115c, 0xbeb0755cbeb07f5c, 0xb49871b3b69a5bb3, 0x34bcdaac3cbcdaac, 0xfb99798953997189,
+    0x757fb21e75ffb81e, 0xc635d6e1c63554e1, 0x82cc95db824e1f73, 0x8309371383093513, 0x2bf647802bf445aa]
+
+set_option maxHeartbeats 2000000 in
+/-- WAVE 81/82 THEOREM: Kernel-verified concrete `135`-byte FIPS 202 `SHA3-256` (`0x86` padding, `8` zero
+    capacity lanes) witness achieving `100%` `32`-bit half-lane symmetry across all `25/25` lanes at `A_2`
+    AND hitting the exact `4`-round theoretical floor `digAsym(A_4) = 9` (`119/128` symmetric digest bit-pairs,
+    lanes 2 & 3 `100%` symmetric, all `20/20` varying `4`-round asymmetry bits zeroed)! -/
+theorem sha3_256_1blk_100pct_sym_a2_and_d4_floor9_witness :
+    s3FA0.getD 16 0 >>> 56 = 0x86 ∧
+    (∀ k : Fin 8, s3FA0.getD (17 + k.val) 1 = 0) ∧
+    (let a2 := kRound (kRound s3FA0 (rc4.getD 0 0)) (rc4.getD 1 0)
+     let a3 := kRound a2 (rc4.getD 2 0)
+     let a4 := kRound a3 (rc4.getD 3 0)
+     (∀ i : Fin 25, rol64u (a2.getD i.val 0) 32 = a2.getD i.val 0) ∧
+     digAsym a3 = 5 ∧ digAsym a4 = 9) := by
+  have h1 : kRound s3FA0 (rc4.getD 0 0) = s3FA1 := by decide
+  have h2 : kRound s3FA1 (rc4.getD 1 0) = s3FA2 := by decide
+  have h3 : kRound s3FA2 (rc4.getD 2 0) = s3FA3 := by decide
+  have h4 : kRound s3FA3 (rc4.getD 3 0) = s3FA4 := by decide
+  simp only [h1, h2, h3, h4]
+  decide
+
+set_option maxHeartbeats 2000000 in
+/-- WAVE 81/82 THEOREM: Kernel-verified concrete `167`-byte RFC 9861 `TurboSHAKE128` (`0x9F` padding, `4` zero
+    capacity lanes, drawn from our `2^{178}` exact affine `A_2`-symmetric family) hitting `100%` half-lane
+    symmetry at `A_2` AND the exact `4`-round theoretical floor `digAsym(A_4) = 9` (`119/128` symmetric)! -/
+theorem turboshake128_1blk_100pct_sym_a2_and_d4_floor9_witness :
+    tsFA0.getD 20 0 >>> 56 = 0x9f ∧
+    (∀ k : Fin 4, tsFA0.getD (21 + k.val) 1 = 0) ∧
+    (let a2 := kRound (kRound tsFA0 (rc4.getD 0 0)) (rc4.getD 1 0)
+     let a3 := kRound a2 (rc4.getD 2 0)
+     let a4 := kRound a3 (rc4.getD 3 0)
+     (∀ i : Fin 25, rol64u (a2.getD i.val 0) 32 = a2.getD i.val 0) ∧
+     digAsym a3 = 5 ∧ digAsym a4 = 9) := by
+  have h1 : kRound tsFA0 (rc4.getD 0 0) = tsFA1 := by decide
+  have h2 : kRound tsFA1 (rc4.getD 1 0) = tsFA2 := by decide
+  have h3 : kRound tsFA2 (rc4.getD 2 0) = tsFA3 := by decide
+  have h4 : kRound tsFA3 (rc4.getD 3 0) = tsFA4 := by decide
+  simp only [h1, h2, h3, h4]
+  decide
+
 #print axioms blake3_difflen_62v63_1r_symbolic_family
 #print axioms keccak_theta_rho_pi_chi_preserves_halflane_sym
 #print axioms blake3_difflen_62v63_1p5r_248bit_nearcol
 #print axioms turboshake128_1blk_100pct_sym_a2_witness
+#print axioms keccak_rc3_halflane_asym_weight_one
+#print axioms sha3_256_1blk_100pct_sym_a2_and_d4_floor9_witness
+#print axioms turboshake128_1blk_100pct_sym_a2_and_d4_floor9_witness
 
 end HashFrontier.DifflenBlake3AndKeccakSym

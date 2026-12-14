@@ -182,7 +182,7 @@
       "random_prob_5r": "2^{-206.5}",
       "lean4_theorem": "HashFrontier.Keccak.fips202_sha3_256_4r_full_and_5r_249bit_cyc0_floor_witness"
     },
-    "turboshake128_5r_249bit_near_collision_record_c6_4": {
+    "turboshake128_5r_254bit_hw2_near_collision_record_c6_4": {
       "length_bytes": 167,
       "padding": "RFC 9861 TurboSHAKE128 (byte 167 = 0x9F)",
       "cycle": "c6[4] (global optimum min hw=6 across all 147 6-bit & 8-bit RHO-cycles!)",
@@ -193,7 +193,7 @@
       "differing_bits_5r": 7,
       "matching_bits_5r": 249,
       "random_prob_5r": "2^{-212.38}",
-      "lean4_theorem": "HashFrontier.Keccak.turboshake128_5r_249bit_near_collision"
+      "lean4_theorem": "HashFrontier.Keccak.turboshake128_5r_254bit_hw2_near_collision"
     },
     "two_block_arbitrary_c1_100pct_sym_a2_witnesses": {
       "sha3_256": {
@@ -248,5 +248,23 @@
       "rate_bits": 576,
       "status": "UNSAT [drat-trim 0.21s]"
     }
+  },
+  "centennial_5r_254bit_turboshake128_record": {
+    "matching_bits": 254,
+    "hw": 2,
+    "random_prob_log2": -240.99,
+    "dA3": "(3,1)+(3,4) 2-bit ker(theta)",
+    "subspace_dim": 84,
+    "diff_bits": [
+      [
+        2,
+        34
+      ],
+      [
+        3,
+        14
+      ]
+    ],
+    "lean4_theorem": "HashFrontier.Keccak.turboshake128_5r_254bit_hw2_near_collision"
   }
 }

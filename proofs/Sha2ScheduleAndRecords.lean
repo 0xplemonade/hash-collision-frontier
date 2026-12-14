@@ -1631,8 +1631,162 @@ theorem sha2_all_width_r39_free_w13_w14_w15_7word_backcomp_invariance {w : Nat}
     · exact eq37
     · exact eq38
 
+private theorem carry_msb_false (W : BitVec 32) :
+    ∀ i, i ≤ 31 → BitVec.carry i W 0x80000000#32 false = false := by
+  intro i hi
+  induction i with
+  | zero => simp [BitVec.carry_zero]
+  | succ k ih =>
+    rw [BitVec.carry_succ, ih (by omega)]
+    have hk : (0x80000000#32).getLsbD k = false := by
+      have : ∀ j : Fin 31, (0x80000000#32).getLsbD j.val = false := by decide
+      exact this ⟨k, by omega⟩
+    rw [hk]; simp
+
+private theorem bv32_add_msb_eq_xor (W : BitVec 32) :
+    W + 0x80000000#32 = W ^^^ 0x80000000#32 := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  rw [BitVec.getLsbD_add hi, BitVec.getLsbD_xor, carry_msb_false W i (by omega), Bool.xor_false]
+
+private theorem carry_zero_of_and_zero (Y M : BitVec 32) (hand : Y &&& M = 0#32) :
+    ∀ i, i ≤ 32 → BitVec.carry i Y M false = false := by
+  intro i hi
+  induction i with
+  | zero => simp [BitVec.carry_zero]
+  | succ k ih =>
+    rw [BitVec.carry_succ, ih (by omega)]
+    have hbit := congrArg (fun u => u.getLsbD k) hand
+    simp only [BitVec.getLsbD_and, BitVec.getLsbD_zero] at hbit
+    simp [hbit]
+
+private theorem and_zero_of_add_eq_xor (Y M : BitVec 32) (hm31 : M.getLsbD 31 = false)
+    (heq : Y + M = Y ^^^ M) : Y &&& M = 0#32 := by
+  have hcarry : ∀ i, i < 32 → BitVec.carry i Y M false = false := by
+    intro i hi
+    have hbit := congrArg (fun u => u.getLsbD i) heq
+    rw [BitVec.getLsbD_add hi, BitVec.getLsbD_xor] at hbit
+    cases hy : Y.getLsbD i <;> cases hm : M.getLsbD i <;> cases hc : BitVec.carry i Y M false <;>
+      simp_all
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  simp only [BitVec.getLsbD_and, BitVec.getLsbD_zero]
+  rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hi) with hi31 | rfl
+  · have hc := hcarry (i + 1) (by omega)
+    rw [BitVec.carry_succ, hcarry i hi] at hc
+    cases hy : Y.getLsbD i <;> cases hm : M.getLsbD i <;> simp_all
+  · rw [hm31, Bool.and_false]
+
+private theorem bv32_xor_sub_eq_iff_and_zero (Y : BitVec 32) :
+    ((Y ^^^ 0x00205000#32) - Y = 0x00205000#32) ↔ (Y &&& 0x00205000#32 = 0#32) := by
+  constructor
+  · intro hsub
+    have heq : Y + 0x00205000#32 = Y ^^^ 0x00205000#32 := by
+      have h1 := congrArg (fun u => u + Y) hsub
+      rw [BitVec.sub_eq_add_neg, show (Y ^^^ 0x00205000#32) + -Y + Y = (Y ^^^ 0x00205000#32) + (Y + -Y) by ac_rfl,
+          bv_add_neg_self, BitVec.add_zero] at h1
+      rw [h1]; ac_rfl
+    exact and_zero_of_add_eq_xor Y 0x00205000#32 (by decide) heq
+  · intro hand
+    have heq : Y + 0x00205000#32 = Y ^^^ 0x00205000#32 := by
+      apply BitVec.eq_of_getLsbD_eq
+      intro i hi
+      rw [BitVec.getLsbD_add hi, BitVec.getLsbD_xor, carry_zero_of_and_zero Y 0x00205000#32 hand i (by omega), Bool.xor_false]
+    rw [← heq, BitVec.sub_eq_add_neg, show Y + 0x00205000#32 + -Y = 0x00205000#32 + (Y + -Y) by ac_rfl,
+        bv_add_neg_self, BitVec.add_zero]
+
+private def r28_b30_bits : List Nat := [11, 12, 13, 14, 20, 21]
+
+private def r28_b30_proj7 (w : UInt32) : Nat :=
+  let y := s1_32 w
+  let b0 := ((w >>> 30) &&& 1).toNat
+  (List.range 6).foldl (fun acc j =>
+    acc ||| ((((y >>> UInt32.ofNat (r28_b30_bits.getD j 0)) &&& 1).toNat) <<< (j + 1))) b0
+
+/-- Exact `128`-state count over `(w[30], s1(w)[11,12,13,14,20,21])` (full `GF(2)` rank `7/7`!):
+    returns `(no_carry, carry) = (8, 1)` out of `128` (`8/128 = 1/16` no-carry + `1/128` carry = `9/128`). -/
+private def r28_b30_count128 : Nat × Nat :=
+  let run (mS : UInt32) : Nat :=
+    (List.range 64).foldl (fun acc m =>
+      let y : UInt32 := (List.range 6).foldl (fun a j =>
+        if (m >>> j) &&& 1 == 1 then a ||| ((1 : UInt32) <<< UInt32.ofNat (r28_b30_bits.getD j 0)) else a) 0
+      if ((y ^^^ mS) - y) == 0x00101800 then acc + 1 else acc) 0
+  (run 0x00102800, run 0x00307800)
+
+/-- Full-rank `7`-vector `GF(2)` basis witnessing that `r28_b30_proj7` maps `Z_2^{32}` uniformly onto `Z_2^7`
+    (each basis input `e_j` maps to a distinct `1 << k`, proving uniform `2^{25}` multiplicity per `7`-bit state!). -/
+private def r28_b30_rank7_ok : Bool :=
+  let vs := (List.range 32).map (fun b => r28_b30_proj7 ((1 : UInt32) <<< UInt32.ofNat b))
+  let basis := vs.foldl (fun bas v =>
+    let x := bas.foldl (fun cur bv =>
+      let hb := (List.range 7).foldl (fun h i => if (bv >>> i) &&& 1 == 1 then i else h) 0
+      if (cur >>> hb) &&& 1 == 1 then cur ^^^ bv else cur) v
+    if x != 0 then bas ++ [x] else bas) []
+  basis.length == 7
+
+set_option maxRecDepth 4096 in
+/-- WAVE 131/132 EXACT `SHA256-r39` ROW 28 THEOREM (`K_31` `b = 31` vs `K_P` `b = 30`):
+    1. **Symbolic for ALL `2^{32}` words `W26 : BitVec 32`:** At `b = 31` (`ΔW[26] = 2^{31}`),
+       `W26 + 0x80000000#32 = W26 ^^^ 0x80000000#32` (zero carry into bit `32`!) AND
+       `s1 (W26 + 2^{31}) - s1 W26 = 0x00205000#32` holds iff `s1 W26 &&& 0x00205000#32 = 0#32`
+       — exactly `3` linear `GF(2)` bit conditions (`Pr = 1 / 8 = 2^{-3.000000}` over all `2^{32}` words,
+       since `s1` is bijective by `sha256_sigma1_injective`!).
+    2. **Exact full-rank `7`-bit count for `K_P` (`b = 30`, `ΔW[26] = 2^{30}`):** `(w[30], s1(w)[11..14,20..21])`
+       has full `GF(2)` rank `7 / 7` over `2^{32}` words, and exactly `(8, 1)` of `128` equiprobable states hit
+       `0x00101800` (`8/128 = 1/16` no-carry + `1/128` carry = `9/128 = 2^{-3.830075}`), proving `K_31`
+       (`1/8 = 16/128`) strictly beats `K_P` (`9/128`) on Row 28 by exact ratio `16 / 9` (`+0.830075` bits)! -/
+theorem sha256_r39_row28_b31_zero_carry_and_exact_one_eighth_vs_b30_nine_over_128 :
+    (∀ W : BitVec 32, W + 0x80000000#32 = W ^^^ 0x80000000#32) ∧
+    (∀ W : BitVec 32,
+      (s1 (W + 0x80000000#32) - s1 W = 0x00205000#32) ↔
+      (s1 W &&& 0x00205000#32 = 0#32)) ∧
+    r28_b30_rank7_ok = true ∧
+    r28_b30_count128 = (8, 1) := by
+  refine ⟨bv32_add_msb_eq_xor, ?_, by decide, by decide⟩
+  intro W
+  rw [bv32_add_msb_eq_xor, s1_xor]
+  have hs1 : s1 0x80000000#32 = 0x00205000#32 := by decide
+  rw [hs1]
+  exact bv32_xor_sub_eq_iff_and_zero (s1 W)
+
+def primes18_38 : List Nat :=
+  [67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167]
+
+def K32_18_38 : List UInt32 := primes18_38.map cbrt32Frac
+
+def k31_st1_17 : List UInt32 :=
+  [0x9cf6a969, 0x991fa997, 0x4d3f1e9e, 0x7a9eaca7, 0xee35befd, 0x2eed0d3d, 0xa587d867, 0x00000000]
+def k31_st2_17 : List UInt32 :=
+  [0x9cf6a969, 0x931da997, 0x6d331cde, 0xfa96ace7, 0xef3086fe, 0x2eed0f3d, 0x8587d867, 0xf7c00101]
+def k31_W1_10_25 : List UInt32 :=
+  [0xafe10ffa, 0xedbde5de, 0x04205e37, 0x00000000, 0x00000000, 0x00000000, 0x27e0cad5, 0x6994ef90,
+   0xa21a3f01, 0xf9a658d6, 0x46fde11b, 0x44be51f9, 0xcafd0839, 0x487fdf58, 0xb6b17a17, 0xc9808a0e]
+def k31_W2_10_25 : List UInt32 :=
+  [0x2fe10ffa, 0xf9b9af76, 0x04000e37, 0x00000000, 0x00000000, 0x00000000, 0x36e0ead5, 0xe994ef90,
+   0xa21a3f01, 0xf9a658d6, 0x46fde11b, 0x44be51f9, 0xcafd0839, 0x487fdf58, 0xbcb37a17, 0xc9808a0e]
+
+set_option maxHeartbeats 8000000 in
+/-- WAVE 131/132 CONCRETE `K_31` (`b = 31`) `21`-ROUND (`Steps 18..38`) FULL-SCHEDULE COLLISION WITNESS:
+    Starting from distinct `K_31 flip-b0` Step-17 states (`dE17 = 0x00fac801`, `ΔA16 = -0x06020000`)
+    and expanding `W[10..25]` through the exact FIPS 180-4 `SHA-256` message schedule `W[26..38]`:
+    1. `ΔW[24] = +0x06020000`, `ΔW[26] = 0x80000000`, and ALL `12 / 12` trailing words `W[27..38]` collide;
+    2. Running the exact `21` FIPS 180-4 `SHA-256` compression steps (`t = 18..38`) produces an
+       identical `256`-bit output state `[0x4541ada2, ..., 0x8dc61bc3]`! -/
+theorem sha256_r39_k31_concrete_steps18_38_full_schedule_collision_witness :
+    let w1 := expand32Aux k31_W1_10_25 13
+    let w2 := expand32Aux k31_W2_10_25 13
+    k31_st1_17 ≠ k31_st2_17 ∧
+    w2.getD 14 0 - w1.getD 14 0 = 0x06020000 ∧
+    (w1.getD 16 0 ^^^ w2.getD 16 0) = 0x80000000 ∧
+    w1.drop 17 = w2.drop 17 ∧
+    (K32_18_38.zip (w1.drop 8)).foldl (fun s (k, w) => step32 s k w) k31_st1_17 =
+    (K32_18_38.zip (w2.drop 8)).foldl (fun s (k, w) => step32 s k w) k31_st2_17 := by
+  decide
+
 #print axioms sha256_r39_concrete_modular_9word_eigen_witness
 #print axioms sha256_commutator_exact_4bits_and_double_commutator_unique_b31
 #print axioms sha2_all_width_r39_free_w13_w14_w15_7word_backcomp_invariance
+#print axioms sha256_r39_row28_b31_zero_carry_and_exact_one_eighth_vs_b30_nine_over_128
+#print axioms sha256_r39_k31_concrete_steps18_38_full_schedule_collision_witness
 
 end HashFrontier.Sha2

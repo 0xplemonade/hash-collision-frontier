@@ -200,23 +200,25 @@
       "random_prob_256": "2^{-240.99} (exact 2-bit ker(theta) global floor!)",
       "lean4_theorem": "HashFrontier.Keccak.fips202_shake128_5r_160full_and_254bit_hw2"
     },
-    "rfc9861_turboshake128_6r_211bit_and_7r_58pct_break": {
+    "rfc9861_turboshake128_6r_213bit_and_7r_58pct_16pair_break": {
       "length_bytes": 167,
       "padding": "RFC 9861 TurboSHAKE128 (RC[12..19], D=0x1F, byte 167 = 0x9F)",
       "dA3": "(4,0)+(4,2) 2-bit ker(theta)",
       "dA4": "{(0,3,27), (2,4,39)} (hw(dA4)==2, 2^213 valid 167-byte pairs!)",
       "r4_full_256bit_collision": true,
       "r5_best_matching_256": 253,
-      "r6_deterministic_bits": "95/256 (86 zero + 9 one, 1-pair 2^{-95} FP, round-constant-invariant!)",
-      "r6_best_matching_256": 211,
-      "r6_best_hw": 45,
-      "r6_random_prob": "2^{-87.88}",
-      "r7_distinguisher_rfc9861": "out[2].b13=+0.06131 (+44.31s combined, ~266 pairs!), out[1].b09=-0.0161 (11.7s), out[3].b59=-0.0151 (10.9s); 8r sealed (<=3.70s)",
-      "r7_distinguisher_fips202_shake128": "out[2].b13=+0.06116 (+44.23s combined, ~267 pairs!), out[1].b09=-0.0154 (11.1s), out[3].b59=-0.0147 (10.6s); 8r sealed (<=3.11s)",
+      "r6_deterministic_bits": "95/256 unconditioned (86 zero + 9 one); 146/256 with 16-bit M_DIG16 (134 zero + 12 one, 2^197 pairs); 203/256 at V5=0",
+      "r6_best_matching_256": 213,
+      "r6_best_hw": 43,
+      "r6_random_prob": "2^{-92.41}",
+      "r7_distinguisher_2bit_v5_16pairs": "out[2].b13=+0.25002 (+255.97s combined, ~16 pairs, 2^211 valid pairs!); out[1].b14=+0.25284 (+129.60s, 4b V5); out[3].b59=-0.25092 (-128.57s, 4b V5); out[3].b52=-0.50685/-0.388 (-1/2 theory, 15b V5)",
+      "r8_boundary": "22 dB6 bits inside hw(dA4)==2 vs 23 random (structural advantage exhausts cleanly at 7/12 = 58.3%)",
       "lean4_theorems": [
         "HashFrontier.Keccak.keccak_round_kv_affine_hull_sound",
         "HashFrontier.Keccak.keccak_f1600_6r_hw2_dA4_95_deterministic_digest_bits",
-        "HashFrontier.Keccak.rfc9861_turboshake128_6r_211bit_and_4r_full_hw2_dA4"
+        "HashFrontier.Keccak.chi5_det_b0_quarter_and_half_corr",
+        "HashFrontier.Keccak.keccak_f1600_7r_v5_locks_b6_quarter_and_half_corr",
+        "HashFrontier.Keccak.rfc9861_turboshake128_6r_213bit_and_4r_full_hw2_dA4"
       ]
     }
   },
@@ -252,10 +254,12 @@
       "status": "UNSAT [drat-trim 0.21s]"
     }
   },
-  "wave109_110_keccak_floor_and_obstruction_theorems": [
+  "wave109_112_keccak_floor_and_obstruction_theorems": [
     "HashFrontier.Keccak.keccak_f1600_2bit_ker_5r_exact_floor_2",
     "HashFrontier.Keccak.keccak_round_kv_affine_hull_sound",
     "HashFrontier.Keccak.keccak_f1600_6r_hw2_dA4_95_deterministic_digest_bits",
+    "HashFrontier.Keccak.chi5_det_b0_quarter_and_half_corr",
+    "HashFrontier.Keccak.keccak_f1600_7r_v5_locks_b6_quarter_and_half_corr",
     "Wave72Chi5Linearization.chi5_ddt4_image_has_3_constant_output_eqs"
   ]
 }

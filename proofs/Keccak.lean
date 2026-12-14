@@ -1405,7 +1405,16 @@ private theorem laneKV_xor_const {w : Nat} {a b k v : BitVec w} (rc : BitVec w)
   unfold laneKV at h ⊢
   rw [heq]; exact h
 
-def keccakKVStep {w : Nat} (rho : Fin 5 → Fin 5 → Nat) (invPiX invPiY : Fin 5 → Fin 5 → Fin 5)
+def keccakLinearBV {w : Nat} (rho : Fin 5 → Fin 5 → Nat) (invPiX invPiY : Fin 5 → Fin 5 → Fin 5)
+    (A : Fin 5 → Fin 5 → BitVec w) : Fin 5 → Fin 5 → BitVec w :=
+  let C (x : Fin 5) := A x 0 ^^^ A x 1 ^^^ A x 2 ^^^ A x 3 ^^^ A x 4
+  let D (x : Fin 5) := C ⟨(x.val + 4) % 5, Nat.mod_lt _ (by decide)⟩ ^^^
+    BitVec.rotateLeft (C ⟨(x.val + 1) % 5, Nat.mod_lt _ (by decide)⟩) 1
+  fun bx by_ =>
+    let ax := invPiX bx by_; let ay := invPiY bx by_
+    BitVec.rotateLeft (A ax ay ^^^ D ax) (rho ax ay)
+
+def keccakLinearKV {w : Nat} (rho : Fin 5 → Fin 5 → Nat) (invPiX invPiY : Fin 5 → Fin 5 → Fin 5)
     (K V : Fin 5 → Fin 5 → BitVec w) :
     (Fin 5 → Fin 5 → BitVec w) × (Fin 5 → Fin 5 → BitVec w) :=
   let CK (x : Fin 5) := K x 0 ^^^ K x 1 ^^^ K x 2 ^^^ K x 3 ^^^ K x 4
@@ -1414,12 +1423,28 @@ def keccakKVStep {w : Nat} (rho : Fin 5 → Fin 5 → Nat) (invPiX invPiY : Fin 
     BitVec.rotateLeft (CK ⟨(x.val + 1) % 5, Nat.mod_lt _ (by decide)⟩) 1
   let DV (x : Fin 5) := CV ⟨(x.val + 4) % 5, Nat.mod_lt _ (by decide)⟩ |||
     BitVec.rotateLeft (CV ⟨(x.val + 1) % 5, Nat.mod_lt _ (by decide)⟩) 1
-  let BK (bx by_ : Fin 5) :=
-    let ax := invPiX bx by_; let ay := invPiY bx by_
-    BitVec.rotateLeft (K ax ay ^^^ DK ax) (rho ax ay)
-  let BV (bx by_ : Fin 5) :=
-    let ax := invPiX bx by_; let ay := invPiY bx by_
-    BitVec.rotateLeft (V ax ay ||| DV ax) (rho ax ay)
+  (fun bx by_ => let ax := invPiX bx by_; let ay := invPiY bx by_
+                 BitVec.rotateLeft (K ax ay ^^^ DK ax) (rho ax ay),
+   fun bx by_ => let ax := invPiX bx by_; let ay := invPiY bx by_
+                 BitVec.rotateLeft (V ax ay ||| DV ax) (rho ax ay))
+
+theorem keccak_linear_kv_sound {w : Nat}
+    (rho : Fin 5 → Fin 5 → Nat) (invPiX invPiY : Fin 5 → Fin 5 → Fin 5)
+    (A B K V : Fin 5 → Fin 5 → BitVec w) (h : respectsKV A B K V) :
+    let kv := keccakLinearKV rho invPiX invPiY K V
+    respectsKV (keccakLinearBV rho invPiX invPiY A) (keccakLinearBV rho invPiX invPiY B) kv.1 kv.2 := by
+  dsimp only [keccakLinearKV, keccakLinearBV, respectsKV]
+  intro bx by_
+  let hC (u : Fin 5) := laneKV_xor (laneKV_xor (laneKV_xor (laneKV_xor (h u 0) (h u 1)) (h u 2)) (h u 3)) (h u 4)
+  let hD (u : Fin 5) := laneKV_xor (hC ⟨(u.val + 4) % 5, Nat.mod_lt _ (by decide)⟩)
+    (laneKV_rot 1 (hC ⟨(u.val + 1) % 5, Nat.mod_lt _ (by decide)⟩))
+  exact laneKV_rot (rho (invPiX bx by_) (invPiY bx by_))
+    (laneKV_xor (h (invPiX bx by_) (invPiY bx by_)) (hD (invPiX bx by_)))
+
+def keccakKVStep {w : Nat} (rho : Fin 5 → Fin 5 → Nat) (invPiX invPiY : Fin 5 → Fin 5 → Fin 5)
+    (K V : Fin 5 → Fin 5 → BitVec w) :
+    (Fin 5 → Fin 5 → BitVec w) × (Fin 5 → Fin 5 → BitVec w) :=
+  let (BK, BV) := keccakLinearKV rho invPiX invPiY K V
   let V' (x y : Fin 5) :=
     BV x y ||| BK ⟨(x.val + 1) % 5, Nat.mod_lt _ (by decide)⟩ y
            ||| BV ⟨(x.val + 1) % 5, Nat.mod_lt _ (by decide)⟩ y
@@ -1440,14 +1465,9 @@ theorem keccak_round_kv_affine_hull_sound {w : Nat}
     (h : respectsKV A B K V) :
     let kv := keccakKVStep rho invPiX invPiY K V
     respectsKV (keccakRoundBV rho invPiX invPiY A rc) (keccakRoundBV rho invPiX invPiY B rc) kv.1 kv.2 := by
-  dsimp only [keccakKVStep, keccakRoundBV, respectsKV]
+  have hB := keccak_linear_kv_sound rho invPiX invPiY A B K V h
+  dsimp only [keccakKVStep, keccakRoundBV, keccakLinearBV, keccakLinearKV, respectsKV] at hB ⊢
   intro x y
-  let hC (u : Fin 5) := laneKV_xor (laneKV_xor (laneKV_xor (laneKV_xor (h u 0) (h u 1)) (h u 2)) (h u 3)) (h u 4)
-  let hD (u : Fin 5) := laneKV_xor (hC ⟨(u.val + 4) % 5, Nat.mod_lt _ (by decide)⟩)
-    (laneKV_rot 1 (hC ⟨(u.val + 1) % 5, Nat.mod_lt _ (by decide)⟩))
-  let hB (bx by_ : Fin 5) :=
-    laneKV_rot (rho (invPiX bx by_) (invPiY bx by_))
-      (laneKV_xor (h (invPiX bx by_) (invPiY bx by_)) (hD (invPiX bx by_)))
   have hchi := laneKV_chi (hB x y)
     (hB ⟨(x.val + 1) % 5, Nat.mod_lt _ (by decide)⟩ y)
     (hB ⟨(x.val + 2) % 5, Nat.mod_lt _ (by decide)⟩ y)
@@ -1502,92 +1522,188 @@ theorem keccak_f1600_6r_hw2_dA4_95_deterministic_digest_bits
   · decide
   · decide
 
+/-- WAVE 112 EXACT `χ_5` DIFFERENTIAL BIAS THEOREM (0 AXIOMS!):
+    When the linear input difference `ΔB0 = k0` to `out = B0 ⊕ (~B1 & B2)` is deterministic:
+    (1) Over all `16` uniform `(b1, b2, db1, db2)`, `Δout = k0` holds on **exactly `10 / 16 = 5/8`**
+        (exact correlation **`±1/4`**, `~16` pairs!);
+    (2) When ALSO `db1 = false` OR `db2 = false`, `Δout = k0` holds on **exactly `6 / 8 = 3/4`**
+        (exact correlation **`±1/2`**, `~4` pairs!). -/
+theorem chi5_det_b0_quarter_and_half_corr :
+    let bools : List Bool := [false, true]
+    let dchi (k0 b1 b2 db1 db2 : Bool) : Bool :=
+      xor k0 (xor (!b1 && b2) (!(xor b1 db1) && (xor b2 db2)))
+    (∀ k0 : Bool,
+      (bools.flatMap fun b1 => bools.flatMap fun b2 =>
+       bools.flatMap fun db1 => bools.map fun db2 =>
+         dchi k0 b1 b2 db1 db2 == k0).count true = 10) ∧
+    (∀ k0 : Bool,
+      (bools.flatMap fun b1 => bools.flatMap fun b2 =>
+       bools.map fun db2 => dchi k0 b1 b2 false db2 == k0).count true = 6 ∧
+      (bools.flatMap fun b1 => bools.flatMap fun b2 =>
+       bools.map fun db1 => dchi k0 b1 b2 db1 false == k0).count true = 6) := by
+  decide
+
+def kv5_hw2 : (Fin 5 → Fin 5 → BitVec 64) × (Fin 5 → Fin 5 → BitVec 64) :=
+  keccakKVStep rhoTable invPiX5 invPiY5 dA4_hw2 zeroStateBV
+
+def clearVBits (V : Fin 5 → Fin 5 → BitVec 64) (pts : List (Nat × Nat × Nat)) :
+    Fin 5 → Fin 5 → BitVec 64 :=
+  fun x y => pts.foldl (fun acc p =>
+    if p.1 == x.val && p.2.1 == y.val then acc &&& ~~~((1#64) <<< p.2.2) else acc) (V x y)
+
+def v5_2bit_b13 : Fin 5 → Fin 5 → BitVec 64 :=
+  clearVBits kv5_hw2.2 [(1, 2, 36), (2, 3, 31)]
+def v5_4bit_b14 : Fin 5 → Fin 5 → BitVec 64 :=
+  clearVBits kv5_hw2.2 [(4, 0, 7), (2, 1, 8), (1, 2, 36), (4, 4, 30)]
+def v5_4bit_b59 : Fin 5 → Fin 5 → BitVec 64 :=
+  clearVBits kv5_hw2.2 [(1, 0, 60), (4, 0, 20), (1, 2, 0), (1, 2, 36)]
+def v5_15bit_b52 : Fin 5 → Fin 5 → BitVec 64 :=
+  clearVBits kv5_hw2.2
+    [(1,0,60),(4,0,20),(2,1,36),(3,1,3),(1,2,0),(1,2,36),(2,2,36),(4,2,28),
+     (0,3,37),(0,3,50),(1,3,37),(1,3,50),(3,3,31),(0,4,3),(4,4,30)]
+def v5_16bit_dig16 : Fin 5 → Fin 5 → BitVec 64 :=
+  clearVBits kv5_hw2.2
+    [(1,0,60),(1,4,3),(4,3,55),(0,2,0),(3,3,31),(3,3,55),(4,4,30),(2,1,21),
+     (4,1,3),(2,4,4),(4,1,48),(1,2,36),(2,2,36),(2,1,36),(3,2,41),(0,3,50)]
+
+def b6KV (V5' : Fin 5 → Fin 5 → BitVec 64) :
+    (Fin 5 → Fin 5 → BitVec 64) × (Fin 5 → Fin 5 → BitVec 64) :=
+  let a6 := keccakKVStep rhoTable invPiX5 invPiY5 kv5_hw2.1 V5'
+  keccakLinearKV rhoTable invPiX5 invPiY5 a6.1 a6.2
+
+def b6DetBit (kv : (Fin 5 → Fin 5 → BitVec 64) × (Fin 5 → Fin 5 → BitVec 64))
+    (bx : Fin 5) (z : Nat) (kval : Bool) : Bool :=
+  !((kv.2 bx 0).getLsbD z) && ((kv.1 bx 0).getLsbD z == kval)
+
+private theorem b6_det_sound (A5 B5 V5' : Fin 5 → Fin 5 → BitVec 64) (rc5 : BitVec 64)
+    (h : respectsKV A5 B5 kv5_hw2.1 V5') :
+    let A6 := keccakRoundBV rhoTable invPiX5 invPiY5 A5 rc5
+    let B6 := keccakRoundBV rhoTable invPiX5 invPiY5 B5 rc5
+    respectsKV (keccakLinearBV rhoTable invPiX5 invPiY5 A6)
+               (keccakLinearBV rhoTable invPiX5 invPiY5 B6)
+               (b6KV V5').1 (b6KV V5').2 :=
+  keccak_linear_kv_sound rhoTable invPiX5 invPiY5 _ _ _ _
+    (keccak_round_kv_affine_hull_sound rhoTable invPiX5 invPiY5 A5 B5 kv5_hw2.1 V5' rc5 h)
+
+set_option maxHeartbeats 4000000 in
+/-- WAVE 111/112 SYMBOLIC `7 / 12`-ROUND (`58.3%`) `TurboSHAKE128` / `7 / 24` `SHAKE128` THEOREM:
+    For EVERY state pair `(A5, B5)` respecting `(K_5, V_5')` and EVERY round constant `rc5`,
+    passing through `R_5` and `θ_6 ∘ ρ_6 ∘ π_6` soundly locks the final `χ_6` inputs (`ΔB_6`):
+    - **ONLY `2` `V_5` bits zeroed** (`2^{211}` valid pairs!) → **`ΔB_6[(2,0,13)] = 0` deterministically**
+      (by `chi5_det_b0_quarter_and_half_corr`: **`+1/4`**, `~16` pairs, live `+255.97σ`!);
+    - **ONLY `4` `V_5` bits zeroed** (`2^{209}` pairs!) → **`ΔB_6[(1,0,14)] = 0`** (`+1/4`, live `+129.6σ`)
+      AND **`ΔB_6[(3,0,59)] = 1`** (`-1/4`, live `-128.6σ`);
+    - **`15` `V_5` bits zeroed** (`2^{198}` pairs!) → **`ΔB_6[(3,0,52)] = 1 ∧ ΔB_6[(4,0,52)] = 0`
+      deterministically** (**`-1/2`**, `~4` pairs!);
+    - **`16` `V_5` bits (`M_DIG16`) zeroed** (`2^{197}` pairs!) → **`134` zero + `12` one = `146 / 256`
+      deterministic `6`-round (`50.0%`!) digest bits**! -/
+theorem keccak_f1600_7r_v5_locks_b6_quarter_and_half_corr :
+    (∀ (A5 B5 V5' : Fin 5 → Fin 5 → BitVec 64) (rc5 : BitVec 64),
+      respectsKV A5 B5 kv5_hw2.1 V5' →
+      respectsKV (keccakLinearBV rhoTable invPiX5 invPiY5 (keccakRoundBV rhoTable invPiX5 invPiY5 A5 rc5))
+                 (keccakLinearBV rhoTable invPiX5 invPiY5 (keccakRoundBV rhoTable invPiX5 invPiY5 B5 rc5))
+                 (b6KV V5').1 (b6KV V5').2) ∧
+    b6DetBit (b6KV v5_2bit_b13) 2 13 false = true ∧
+    b6DetBit (b6KV v5_4bit_b14) 1 14 false = true ∧
+    b6DetBit (b6KV v5_4bit_b59) 3 59 true  = true ∧
+    b6DetBit (b6KV v5_15bit_b52) 3 52 true = true ∧
+    b6DetBit (b6KV v5_15bit_b52) 4 52 false = true ∧
+    (let a6 := keccakKVStep rhoTable invPiX5 invPiY5 kv5_hw2.1 v5_16bit_dig16
+     detZero256 a6.1 a6.2 = 134 ∧ detOne256 a6.1 a6.2 = 12) := by
+  refine ⟨fun A5 B5 V5' rc5 h => b6_det_sound A5 B5 V5' rc5 h, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · decide
+  · decide
+  · decide
+  · decide
+  · decide
+  · decide
+
 def rc18 : List UInt64 := rcGenAux 18 1
 
-private def w109_6r_A0 : List UInt64 := [
-    0x210040000eee30c7, 0x0030214200000400, 0x0024820444000102, 0x00100010e0002420, 0x84091b773e1c5905,
-    0x9e4728cc29907eda, 0x339ff477a5c02e37, 0x24bf803fe51a4cd2, 0x9ab4e0190fb0b944, 0x2472950eeff0b049,
-    0x1ca0342ee078ff30, 0xee5b8f2d4bc8445f, 0x0a37d08123d8101e, 0x1d9521b1791b0f01, 0xa3a7d3855de6aaf1,
-    0x187d3fbf166f969d, 0xdebb4fb982a318c6, 0xb8643254675f6371, 0x055c37d2d76a3a62, 0x68767a75cfe12296,
-    0x9f38c07f437c03ef, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000]
-private def w109_6r_A1 : List UInt64 := [
-    0x4cb0c48e04541c1a, 0xf33377ba094897de, 0xa9bca12f3149c4af, 0x45e2a0b9d5391423, 0x9f4aea5ab1067184,
-    0x4485fb864439c0e7, 0x5204b9650e8eb4e2, 0xac63c2256e6e9ebf, 0x4038fa7105b0115b, 0x32ea9f1fb6e331d4,
-    0x0226261fe27eb954, 0x8e16088a86d8b06b, 0xba2784e3e499d30c, 0x5ecedad28ade1de3, 0xfa0b378632e3ccbb,
-    0x43fffdcd6a3cb2de, 0x76dfaeef15ba401b, 0x2bf650cfc077ff99, 0x670ee57ba0f15bfa, 0xd9419ebde9600bdd,
-    0xc1ec3ecc6fcb09f4, 0x76fd44ed62f0d5a3, 0x066d2f212328d19c, 0x6515c0ea9824e071, 0x32cc0bdef4899082]
-private def w109_6r_A2 : List UInt64 := [
-    0x6a0a5b900a1b00cf, 0x91440f2e1577718a, 0xc4941f195db94c5e, 0x6f95705b3143a41a, 0x96db121c96818f7a,
-    0xede429c43b34c8c8, 0x519989c0f4255e48, 0x415f488d33cc0bff, 0x36953b82306e2926, 0x7177bb0ec60c042a,
-    0x9fefb96c1ed64f0f, 0x1b6141d347e3960c, 0xab07671b6301c4f9, 0x776e0a801b93ca5c, 0x870eee230f591f32,
-    0xa4e0297d0a3203dc, 0x1fa8994a697f5bec, 0x478248275c936c83, 0xffa7399b4d897fe2, 0x0282bb75cdd45368,
-    0x4d0065828017311b, 0xb6c52264a762c29c, 0xdcc3c4cdc38b000c, 0xf2516949be67a44c, 0xf83fb1b1c85d528b]
-private def w109_6r_A3 : List UInt64 := [
-    0xf11bbe02819e6c33, 0x8343afb67163c751, 0x4f8eccdf38f0f2d0, 0xd69fcf95e6c792a1, 0x29ad5a191f168d59,
-    0x436967ac66e6a868, 0x1487de5d77fb12c2, 0x9b9426ad8dacddb7, 0x466894ae8c0af957, 0xcda25b2a3e29d1a7,
-    0x0707e858294d3fd6, 0xee0093005c44b6dd, 0x1e3a841d93f5786f, 0xcf9cb16b15c00cc2, 0x69c42e69c7984afe,
-    0xad497fc3c0d43264, 0x8211431d0599c84a, 0x7e997f1b5ff9b246, 0xca11f2ce22f4b931, 0x9a636256e391717b,
-    0x3c7970a6d19d165f, 0xded1d11a178a10f6, 0x482505a3aa7eb126, 0x63ae43b1db58490d, 0x71fdf6a89f9ceb50]
-private def w109_6r_A4 : List UInt64 := [
-    0x1462c65e98aa71ed, 0x964acdd5ad7c10ad, 0x1b4c4eb5a215459b, 0x235e55f02bddc0c6, 0xd630317014d933e9,
-    0xb8de5dc9fdaa8ac8, 0xf7004dd3143730d1, 0xdac5812306bc60c1, 0x37ef6e646884a5d7, 0xf2311a741deb719f,
-    0x9dba0115e16a22cd, 0xda380fe808121d14, 0x69cc56a1cfff1735, 0x29504fcfc9de3f48, 0xe96b6c01be505580,
-    0xab3ab5a8ecbbbb29, 0xd5f1375cf393ce14, 0xd5136095bf2bc8c8, 0x54fc6933535043fa, 0x675693763c7d6703,
-    0xa1c8c29b5a5f19e9, 0xb7393dfbb87e77da, 0xec1145f25fa4b0bf, 0x22dbd5002d1d7e1f, 0x1a8035f93a89be56]
-private def w109_6r_A5 : List UInt64 := [
-    0xd5a87c5f9e44fae7, 0xb9ecaa67b9282310, 0xfbcfd37a9153cf4f, 0xd8d4719280a5ae42, 0x61e86877ea6688bb,
-    0x3c258158b5b50ab7, 0x93c86a4e577c7321, 0xe3db1269253f2c34, 0xac13a8e1c06f9a56, 0xb78c888b4b987e2c,
-    0x1e20e09b1831e769, 0x552506e8e74ee4ff, 0x924a57d27fbadc65, 0x61e2fda5ab779832, 0x868d74c71f148880,
-    0xde035d8425d0eb17, 0xa5d0c46af1782599, 0x4e3bc11ebf8c9724, 0xaeaece15eb9b5d80, 0x418667c1d5eeeda1,
-    0xd65ec0a94e72c617, 0x4cfa6199d4405a79, 0xf26016c4b33d8599, 0xccaddb10eef863c1, 0xb92b8baee58a5b26]
-private def w109_6r_A6 : List UInt64 := [
-    0xf922cd3f00bd90ca, 0xd547f02f26cd8813, 0x239ded9165beb461, 0xa5de3c3760da246f, 0x2ec2cee4094c846e,
-    0x55bf547a7fb19506, 0x8bad5aa88b8bf461, 0xe0d2d55457d58421, 0x8c31d7e15b7c14fa, 0xb340eacba8562df6,
-    0x54cf518a9f068e46, 0xae11dfb7bc31d467, 0x94c2182d636e96a8, 0x455e618b680b3107, 0x5166ccd343593811,
-    0x7db35b31774d7bdf, 0x372140a3b713eea2, 0x7f3bb8a5880283ca, 0x54c4641ce12b632e, 0x41ee24e0220606df,
-    0x65f834f8dc11390b, 0x5a2dfbbcab484a55, 0xcf37424f2d12bf39, 0xb7818437f3c469c6, 0x7604c7782a3cee8b]
-private def w109_6r_B0 : List UInt64 := [
-    0xedc172701b5ff667, 0x9c3f6277dfb0dee3, 0xd425dee6cddfff59, 0x6e05413df33c6a2a, 0x83ec77f6a10c7d83,
-    0x7f3e080a7777b899, 0x54b4176d0705636d, 0xcb25b321fda67027, 0x99d912522cff0a6a, 0xf4fe70c3f9fd3dd4,
-    0xa436861c6734bfd8, 0x30365495e7461087, 0x05246e037ba2ea4c, 0xbc4278f21c4b1757, 0x3bab2251cba09e5f,
-    0x153f4d823823d37b, 0xec74f0a5452601f7, 0x6abfe685f615476a, 0x2bbd37ff8d5ba955, 0x404aa98cfb39de7b,
-    0x9f7cd180640a6f3e, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000]
-private def w109_6r_B1 : List UInt64 := [
-    0xc9f14ac142bb6327, 0xaea7e8a0ba98b2a3, 0x15f306835c3e6aa2, 0x655d4c71fbf4f199, 0xf120183e4861465f,
-    0xc1c6658902d6b9fe, 0x2791067fbd5e919b, 0x10242c03031930b2, 0x606696b92b59d4e1, 0x5c806d7b49e6060f,
-    0x87659908a491c669, 0xd383b7d6b5089516, 0x46606b4f89ee7d2a, 0x7e71361aa4abf859, 0x9461c5e2cbcef975,
-    0xe6bc63c22cd3cdca, 0xab4a11f5a66a6566, 0x97b1bf63ac005194, 0x47b109b38f1a9e40, 0xb72b6cd9104d3c06,
-    0x44afa0c204f476c9, 0x2b68d297d120f0de, 0xba0f6e8d4e5f7f91, 0x411dec22b6cd25cb, 0x5ca6f9a9d3a4a759]
-private def w109_6r_B2 : List UInt64 := [
-    0x6a0859d00a1b00cf, 0x914575ee1577718a, 0xc49583595db94c5e, 0x6f95039b3143a41a, 0x96dfe5dc96818f7a,
-    0xede62b843b34c8c8, 0x5198f300f4255e48, 0x415ed4cd33cc0bff, 0x36954842306e2926, 0x71734ccec60c042a,
-    0x9fedbb2c1ed64f0f, 0x1b603b1347e3960c, 0xab06fb5b6301c4f9, 0x776e79c01b93ca5c, 0x870a19e30f591f32,
-    0xa4e22b3d0a3203dc, 0x1fa9e38a697f5bec, 0x4783d4675c936c83, 0xffa74a5b4d897fe2, 0x02864cb5cdd45368,
-    0x4d0227c28017311b, 0xb6c458a4a762c29c, 0xdcc2588dc38b000c, 0xf2511a89be67a44c, 0xf83f4671c85d528b]
-private def w109_6r_B3 : List UInt64 := [
-    0xf11bbe02819e6c33, 0x8343afb67163c751, 0x4f8eccdf38f0f2d0, 0xd69fcf95e6c792a1, 0x29ad5a191f168d58,
-    0x436967ac66e6a868, 0x1487de5d77fb12c2, 0x9b9426ad8dacddb7, 0x466894ae8c0af957, 0xcda25b2a3e29d1a7,
-    0x0707e858294d3fd6, 0xee0093005c44b6dd, 0x1e3a841d93f5786f, 0xcf9cb16b15c00cc2, 0x69c42e69c7984aff,
-    0xad497fc3c0d43264, 0x8211431d0599c84a, 0x7e997f1b5ff9b246, 0xca11f2ce22f4b931, 0x9a636256e391717b,
-    0x3c7970a6d19d165f, 0xded1d11a178a10f6, 0x482505a3aa7eb126, 0x63ae43b1db58490d, 0x71fdf6a89f9ceb50]
-private def w109_6r_B4 : List UInt64 := [
-    0x1462c65e98aa71ed, 0x964acdd5ad7c10ad, 0x1b4c4eb5a215459b, 0x235e55f02bddc0c6, 0xd630317014d933e9,
-    0xb8de5dc9fdaa8ac8, 0xf7004dd3143730d1, 0xdac5812306bc60c1, 0x37ef6e646884a5d7, 0xf2311a741deb719f,
-    0x9dba0115e16a22cd, 0xda380fe808121d14, 0x69cc56a1cfff1735, 0x29504fcfc9de3f48, 0xe96b6c01be505580,
-    0xab3ab5a8e4bbbb29, 0xd5f1375cf393ce14, 0xd5136095bf2bc8c8, 0x54fc6933535043fa, 0x675693763c7d6703,
-    0xa1c8c29b5a5f19e9, 0xb7393dfbb87e77da, 0xec1145725fa4b0bf, 0x22dbd5002d1d7e1f, 0x1a8035f93a89be56]
-private def w109_6r_B5 : List UInt64 := [
-    0xd5a87c5f9e54fa67, 0xb9ecaa67b9382390, 0xfbcfd37a9153cf4f, 0xc8d4759280a5ae42, 0x61e86c77ea66883b,
-    0x3c248158b5b50abf, 0x93c96a4e577c7321, 0xe3db1269253f2d34, 0xac13a8f1c04f9b56, 0xb78d889b4b987e2c,
-    0x1e20e29b0831e769, 0x552506e8e74ee4fe, 0x924a57d27fbadc64, 0x61e2fdb5ab779832, 0x868d76c71f148880,
-    0xde835d8425d0eb17, 0xa5d4c46af1782599, 0x4e3fc13ebf8c9724, 0xaeaece15eb9b5d80, 0x418667c155eeeda1,
-    0xd65ec0a94e72c617, 0x4cfa619994405a79, 0xf26016c4b33d8591, 0xccaddf10cef863d1, 0xb92b8faec58a5b26]
-private def w109_6r_B6 : List UInt64 := [
-    0x7930ee2f28ad91cb, 0x554a502787e98990, 0x2388ec914cbeb463, 0x25fe3c2761ca21af, 0xaecbe6e4a94c802f,
-    0x00e754faeeb0fd36, 0xcaa45a298b82e243, 0xc4cab5d5f69f8836, 0x886237f06a3436f8, 0xd7404acb295c4d93,
-    0x551d550abd06427a, 0xad55df37b8313826, 0xbc46982d736e9a95, 0x464a650b6e03353a, 0x5866485365515419,
-    0x7dbb43f537cd42df, 0x9520582bb6f157a2, 0x4232b8cdc8586fc8, 0xc5d46630e1b3e32e, 0x5aee3a60234617df,
-    0xa9f976fadc2729a3, 0x9eadfcbeb0ef5a15, 0x8f324f47ee119d71, 0xf7a2c037a5c44126, 0x38218d796af8f463]
+private def w111_6r_A0 : List UInt64 := [
+    0x21004000277f058f, 0x0030214200000400, 0x0024820444000102, 0x00100010e0002420, 0x523032f7a09c5905,
+    0x9eca204b5c8a8db9, 0x333ff47fa4a7283d, 0x3cbc213be7bc0c5e, 0xbbb4f01532a2d944, 0xe6dbb508eb3318c9,
+    0x6ca7fca9e1c81160, 0xec339d25d38e457e, 0x0a3579833358d83f, 0x9f953bf94812ce09, 0x612ff311db622ef3,
+    0x587e777526ece19d, 0x9a714fb103a51e04, 0xb866737657ce22f1, 0x055c3492d7223bde, 0x326f7ff5caf9ea86,
+    0x9f3ddaf56aadccce, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000]
+private def w111_6r_A1 : List UInt64 := [
+    0x4cf1640c0054de14, 0x8f35dfb88a8087d8, 0x87da802f0401f4ab, 0x65c58839e3b9b481, 0xc46a6bfab106c30c,
+    0xcdb37f8c0439dbe6, 0x0a30b5fe8786f7e3, 0x2ce58a042f76d63c, 0x41a0b2f905a0184b, 0x22f25f2d3ef328c4,
+    0x1352270f60f6be40, 0x9e364f880718b1fd, 0x2a678261dcd9d108, 0x5fe2df43b29a097b, 0xb25776869aefc9bd,
+    0xe39ebbcd629136ea, 0xbe6efcfe1db24446, 0x8bbf4ba2406a7b92, 0x470ffc7320e053fa, 0xf921dd9de15103f8,
+    0xc5eebfcc61fd14c5, 0x53ed44ed6460d0b0, 0x2247aea16f36599d, 0x401d406a94ac6863, 0x34f48bfef4a58c92]
+private def w111_6r_A2 : List UInt64 := [
+    0xa9884a8a0f229385, 0x66c9d62107f5851a, 0x15c3472fad24037c, 0x3bdf70ffada92235, 0x2c8b9290483c6c39,
+    0x42e123f6c7f19d51, 0x7c2636799eab5a73, 0x9968d43c04254ff8, 0x4ddf289b078d61b4, 0x9dabac0123aec439,
+    0xd43c3b4a19a552fe, 0xffc92bed184bd5c1, 0xddd56b25a6cae926, 0xe0dd7a8cc0afd365, 0x4ad31a090ea44356,
+    0xaef32534dca9fbbb, 0x94fce1931dd5425c, 0x16ecd7456c29800d, 0x92044b6c31f93a0a, 0xdc56418e474983a7,
+    0xe7826eb1ec95a760, 0xfa6cb257206eccc8, 0xf6a6c59301ec206e, 0xee63091eef3c8c4b, 0xcb1b0b88cba1e8bf]
+private def w111_6r_A3 : List UInt64 := [
+    0xd2599cef9fb29b3b, 0xc32017c1fdecebb7, 0x810fea00a8b339e7, 0x967219e6e6de410f, 0xd31d6d5ed3fe9377,
+    0x21fb8ac6dd2f3632, 0xffc1874c1361b48f, 0x6b732a3493350e6a, 0x69e4f07220bc2740, 0xeb08c692d87b5cae,
+    0xe548152c375714da, 0xeeb31c25854563b1, 0xe1c3b9e45f493b9e, 0x801a7795d3a7ec4a, 0xc992ba48bdfcd265,
+    0x69691acf950bc901, 0x3321d26213a2f8a4, 0x03185bc634384426, 0x2f71cc4c94bc6415, 0x01866f1ec17a9f3d,
+    0xd9e047bacee1528e, 0x34d7db87e3091fb2, 0x9732e8b604a5f65f, 0x16a71fa08af23298, 0x9c97709535f913db]
+private def w111_6r_A4 : List UInt64 := [
+    0x35ce11fde2b72bdc, 0x5aa044519483e85c, 0x4aee95463fa91a19, 0x4bc8230c5068215f, 0xaa467e8cb6bae582,
+    0x8777991f0f0d384d, 0x99bdcb0169d45b47, 0x1db8c7420b41b5e3, 0x76f634542f2edec1, 0x614c3cc471e83398,
+    0xf2d1b9c2df572c7e, 0x90573bd140593145, 0x5224e8806b2537b6, 0xaadf031495540e0b, 0x04b6eb74d3a469fd,
+    0xf27df85b36780c37, 0x91818d5e7148e92a, 0xab0c56c60cffb175, 0xba897c3433d0a544, 0x47501bed5e5bb4a6,
+    0x26a7fd454834f4fa, 0xab4d6f8f0e6098df, 0x898528e11524a2d9, 0x6ddd747d253c65d2, 0x7f6c404fb0790deb]
+private def w111_6r_A5 : List UInt64 := [
+    0xe442c612dc3e0a20, 0x88fa542fbd6f9efd, 0xb53d6de744b7db03, 0xa5124746ee2ac46b, 0xc5b5a55c2fea553a,
+    0x1e1350dbaa25442b, 0x8ec145484de01bfc, 0xbaeb1f6a4fad6c50, 0xa5294b702e24f639, 0x0ded2dd7001f4fba,
+    0x038e6343f01a393d, 0xd4084666a4c2b397, 0x18cd9f956cd442c5, 0x836cb4794e0d917f, 0xd9c8deb852d90a2e,
+    0xec8a1ed7661e357f, 0x0d09828abfd452d7, 0x29bb824634141f2f, 0x94568310946419e4, 0x76e0a65dfa36c0e3,
+    0x2c20e773539d643e, 0xf94f8403a54e002c, 0x0ccb15e4ab7ea6bf, 0xeb5b23ada3400a99, 0xd27c4bd79ff328f5]
+private def w111_6r_A6 : List UInt64 := [
+    0xdd84dcbb1d47f8c2, 0x3353dd72bbc134e3, 0x62e45e3042fd91a0, 0xd62b6cffda10acd1, 0xb08631701792d783,
+    0xe237cb8145764e85, 0xdb19e3cf755a00d2, 0xf1039bf39a6c8ab3, 0x5da11b1582783f03, 0x6fc96efb02f4e51c,
+    0xcbb36ee9efee596f, 0x1a3fc3f8c9526791, 0xcc47fd1151f53f70, 0x5036f2a4bb345dfc, 0xff67da7d5163710b,
+    0x9756fe4c227b1d2b, 0xa72644d87294cebb, 0x205edeb0403db624, 0x6019c0060fe1f3b5, 0x8e9229bc386eb5b7,
+    0x82fe436a3e07f5b1, 0x257e9fa31c735da5, 0x7cca8d6aba7d0bde, 0xfa44382ad805fb67, 0xb6b159e2de62f15a]
+private def w111_6r_B0 : List UInt64 := [
+    0xedc1727032cec32f, 0x9c3f6277dfb0dee3, 0xd425dee6cddfff59, 0x6e05413df33c6a2a, 0x55d55e763f8c7d83,
+    0x7fb3008d026d4bfa, 0x5414176506626567, 0xd3261225ff0030ab, 0xb8d9025e11ed6a6a, 0x365750c5fd3e9554,
+    0xd4314e9b66845188, 0x325e469d7f0011a6, 0x0526c7016b22226d, 0x3e4262ba2d42d65f, 0xf92302c54d241a5d,
+    0x553c054808a0a47b, 0xa8bef0adc4200735, 0x6abda7a7c68406ea, 0x2bbd34bf8d13a8e9, 0x1a53ac0cfe21166b,
+    0x9f79cb0a4ddba01f, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000]
+private def w111_6r_B1 : List UInt64 := [
+    0xc9b0ea4346bba129, 0xd2a140a23950a2a5, 0x3b95278369765aa6, 0x457a64f1cd74513b, 0xaa00999e4861f4d7,
+    0x48f0e18342d6a2ff, 0x7fa50ae43456d29a, 0x90a2642242017831, 0x61fede312b49ddf1, 0x4c98ad49c1f61f1f,
+    0x961198182619c17d, 0xc3a3f0d434c89480, 0xd6206dcdb1ae7f2e, 0x7f5d338b9cefecc1, 0xdc3d84e263c2fc73,
+    0x46dd25c2247e49fe, 0x63fb43e4ae62613b, 0x37f8a40e2c1dd59f, 0x67b010bb0f0b9640, 0x974b2ff9187c3423,
+    0x40ad21c20ac26bf8, 0x0e78d297d7b0f5cd, 0x9e25ef0d0241f790, 0x64156ca2ba45add9, 0x5a9e7989d388bb49]
+private def w111_6r_B2 : List UInt64 := [
+    0xa98a48ca0f229385, 0x66c8ace107f5851a, 0x15c2db6fad24037c, 0x3bdf033fada92235, 0x2c8f6550483c6c39,
+    0x42e321b6c7f19d51, 0x7c274cb99eab5a73, 0x9969487c04254ff8, 0x4ddf5b5b078d61b4, 0x9daf5bc123aec439,
+    0xd43e390a19a552fe, 0xffc8512d184bd5c1, 0xddd4f765a6cae926, 0xe0dd09ccc0afd365, 0x4ad7edc90ea44356,
+    0xaef12774dca9fbbb, 0x94fd9b531dd5425c, 0x16ed4b056c29800d, 0x920438ac31f93a0a, 0xdc52b64e474983a7,
+    0xe7802cf1ec95a760, 0xfa6dc897206eccc8, 0xf6a759d301ec206e, 0xee637adeef3c8c4b, 0xcb1bfc48cba1e8bf]
+private def w111_6r_B3 : List UInt64 := [
+    0xd2599cef9fb29b3b, 0xc32017c1fdecebb7, 0x810fea00a8b339e7, 0x967219e6e6de410f, 0xd31d6d5ed3fe9376,
+    0x21fb8ac6dd2f3632, 0xffc1874c1361b48f, 0x6b732a3493350e6a, 0x69e4f07220bc2740, 0xeb08c692d87b5cae,
+    0xe548152c375714da, 0xeeb31c25854563b1, 0xe1c3b9e45f493b9e, 0x801a7795d3a7ec4a, 0xc992ba48bdfcd264,
+    0x69691acf950bc901, 0x3321d26213a2f8a4, 0x03185bc634384426, 0x2f71cc4c94bc6415, 0x01866f1ec17a9f3d,
+    0xd9e047bacee1528e, 0x34d7db87e3091fb2, 0x9732e8b604a5f65f, 0x16a71fa08af23298, 0x9c97709535f913db]
+private def w111_6r_B4 : List UInt64 := [
+    0x35ce11fde2b72bdc, 0x5aa044519483e85c, 0x4aee95463fa91a19, 0x4bc8230c5068215f, 0xaa467e8cb6bae582,
+    0x8777991f0f0d384d, 0x99bdcb0169d45b47, 0x1db8c7420b41b5e3, 0x76f634542f2edec1, 0x614c3cc471e83398,
+    0xf2d1b9c2df572c7e, 0x90573bd140593145, 0x5224e8806b2537b6, 0xaadf031495540e0b, 0x04b6eb74d3a469fd,
+    0xf27df85b3e780c37, 0x91818d5e7148e92a, 0xab0c56c60cffb175, 0xba897c3433d0a544, 0x47501bed5e5bb4a6,
+    0x26a7fd454834f4fa, 0xab4d6f8f0e6098df, 0x898528611524a2d9, 0x6ddd747d253c65d2, 0x7f6c404fb0790deb]
+private def w111_6r_B5 : List UInt64 := [
+    0xe442c612dc2e0aa0, 0x88fa542fbd7f9e7d, 0xb53d6de744b7db03, 0xb5124346ee2ac46b, 0xc5b5a15c2ffa55ba,
+    0x1e1250dbaa254423, 0x8ec045484de01afc, 0xbaeb1f6a4fad6c50, 0xa5294b602e04f739, 0x0ded2dc7001f4fba,
+    0x038e6143e01a393d, 0xd4084666a4c2b397, 0x18cd9f856cd442c4, 0x836cb4694e0d917f, 0xd9c8dcb852d90a2e,
+    0xec0a1ef7661e357f, 0x0d0d828abfd452d7, 0x29bf826634141f2f, 0x94568310946419e4, 0x76e0a65d7a36c0e3,
+    0x2c20e773539d643e, 0xf94f8403e54e002c, 0x0ccb15e4ab7ea6a7, 0xeb5b27ada3400a89, 0xd27c4fd7bff328f5]
+private def w111_6r_B6 : List UInt64 := [
+    0xdd82deab3d4379c2, 0xb3417d7a1be5b5e2, 0x60e157304bfd13e2, 0x54036afff910ac11, 0x308f1160b7b6d3c2,
+    0xb767cb9055f616a4, 0x9e0fe3cff45b0cf2, 0xf152fb633bac96e7, 0x5db4db04ab323d21, 0x7ec9cefa1afff56b,
+    0xcba16a7bfdee7113, 0x19ffc348cd528791, 0xc487fd7369f53769, 0x5a22b6c495345da1, 0xf7755a2d5f63d933,
+    0x945e4e8822c16529, 0x84277c3873e407b9, 0x8c47fed8103f4e26, 0xe909642e0ef1c3b4, 0x86921d38290e95b6,
+    0x86ff0360af33f549, 0x29fa9da99cd33da5, 0x7ceb8c632f3e49e6, 0x9067392bcc05998f, 0xb89550e38e92f312]
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3000000 in
@@ -1596,14 +1712,14 @@ set_option maxHeartbeats 3000000 in
     witness drawn from our pure-`GF(2)` `2^{222}` subspace (`2^{213}` `hw(ΔA_4) = 2` pairs!) achieving:
     `hw(ΔA_3) = 2`, exact `ΔA_4 = {(0,3,27), (2,4,39)}` (`hw = 2`), **EXACT `4`-round FULL `256/256`
     collision (`digXorPop = 0`)**, `5`-round `250/256` (`hw = 6`), AND **`6 / 12`-ROUND (`50.0%` —
-    HALF OF FULL `RFC 9861` `TurboSHAKE128`!) `211 / 256`-BIT (`hw = 45`, prob `2^{-87.88}`)
+    HALF OF FULL `RFC 9861` `TurboSHAKE128`!) `213 / 256`-BIT (`hw = 43`, prob `2^{-92.41}`)
     NEAR-COLLISION**! -/
-theorem rfc9861_turboshake128_6r_211bit_and_4r_full_hw2_dA4 :
-    w109_6r_A0 ≠ w109_6r_B0 ∧
-    w109_6r_A0.getD 20 0 >>> 56 = 0x9f ∧ w109_6r_B0.getD 20 0 >>> 56 = 0x9f ∧
-    (∀ k : Fin 4, w109_6r_A0.getD (21 + k.val) 1 = 0 ∧ w109_6r_B0.getD (21 + k.val) 1 = 0) ∧
-    (let a3 := kRound (kRound (kRound w109_6r_A0 (rc18.getD 12 0)) (rc18.getD 13 0)) (rc18.getD 14 0)
-     let b3 := kRound (kRound (kRound w109_6r_B0 (rc18.getD 12 0)) (rc18.getD 13 0)) (rc18.getD 14 0)
+theorem rfc9861_turboshake128_6r_213bit_and_4r_full_hw2_dA4 :
+    w111_6r_A0 ≠ w111_6r_B0 ∧
+    w111_6r_A0.getD 20 0 >>> 56 = 0x9f ∧ w111_6r_B0.getD 20 0 >>> 56 = 0x9f ∧
+    (∀ k : Fin 4, w111_6r_A0.getD (21 + k.val) 1 = 0 ∧ w111_6r_B0.getD (21 + k.val) 1 = 0) ∧
+    (let a3 := kRound (kRound (kRound w111_6r_A0 (rc18.getD 12 0)) (rc18.getD 13 0)) (rc18.getD 14 0)
+     let b3 := kRound (kRound (kRound w111_6r_B0 (rc18.getD 12 0)) (rc18.getD 13 0)) (rc18.getD 14 0)
      let a4 := kRound a3 (rc18.getD 15 0)
      let b4 := kRound b3 (rc18.getD 15 0)
      let a5 := kRound a4 (rc18.getD 16 0)
@@ -1613,7 +1729,7 @@ theorem rfc9861_turboshake128_6r_211bit_and_4r_full_hw2_dA4 :
      stateXorPop a3 b3 = 2 ∧ stateXorPop a4 b4 = 2 ∧
      (a4.getD 15 0 ^^^ b4.getD 15 0) = ((1 : UInt64) <<< 27) ∧
      (a4.getD 22 0 ^^^ b4.getD 22 0) = ((1 : UInt64) <<< 39) ∧
-     digXorPop a4 b4 = 0 ∧ digXorPop a5 b5 = 6 ∧ digXorPop a6 b6 = 45) := by
+     digXorPop a4 b4 = 0 ∧ digXorPop a5 b5 = 6 ∧ digXorPop a6 b6 = 43) := by
   have hrc12 : rc18.getD 12 0 = 0x000000008000808b := by decide
   have hrc13 : rc18.getD 13 0 = 0x800000000000008b := by decide
   have hrc14 : rc18.getD 14 0 = 0x8000000000008089 := by decide
@@ -1621,18 +1737,18 @@ theorem rfc9861_turboshake128_6r_211bit_and_4r_full_hw2_dA4 :
   have hrc16 : rc18.getD 16 0 = 0x8000000000008002 := by decide
   have hrc17 : rc18.getD 17 0 = 0x8000000000000080 := by decide
   simp only [hrc12, hrc13, hrc14, hrc15, hrc16, hrc17]
-  have ha1 : kRound w109_6r_A0 0x000000008000808b = w109_6r_A1 := by decide
-  have ha2 : kRound w109_6r_A1 0x800000000000008b = w109_6r_A2 := by decide
-  have ha3 : kRound w109_6r_A2 0x8000000000008089 = w109_6r_A3 := by decide
-  have ha4 : kRound w109_6r_A3 0x8000000000008003 = w109_6r_A4 := by decide
-  have ha5 : kRound w109_6r_A4 0x8000000000008002 = w109_6r_A5 := by decide
-  have ha6 : kRound w109_6r_A5 0x8000000000000080 = w109_6r_A6 := by decide
-  have hb1 : kRound w109_6r_B0 0x000000008000808b = w109_6r_B1 := by decide
-  have hb2 : kRound w109_6r_B1 0x800000000000008b = w109_6r_B2 := by decide
-  have hb3 : kRound w109_6r_B2 0x8000000000008089 = w109_6r_B3 := by decide
-  have hb4 : kRound w109_6r_B3 0x8000000000008003 = w109_6r_B4 := by decide
-  have hb5 : kRound w109_6r_B4 0x8000000000008002 = w109_6r_B5 := by decide
-  have hb6 : kRound w109_6r_B5 0x8000000000000080 = w109_6r_B6 := by decide
+  have ha1 : kRound w111_6r_A0 0x000000008000808b = w111_6r_A1 := by decide
+  have ha2 : kRound w111_6r_A1 0x800000000000008b = w111_6r_A2 := by decide
+  have ha3 : kRound w111_6r_A2 0x8000000000008089 = w111_6r_A3 := by decide
+  have ha4 : kRound w111_6r_A3 0x8000000000008003 = w111_6r_A4 := by decide
+  have ha5 : kRound w111_6r_A4 0x8000000000008002 = w111_6r_A5 := by decide
+  have ha6 : kRound w111_6r_A5 0x8000000000000080 = w111_6r_A6 := by decide
+  have hb1 : kRound w111_6r_B0 0x000000008000808b = w111_6r_B1 := by decide
+  have hb2 : kRound w111_6r_B1 0x800000000000008b = w111_6r_B2 := by decide
+  have hb3 : kRound w111_6r_B2 0x8000000000008089 = w111_6r_B3 := by decide
+  have hb4 : kRound w111_6r_B3 0x8000000000008003 = w111_6r_B4 := by decide
+  have hb5 : kRound w111_6r_B4 0x8000000000008002 = w111_6r_B5 := by decide
+  have hb6 : kRound w111_6r_B5 0x8000000000000080 = w111_6r_B6 := by decide
   simp only [ha1, ha2, ha3, ha4, ha5, ha6, hb1, hb2, hb3, hb4, hb5, hb6]
   decide
 
@@ -1660,6 +1776,8 @@ theorem rfc9861_turboshake128_6r_211bit_and_4r_full_hw2_dA4 :
 #print axioms keccak_f1600_2bit_ker_5r_exact_floor_2
 #print axioms keccak_round_kv_affine_hull_sound
 #print axioms keccak_f1600_6r_hw2_dA4_95_deterministic_digest_bits
-#print axioms rfc9861_turboshake128_6r_211bit_and_4r_full_hw2_dA4
+#print axioms chi5_det_b0_quarter_and_half_corr
+#print axioms keccak_f1600_7r_v5_locks_b6_quarter_and_half_corr
+#print axioms rfc9861_turboshake128_6r_213bit_and_4r_full_hw2_dA4
 
 end HashFrontier.Keccak

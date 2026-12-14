@@ -579,17 +579,20 @@ theorem sha256_domino_6step_and_dw26_exact :
   decide
 
 set_option maxHeartbeats 2000000 in
-/-- WAVE 89/90 WORLD-RECORD THEOREM: Kernel-verified concrete REAL OFFICIAL FIXED-IV `24`-step (`37.5%`)
-    full `256/256`-bit FIPS 180-4 `SHA-256` collision (`H24 = 6b1c32c6...edb511bd`, member of a `2^{128}`
-    `O(1)` family with `dW[26]=0` and a `2^{192}` general `24`-step family!) with `10 / 11` expanded words
-    `W[16..23], W[25], W[26]` matching bit-exact AND simultaneous `25`-step `236/256`-bit (`hw = 20`)! -/
+/-- WAVE 89/90/112 WORLD-RECORD THEOREM: Kernel-verified concrete REAL OFFICIAL FIXED-IV `24`-step (`37.5%`)
+    full `256/256`-bit FIPS 180-4 `SHA-256` collision (`H24 = 6b1c32c6...edb511bd`, member of a `2^{64}`
+    `5`-zero-word sub-family & `2^{192}` general `24`-step family!) with **`13 / 17` zero expanded words
+    `W[16..23], W[25], W[26], W[28], W[30], W[32]`** matching bit-exact AND simultaneous `25`-step
+    `236/256`-bit (`hw = 20`)! -/
 theorem sha256_24step_full_collision_and_dw25_dw26_zero :
     M1_24 ≠ M2_24 ∧
     sha256_nr 24 M1_24 = H24_256 ∧ sha256_nr 24 M2_24 = H24_256 ∧
-    (let w1 := expand32Aux M1_24 11
-     let w2 := expand32Aux M2_24 11
+    (let w1 := expand32Aux M1_24 17
+     let w2 := expand32Aux M2_24 17
      (∀ i : Fin 8, w1.getD (16 + i.val) 0 = w2.getD (16 + i.val) 0) ∧
-     w1.getD 25 0 = w2.getD 25 0 ∧ w1.getD 26 0 = w2.getD 26 0) ∧
+     w1.getD 25 0 = w2.getD 25 0 ∧ w1.getD 26 0 = w2.getD 26 0 ∧
+     w1.getD 28 0 = w2.getD 28 0 ∧ w1.getD 30 0 = w2.getD 30 0 ∧
+     w1.getD 32 0 = w2.getD 32 0) ∧
     xorPop256 (sha256_nr 25 M1_24) (sha256_nr 25 M2_24) = 20 := by
   decide
 

@@ -3,7 +3,8 @@
   "lean4_modules": [
     "proofs/Sha3R6.lean",
     "proofs/Chi5DerivativeLinearization.lean",
-    "proofs/KeccakMagicLane.lean"
+    "proofs/KeccakMagicLane.lean",
+    "proofs/DifflenBlake3AndKeccakSym.lean"
   ],
   "exact_theorems": {
     "chi5_valid_row0_patterns_for_digest_zero": [
@@ -59,6 +60,17 @@
     }
   ],
   "concrete_witnesses": {
+    "turboshake128_1blk_100pct_sym_a2_witness": {
+      "length_bytes": 167,
+      "padding": "RFC 9861 TurboSHAKE128 (byte 167 = 0x9F)",
+      "a2_sym_lanes": "25/25 (100% 32-bit half-lane symmetric, annihilating both RC[0] & RC[1]!)",
+      "dig_asym_by_round_1_to_6": [47, 0, 5, 18, 67, 57],
+      "sat_boundaries": "R=1 SYM UNSAT (0.10s); R=2 SYM SAT (17.11s); SYM A_2 + DIG_SYM R=3,4 UNSAT (0.04-0.06s)",
+      "lean4_theorems": [
+        "HashFrontier.DifflenBlake3AndKeccakSym.keccak_theta_rho_pi_chi_preserves_halflane_sym",
+        "HashFrontier.DifflenBlake3AndKeccakSym.turboshake128_1blk_100pct_sym_a2_witness"
+      ]
+    },
     "unique_zero_diagonal_6bit_rhocycle_cyc0": [
       [
         2,

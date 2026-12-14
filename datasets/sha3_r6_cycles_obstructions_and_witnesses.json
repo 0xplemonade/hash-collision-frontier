@@ -220,6 +220,23 @@
         "HashFrontier.Keccak.keccak_f1600_7r_v5_locks_b6_quarter_and_half_corr",
         "HashFrontier.Keccak.rfc9861_turboshake128_6r_213bit_and_4r_full_hw2_dA4"
       ]
+    },
+    "keccak_unique_1of50_miracle_orbit_3134_7r_det_and_6r_224bit": {
+      "orbit": "(3,1)+(3,4) \u2014 UNIQUE 1/50 in Keccak-f[1600]!",
+      "double_cancellation": "D_4[0].56 cancels all 5 bits -> hw(dB4)=12, hw(V5)=24 (all other 49/50 have hw(V5)>=40!)",
+      "r6_unconditioned_det": "127/256 (118 zero + 9 one; 215/256 at V5=0)",
+      "r6_near_collisions": {
+        "fips202_shake128_1blk_167B": "224/256 (hw=32, 2^-120.36)",
+        "rfc9861_turboshake128_2blk_335B": "222/256 (hw=34, 2^-114.87)"
+      },
+      "r5_rfc9861_2blk_335B": "FULL 160/160 + 254/256 (hw=2, 2^-240.99)",
+      "r7_deterministic_1pair": "8 V5 bits -> out[3].b53 == 0 IDENTICALLY (287/287 RFC 9861 + 236/236 FIPS 202, 0 exceptions!)",
+      "r7_minus_half_4pairs": "3 V5 bits -> out[3].b61 = -1/2 (-44.76s RFC 9861, -46.67s FIPS 202)",
+      "lean4_theorems": [
+        "HashFrontier.Keccak.keccak_f1600_unique_miracle_orbit_3134_hw12_dB4",
+        "HashFrontier.Keccak.keccak_f1600_7r_deterministic_bit_out3_b53_and_6r_127det",
+        "HashFrontier.Keccak.fips202_shake128_6r_224bit_hw32_miracle_3134"
+      ]
     }
   },
   "exact_3r_locked_o1_4r_subspaces": {

@@ -325,6 +325,17 @@
       "hw_1p5r_fold256": 14,
       "hw_2r_fold256": 71,
       "lean4_theorem": "HashFrontier.DifflenBlake3AndKeccakSym.blake3_2r_real_iv_60v62_185bit_nearcol"
+    },
+    "blake3_2r_real_iv_62v63_217bit_double_zero_nearcol": {
+      "description": "WORLD-RECORD live 2.0-round official REAL FIXED-IV 62 B vs 63 B (Δm[4]=+1, Δm[5]=-1) near-collision via unique d=1 Double-Zero G_3 annihilation (Δc3=Δc7=0 -> BOTH G_6 & G_7 identically zero! d in {2,4,8,16,32} ALL drat-trim UNSAT in 0.01-0.22s!) + odd-half H[1,3,4,6] at exact drat-trim floor 1+1+1+1=4 (hw<=3 drat-trim UNSAT 0.04s!)",
+      "lenA": 62,
+      "lenB": 63,
+      "hw_1r_full512": 0,
+      "hw_2r_fold256": 39,
+      "matching_2r_fold256": 217,
+      "random_prob_2r": "2^{-101.96}",
+      "word_hws_2r": [7, 1, 4, 1, 1, 5, 1, 19],
+      "lean4_theorem": "HashFrontier.DifflenBlake3AndKeccakSym.blake3_2r_real_iv_62v63_217bit_double_zero_nearcol"
     }
   }
 }

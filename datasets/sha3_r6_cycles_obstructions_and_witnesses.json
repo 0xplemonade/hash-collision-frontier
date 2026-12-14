@@ -168,6 +168,27 @@
       "matching_bits_5r": 249,
       "random_prob_5r": "2^{-212.38}",
       "lean4_theorem": "HashFrontier.DifflenBlake3AndKeccakSym.turboshake128_5r_249bit_near_collision"
+    },
+    "two_block_arbitrary_c1_100pct_sym_a2_witnesses": {
+      "sha3_256": {
+        "block1_rounds": 6,
+        "capAsym_C1": "131/256",
+        "sat_s": 1.68,
+        "a2_asym": "0/800",
+        "dig_asym_A3": 5,
+        "dig_asym_A4": 17,
+        "lean4_theorem": "HashFrontier.DifflenBlake3AndKeccakSym.sha3_256_2blk_arbitrary_c1_100pct_sym_a2_witness"
+      },
+      "turboshake128": {
+        "block1_rounds": 5,
+        "capAsym_C1": "71/128",
+        "sat_s": 0.46,
+        "a2_asym": "0/800",
+        "dig_asym_A3": 5,
+        "dig_asym_A4": 24,
+        "est_affine_dim_per_block1": 139,
+        "lean4_theorem": "HashFrontier.DifflenBlake3AndKeccakSym.turboshake128_2blk_arbitrary_c1_100pct_sym_a2_witness"
+      }
     }
   },
   "exact_3r_locked_o1_4r_subspaces": {

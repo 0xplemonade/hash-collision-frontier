@@ -226,8 +226,67 @@ def self_test():
                 else: assert ok and cnt[c] == (256 >> w)
     print("[SELF-TEST PASS] Official BLAKE3(\"\") KAT (0xb94913af) + 4,096/4,096 exact Lipmaa-Moriai xdp^+ verified!")
 
+def run_concrete_g_audit(mode, delta, max_hw, solver=None, drat_out=None, drat_trim=None, tlim=60):
+    """Exact bit-level concrete-pair SAT & drat-trim certifier for BLAKE3 G-function barriers:
+      - mode='g-fold-floor': tests whether G(a,b,c,d,mx,my) vs G(a,b,c,d,mx+delta,my) can have
+        folded XOR weight hw((a'^c')^(a^c)) + hw((b'^d')^(b^d)) <= max_hw!
+        (Proves MSB delta=0x80000000 has exact floor hw=4 [hw<=3 drat-trim UNSAT], vs non-MSB +1 hw=0 SAT!)
+      - mode='double-zero-c3c7': tests whether G(a,b,c,d,mx,my) vs G(a,b,c,d,mx+delta,my) admits
+        simultaneous Δa = Δb = 0 (Δc3 = Δc7 = 0 in R1_Col G_3)!
+        (Proves d=1 SAT vs d in {2,4,8,16,32} ALL drat-trim UNSAT!)"""
+    cnf = CNF()
+    a, b, c, d, mx, my = [cnf.vec(32) for _ in range(6)]
+    const_w = lambda v: [cnf.T if ((v >> i) & 1) else cnf.F for i in range(32)]
+    def and2(u, v):
+        if u == cnf.F or v == cnf.F: return cnf.F
+        if u == cnf.T: return v
+        if v == cnf.T: return u
+        if u == v: return u
+        if u == -v: return cnf.F
+        o = cnf.new(); cnf.cl.extend([[-o, u], [-o, v], [o, -u, -v]]); return o
+    def add_w(A, B):
+        S, cy = [], cnf.F
+        for i in range(32):
+            x = cnf.xor2(A[i], B[i]); S.append(cnf.xor2(x, cy))
+            if i < 31: cy = -and2(-and2(A[i], B[i]), -and2(cy, x))
+        return S
+    def ror_w(A, r): return A[r:] + A[:r]
+    def g_cnf(aa, bb, cc, dd, x, y):
+        aa = add_w(add_w(aa, bb), x); dd = ror_w([cnf.xor2(dd[i], aa[i]) for i in range(32)], 16)
+        cc = add_w(cc, dd);           bb = ror_w([cnf.xor2(bb[i], cc[i]) for i in range(32)], 12)
+        aa = add_w(add_w(aa, bb), y); dd = ror_w([cnf.xor2(dd[i], aa[i]) for i in range(32)], 8)
+        cc = add_w(cc, dd);           bb = ror_w([cnf.xor2(bb[i], cc[i]) for i in range(32)], 7)
+        return aa, bb, cc, dd
+    o1 = g_cnf(a, b, c, d, mx, my)
+    o2 = g_cnf(a, b, c, d, add_w(mx, const_w(delta & 0xFFFFFFFF)), my)
+    if mode == "g-fold-floor":
+        f1 = [cnf.xor2(cnf.xor2(o1[0][i], o1[2][i]), cnf.xor2(o2[0][i], o2[2][i])) for i in range(32)]
+        f2 = [cnf.xor2(cnf.xor2(o1[1][i], o1[3][i]), cnf.xor2(o2[1][i], o2[3][i])) for i in range(32)]
+        cnf.at_most_k([l for l in (f1 + f2) if l != cnf.F], max_hw)
+    elif mode == "double-zero-c3c7":
+        for i in range(32):
+            cnf.cl.extend([[-o1[0][i], o2[0][i]], [o1[0][i], -o2[0][i]]])
+            cnf.cl.extend([[-o1[1][i], o2[1][i]], [o1[1][i], -o2[1][i]]])
+    sb = find_bin(solver, ["kissat", "cadical"])
+    if not sb: raise SystemExit("Need kissat or cadical in PATH")
+    with tempfile.NamedTemporaryFile("w", suffix=".cnf", delete=False) as tf:
+        fn = tf.name; tf.write(f"p cnf {cnf.nv} {len(cnf.cl)}\n")
+        for cl in cnf.cl: tf.write(" ".join(map(str, cl)) + " 0\n")
+    cmd = [sb, "-q", f"--time={tlim}", fn] if "kissat" in os.path.basename(sb) else [sb, fn]
+    if drat_out: cmd.append(drat_out)
+    t0 = time.time(); res = subprocess.run(cmd, capture_output=True, text=True); dt = time.time() - t0
+    status = "SAT" if res.returncode == 10 else ("UNSAT" if res.returncode == 20 else f"RC={res.returncode}")
+    print(f"[BLAKE3 {mode} delta=0x{delta:08x} hw<={max_hw}] {status} in {dt:.2f}s ({cnf.nv} vars, {len(cnf.cl)} cls)")
+    if status == "UNSAT" and drat_out:
+        dt_bin = find_bin(drat_trim, ["drat-trim"])
+        if dt_bin:
+            vr = subprocess.run([dt_bin, fn, drat_out], capture_output=True, text=True)
+            print(f"  [drat-trim] {'s VERIFIED!' if 's VERIFIED' in vr.stdout else 'FAILED!'}")
+    os.unlink(fn)
+    return status
+
 def main():
-    ap = argparse.ArgumentParser(description="Exact Lipmaa-Moriai xdp^+ SAT Solver & drat-trim Certifier for BLAKE3 & BLAKE2s")
+    ap = argparse.ArgumentParser(description="Exact Lipmaa-Moriai xdp^+ & Concrete-Pair G-Barrier SAT Solver + drat-trim Certifier for BLAKE3 & BLAKE2s")
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("--cipher", choices=["blake3", "blake2s"], default="blake3")
     ap.add_argument("--half-rounds", type=int, default=6)
@@ -237,12 +296,19 @@ def main():
     ap.add_argument("--msb-only", action="store_true")
     ap.add_argument("--free-r0", action="store_true")
     ap.add_argument("--max-w", type=int, default=None, help="Weight cap (-1 for W=inf)")
+    ap.add_argument("--g-audit", choices=["g-fold-floor", "double-zero-c3c7"], default=None,
+                    help="Exact concrete-pair single-G barrier audit (drat-trim certifiable!)")
+    ap.add_argument("--delta", default="0x80000000", help="Modular Δmx for --g-audit (e.g. 0x80000000 or 1 or 2)")
+    ap.add_argument("--max-hw", type=int, default=3, help="Folded Hamming-weight cap for --g-audit g-fold-floor")
     ap.add_argument("--solver", default=None)
     ap.add_argument("--drat-out", default=None)
     ap.add_argument("--drat-trim", default=None)
     ap.add_argument("--tlim", type=int, default=120)
     args = ap.parse_args()
     if args.self_test: self_test()
+    if args.g_audit:
+        run_concrete_g_audit(args.g_audit, int(args.delta, 0), args.max_hw,
+                             args.solver, args.drat_out, args.drat_trim, args.tlim)
     if args.max_w is not None:
         aw = set(map(int, args.active_words.split(","))) if args.active_words else None
         run_sat(args.cipher, args.half_rounds, args.iv, args.target, aw, args.msb_only,

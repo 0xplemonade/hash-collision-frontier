@@ -13,7 +13,7 @@
     "universal_sha2_local_collision_min_span": {
       "L_min": 9,
       "scope": "ALL bit widths w and ALL SHA-2-architecture functions (SHA-256, SHA-512, SHA-224, SHA-384)",
-      "lean4_theorem": "Wave76Sha2Lmin9AndSha512.sha2_all_width_no_lc_le_8",
+      "lean4_theorem": "HashFrontier.Sha2.sha2_all_width_no_lc_le_8",
       "sha256_unique_hw2_s0_fixed_point": {
         "W3": "0x2aadffff",
         "DELTA": "0x00040001"
@@ -186,21 +186,55 @@
     },
     "sha256_24step_O1_full_collision_and_dw25_dw26_zero": {
       "description": "WORLD-RECORD live 24-step (37.5%) real official fixed-IV full 256/256-bit FIPS 180-4 SHA-256 collision (2^192 general O(1) family; 2^128 O(1) family with dW[16..23]=0, dW[25]=0, dW[26]=0 via closed-form W[10] & MITM W[11]!), yielding exact -1.000000 at 32/64-step (50.0%) and fresh-seed confirmed 540.95 sigma (~227 unfiltered pairs, 2^-3.92, 15/32 bits, neg ctrl 1.71 sigma) at 33/64-step (51.6%)!",
-      "M1_hex": ["de9d5ca5","d50fcdbc","bca765d9","7dcc0500","41994658","abfe99a0","42a4664d","65d141fd","9b7bf149","e6e36585","15513a7e","a4ffc092","81675904","521d8d58","fe9d7c5c","796c2048"],
-      "M2_hex": ["de9d5ca5","d50fcdbc","bca765d9","80540600","fbed6851","16147c15","30da5559","4b8920fb","a010cc58","e6e36585","15513a7e","a277bf92","81675904","521d8d58","fe9d7c5c","796c2048"],
+      "M1_hex": [
+        "de9d5ca5",
+        "d50fcdbc",
+        "bca765d9",
+        "7dcc0500",
+        "41994658",
+        "abfe99a0",
+        "42a4664d",
+        "65d141fd",
+        "9b7bf149",
+        "e6e36585",
+        "15513a7e",
+        "a4ffc092",
+        "81675904",
+        "521d8d58",
+        "fe9d7c5c",
+        "796c2048"
+      ],
+      "M2_hex": [
+        "de9d5ca5",
+        "d50fcdbc",
+        "bca765d9",
+        "80540600",
+        "fbed6851",
+        "16147c15",
+        "30da5559",
+        "4b8920fb",
+        "a010cc58",
+        "e6e36585",
+        "15513a7e",
+        "a277bf92",
+        "81675904",
+        "521d8d58",
+        "fe9d7c5c",
+        "796c2048"
+      ],
       "H24_hex": "6b1c32c6d3e38174c22b8b0dd94a115c4070f675a2af6edb8ef0e965edb511bd",
       "hw_25step": 20,
       "matching_25step": 236,
       "lean4_theorems": [
-        "HashFrontier.Sha256R39R40.sha256_domino_6step_and_dw26_exact",
-        "HashFrontier.Sha256R39R40.sha256_24step_full_collision_and_dw25_dw26_zero",
-        "Wave76Sha2Lmin9AndSha512.sha2_all_width_w3_11_auto_dw25_zero",
-        "Wave76Sha2Lmin9AndSha512.sha2_all_width_w24_linear_in_w10",
-        "Wave76Sha2Lmin9AndSha512.sha2_s0_fixed_point_tz_lt_max_rot",
-        "Wave76Sha2Lmin9AndSha512.sha512_s0_fixed_point_no_tz_ge_8",
-        "Wave76Sha2Lmin9AndSha512.sha256_s0_fixed_point_no_tz_ge_18",
-        "Wave76Sha2Lmin9AndSha512.sha512_21step_full_and_22step_502bit_nearcol",
-        "Wave76Sha2Lmin9AndSha512.sha512_21step_full_collision_and_dw23_dw25_zero"
+        "HashFrontier.Sha2.sha256_domino_6step_and_dw26_exact",
+        "HashFrontier.Sha2.sha256_24step_full_collision_and_dw25_dw26_zero",
+        "HashFrontier.Sha2.sha2_all_width_w3_11_auto_dw25_zero",
+        "HashFrontier.Sha2.sha2_all_width_w24_linear_in_w10",
+        "HashFrontier.Sha2.sha2_s0_fixed_point_tz_lt_max_rot",
+        "HashFrontier.Sha2.sha512_s0_fixed_point_no_tz_ge_8",
+        "HashFrontier.Sha2.sha256_s0_fixed_point_no_tz_ge_18",
+        "HashFrontier.Sha2.sha512_21step_full_and_22step_502bit_nearcol",
+        "HashFrontier.Sha2.sha512_21step_full_collision_and_dw23_dw25_zero"
       ],
       "wave95_sha512_records": {
         "max_s0_fp_tz": 7,
@@ -210,13 +244,13 @@
         "nearcol_22step_random_prob_log2": -443.89,
         "distinguisher_29step_corr": 1.0,
         "distinguisher_30step_corr": -0.901709,
-        "distinguisher_30step_sigma": 1846.70,
+        "distinguisher_30step_sigma": 1846.7,
         "distinguisher_31step_fresh_sigma": 19.98,
         "distinguisher_31step_combined_sigma": 22.55,
         "distinguisher_31step_bit": "a_24.b47"
       }
     },
-    "sha512_21step_full_512bit_collision_and_22step_480bit_nearcol": {
+    "sha512_21step_full_and_22step_502bit_nearcol": {
       "M1_hex": [
         "c9acad70c7ec481b",
         "b7ff8d81f64f8e02",
@@ -256,7 +290,7 @@
       "hw_21": 0,
       "hw_22": 32,
       "matching_bits_22": 480,
-      "lean4_theorem": "Wave76Sha2Lmin9AndSha512.sha512_21step_full_512bit_collision_and_22step_480bit_nearcol"
+      "lean4_theorem": "HashFrontier.Sha2.sha512_21step_full_and_22step_502bit_nearcol"
     }
   },
   "lean4_modules": [

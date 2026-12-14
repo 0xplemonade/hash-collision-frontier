@@ -4,6 +4,8 @@ BLAKE3-r3	colskip_8_11_W28	UNSAT	s VERIFIED	13.40	python3 tools/blake3_arx_sat.p
 BLAKE3-r3	colskip_4w_W20	UNSAT	s VERIFIED	8.16	python3 tools/blake3_arx_sat.py --cipher blake3 --half-rounds 6 --iv fixed --target folded --active-words 8,9,11,15 --max-w 20 --drat-out /tmp/b3_4w_w20.drat
 BLAKE3-r3	r2col_msb_freeR0_W128	UNSAT	s VERIFIED	9.03	python3 tools/blake3_arx_sat.py --cipher blake3 --half-rounds 5 --iv fixed --target full --active-words 2,3,4,7,10,12,13,14 --msb-only --free-r0 --max-w 128 --drat-out /tmp/b3_r2c_w128.drat
 BLAKE2s-r3	r2col_msb_freeR0_W128	UNSAT	s VERIFIED	8.98	python3 tools/blake3_arx_sat.py --cipher blake2s --half-rounds 5 --iv fixed --target full --active-words 0,2,5,8,11,12,13,15 --msb-only --free-r0 --max-w 128 --drat-out /tmp/b2s_r2c_w128.drat
+BLAKE3-r3	single_G_msb_fold_hw3	UNSAT	s VERIFIED	1.02	python3 tools/blake3_arx_sat.py --g-audit g-fold-floor --delta 0x80000000 --max-hw 3 --drat-out /tmp/b3_msb3.drat
+BLAKE3-r3	single_G_c3c7_d2_impossible	UNSAT	s VERIFIED	0.10	python3 tools/blake3_arx_sat.py --g-audit double-zero-c3c7 --delta 2 --drat-out /tmp/b3_dz2.drat
 SHA256-r39	s16_q13_NAF2	UNSAT	s VERIFIED	1.63	python3 tools/sha2_naf_schedule_sat.py --arch sha256 --rounds 39 --quiet-start 16 --quiet-len 13 --max-naf 2 --drat-out /tmp/s256_r39_t2.drat
 SHA256-r40	s17_q15_NAF5	UNSAT	s VERIFIED	19.24	python3 tools/sha2_naf_schedule_sat.py --arch sha256 --rounds 40 --quiet-start 17 --quiet-len 15 --max-naf 5 --drat-out /tmp/s256_r40_s17_t5.drat
 SHA256-r40	s18_q14_NAF5	UNSAT	s VERIFIED	30.81	python3 tools/sha2_naf_schedule_sat.py --arch sha256 --rounds 40 --quiet-start 18 --quiet-len 14 --max-naf 5 --drat-out /tmp/s256_r40_s18_t5.drat

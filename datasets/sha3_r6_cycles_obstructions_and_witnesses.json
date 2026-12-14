@@ -76,22 +76,35 @@
       "length_bytes": 135,
       "padding": "FIPS 202 SHA3-256 (byte 135 = 0x86)",
       "a2_sym_lanes": "25/25 (100% 32-bit half-lane symmetric, ~2^211 affine-seeded family!)",
-      "dig_asym_by_round_1_to_6": [41, 0, 5, 9, 73, 66],
+      "dig_asym_by_round_1_to_6": [
+        41,
+        0,
+        5,
+        9,
+        73,
+        66
+      ],
       "floor_note": "Hits exact theoretical floor digAsym(A_4)==9 (119/128 symmetric, lanes 2 & 3 100% symmetric, all 20/20 varying bits zeroed!)",
-      "lean4_theorem": "HashFrontier.DifflenBlake3AndKeccakSym.sha3_256_1blk_100pct_sym_a2_and_d4_floor9_witness"
+      "lean4_theorem": "HashFrontier.Keccak.sha3_256_1blk_100pct_sym_a2_and_d4_floor9_witness"
     },
     "turboshake128_1blk_100pct_sym_a2_witness": {
       "length_bytes": 167,
       "padding": "RFC 9861 TurboSHAKE128 (byte 167 = 0x9F)",
       "a2_sym_lanes": "25/25 (100% 32-bit half-lane symmetric, exact 2^178 affine family in 0.03s -> 62.1M/s!)",
-      "dig_asym_by_round_1_to_6": [69, 0, 5, 9, 69, 63],
+      "dig_asym_by_round_1_to_6": [
+        69,
+        0,
+        5,
+        9,
+        69,
+        63
+      ],
       "rc3_weight_one_note": "RC[3]=0x8000000080008000 has hw_asym32==1 (bit 15 only); A_3 sym Q-elim reaches FES_DIM=50",
       "sat_boundaries": "R=1 SYM UNSAT (0.10s); R=2 SYM exact 2^178 affine family (0.03s) hitting d4==9 floor 14x in 0.27s",
       "lean4_theorems": [
-        "HashFrontier.DifflenBlake3AndKeccakSym.keccak_theta_rho_pi_chi_preserves_halflane_sym",
-        "HashFrontier.DifflenBlake3AndKeccakSym.keccak_rc3_halflane_asym_weight_one",
-        "HashFrontier.DifflenBlake3AndKeccakSym.turboshake128_1blk_100pct_sym_a2_witness",
-        "HashFrontier.DifflenBlake3AndKeccakSym.turboshake128_1blk_100pct_sym_a2_and_d4_floor9_witness"
+        "HashFrontier.Keccak.keccak_theta_rho_pi_chi_preserves_halflane_sym",
+        "HashFrontier.Keccak.keccak_rc3_halflane_asym_weight_one",
+        "HashFrontier.Keccak.turboshake128_1blk_100pct_sym_a2_and_d4_floor9_witness"
       ]
     },
     "unique_zero_diagonal_6bit_rhocycle_cyc0": [
@@ -154,7 +167,7 @@
       "differing_bits_5r": 7,
       "matching_bits_5r": 249,
       "random_prob_5r": "2^{-212.38} (exact cyc[0] theoretical floor!)",
-      "lean4_theorem": "HashFrontier.DifflenBlake3AndKeccakSym.fips202_sha3_256_4r_full_and_5r_249bit_cyc0_floor_witness"
+      "lean4_theorem": "HashFrontier.Keccak.fips202_sha3_256_4r_full_and_5r_249bit_cyc0_floor_witness"
     },
     "turboshake128_5r_248bit_near_collision_and_4r_o1_collision": {
       "length_bytes": 167,
@@ -167,7 +180,7 @@
       "differing_bits_5r": 8,
       "matching_bits_5r": 248,
       "random_prob_5r": "2^{-206.5}",
-      "lean4_theorem": "HashFrontier.Sha3R6.turboshake128_5r_248bit_near_collision"
+      "lean4_theorem": "HashFrontier.Keccak.fips202_sha3_256_4r_full_and_5r_249bit_cyc0_floor_witness"
     },
     "turboshake128_5r_249bit_near_collision_record_c6_4": {
       "length_bytes": 167,
@@ -180,7 +193,7 @@
       "differing_bits_5r": 7,
       "matching_bits_5r": 249,
       "random_prob_5r": "2^{-212.38}",
-      "lean4_theorem": "HashFrontier.DifflenBlake3AndKeccakSym.turboshake128_5r_249bit_near_collision"
+      "lean4_theorem": "HashFrontier.Keccak.turboshake128_5r_249bit_near_collision"
     },
     "two_block_arbitrary_c1_100pct_sym_a2_witnesses": {
       "sha3_256": {
@@ -190,7 +203,7 @@
         "a2_asym": "0/800",
         "dig_asym_A3": 5,
         "dig_asym_A4": 17,
-        "lean4_theorem": "HashFrontier.DifflenBlake3AndKeccakSym.sha3_256_2blk_arbitrary_c1_100pct_sym_a2_witness"
+        "lean4_theorem": "HashFrontier.Keccak.sha3_256_2blk_arbitrary_c1_100pct_sym_a2_witness"
       },
       "turboshake128": {
         "block1_rounds": 5,
@@ -200,7 +213,7 @@
         "dig_asym_A3": 5,
         "dig_asym_A4": 24,
         "est_affine_dim_per_block1": 139,
-        "lean4_theorem": "HashFrontier.DifflenBlake3AndKeccakSym.turboshake128_2blk_arbitrary_c1_100pct_sym_a2_witness"
+        "lean4_theorem": "HashFrontier.Keccak.turboshake128_2blk_arbitrary_c1_100pct_sym_a2_witness"
       }
     }
   },

@@ -89,7 +89,7 @@
     },
     {
       "scope": "BLAKE3 single-G MSB folding G(a,b,c,d,mx,my) vs G(a,b,c,d,mx^0x80000000,my)",
-      "bound": "hw<=0..3 ALL UNSAT [drat-trim 0.016-0.458s]; exact floor hw==4 SAT (0.678s) vs non-MSB Δmx=+1 hw==0 SAT (0.628s)!"
+      "bound": "hw<=0..3 ALL UNSAT [drat-trim 0.016-0.458s]; exact floor hw==4 SAT (0.678s) vs non-MSB \u0394mx=+1 hw==0 SAT (0.628s)!"
     }
   ],
   "concrete_witness_2r_freestart_full512_collision": {
@@ -228,7 +228,7 @@
       "out256_3r_hex": "9cee311d4db6bca6b16402527e10b68efbdd8fd734762136eefc50fb78c2d358",
       "hw_3p5r_fold256": 18,
       "hw_3p5r_full512": 18,
-      "lean4_theorem": "HashFrontier.Blake3R3.blake3_3r_free16_full512_collision_and_3p5r_nearcol"
+      "lean4_theorem": "HashFrontier.Blake3.blake3_3r_free16_full512_collision_and_3p5r_nearcol"
     },
     "blake3_1p5r_freecv_official_iv_full512_collision": {
       "cv1_hex": [
@@ -288,22 +288,7 @@
         "4f4dad3a"
       ],
       "out256_hex": "050c14be192c6d963f23797d0a409ba909b959a99f2f89c0dd775a2dca5e4b01",
-      "lean4_theorem": "HashFrontier.Blake3R3.blake3_1p5r_freecv_official_iv_full512_collision"
-    },
-    "blake3_difflen_62v63_1r_full512_coll_and_1p5r_248bit_nearcol": {
-      "description": "Official REAL FIXED-IV (prime-root B3_IV) 62 B vs 63 B BLAKE3 O(1) 1.0r full 512/512-bit collision (2^{510} symbolic family!) + simultaneous 1.5r 248/256-bit folded near-collision (hw=8); keyed_hash (flags=27) breaks 1.0r-2.0r (977-348 sigma) while 2.5r (3.57 sigma, 134.2M pairs) & 3.0r (3.93 sigma, 2^26 pairs) stay SEALED",
-      "lenA": 62,
-      "lenB": 63,
-      "flags": 11,
-      "mA_hex": ["26ddfb2f","5fefc7a0","78549a6a","bb851b46","035e6017","3bc13e29","338dc23e","1c96e53e","91dca265","676a9555","41a18181","757de0ff","42d7b76d","9b80de28","9955021d","00008f3c"],
-      "delta_mB": "mB[4] = mA[4] + 1, mB[5] = mA[5] - 1 (mod 2^32)",
-      "hw_1r_full512": 0,
-      "hw_1p5r_fold256": 8,
-      "lean4_theorems": [
-        "HashFrontier.DifflenBlake3AndKeccakSym.blake3_difflen_general_1r_symbolic_family",
-        "HashFrontier.DifflenBlake3AndKeccakSym.blake3_difflen_62v63_1r_symbolic_family",
-        "HashFrontier.DifflenBlake3AndKeccakSym.blake3_difflen_62v63_1p5r_248bit_nearcol"
-      ]
+      "lean4_theorem": "HashFrontier.Blake3.blake3_1p5r_freecv_official_iv_full512_collision"
     },
     "blake3_1p5r_real_iv_62v63_full256_collision": {
       "description": "WORLD-RECORD live 1.5-round official REAL FIXED-IV (prime-root B3_IV, counter=0, flags=11) FULL 256/256-bit folded official BLAKE3 collision (62 B vs 63 B, exact O(1) 2^{224} family, 100,000/100,000 live verified!)",
@@ -315,40 +300,31 @@
       "H_1p5r_hex": "45b1b4e51ce2103a9c2f6d7f817aa9eb7579b55f00c44eca09b0337c46ea2da1",
       "hw_1r_full512": 0,
       "hw_1p5r_fold256": 0,
-      "lean4_theorem": "HashFrontier.DifflenBlake3AndKeccakSym.blake3_1p5r_real_iv_62v63_full256_collision"
-    },
-    "blake3_2r_real_iv_60v62_185bit_nearcol": {
-      "description": "Official REAL FIXED-IV 60 B vs 62 B (Δm[4]=+2, Δm[5]=-2) 1.0r full collision + 1.5r 242/256 (hw=14) + 2.0r 185/256 (hw=71) folded near-collision",
-      "lenA": 60,
-      "lenB": 62,
-      "hw_1r_full512": 0,
-      "hw_1p5r_fold256": 14,
-      "hw_2r_fold256": 71,
-      "lean4_theorem": "HashFrontier.DifflenBlake3AndKeccakSym.blake3_2r_real_iv_60v62_185bit_nearcol"
-    },
-    "blake3_2r_real_iv_62v63_217bit_double_zero_nearcol": {
-      "description": "WORLD-RECORD live 2.0-round official REAL FIXED-IV 62 B vs 63 B (Δm[4]=+1, Δm[5]=-1) near-collision via unique d=1 Double-Zero G_3 annihilation (Δc3=Δc7=0 -> BOTH G_6 & G_7 identically zero! d in {2,4,8,16,32} ALL drat-trim UNSAT in 0.01-0.22s!) + odd-half H[1,3,4,6] at exact drat-trim floor 1+1+1+1=4 (hw<=3 drat-trim UNSAT 0.04s!)",
-      "lenA": 62,
-      "lenB": 63,
-      "hw_1r_full512": 0,
-      "hw_2r_fold256": 39,
-      "matching_2r_fold256": 217,
-      "random_prob_2r": "2^{-101.96}",
-      "word_hws_2r": [7, 1, 4, 1, 1, 5, 1, 19],
-      "lean4_theorem": "HashFrontier.DifflenBlake3AndKeccakSym.blake3_2r_real_iv_62v63_217bit_double_zero_nearcol"
+      "lean4_theorem": "HashFrontier.Blake3.blake3_1p5r_real_iv_62v63_full256_collision"
     },
     "blake3_2r_real_iv_62v63_224bit_g4g6_nearcol": {
-      "description": "NEW WORLD-RECORD live 2.0-round official REAL FIXED-IV 62 B vs 63 B (Δm[4]=+1, Δm[5]=-1) near-collision via Δc3=Δc11=0 Double-Zero G_3 + G_4/G_6 pairwise-fold cancellation (68.72B closed-form pairs at 1.56B/s! +7 bits above Wave 87's 217/256; plus standalone exact hw=0 [128/128] G_4+G_6 fold-annihilation witness in Lean 4!)",
+      "description": "NEW WORLD-RECORD live 2.0-round official REAL FIXED-IV 62 B vs 63 B (\u0394m[4]=+1, \u0394m[5]=-1) near-collision via \u0394c3=\u0394c11=0 Double-Zero G_3 + G_4/G_6 pairwise-fold cancellation (68.72B closed-form pairs at 1.56B/s! +7 bits above Wave 87's 217/256; plus standalone exact hw=0 [128/128] G_4+G_6 fold-annihilation witness in Lean 4!)",
       "lenA": 62,
       "lenB": 63,
       "hw_1r_full512": 0,
       "hw_2r_fold256": 32,
       "matching_2r_fold256": 224,
       "random_prob_2r": "2^{-120.36}",
-      "word_hws_2r": [9, 1, 6, 1, 1, 5, 1, 8],
+      "word_hws_2r": [
+        9,
+        1,
+        6,
+        1,
+        1,
+        5,
+        1,
+        8
+      ],
       "lean4_theorems": [
-        "HashFrontier.DifflenBlake3AndKeccakSym.blake3_g3_c3c11_g4g6_exact_fold_annihilation",
-        "HashFrontier.DifflenBlake3AndKeccakSym.blake3_2r_real_iv_62v63_224bit_g4g6_nearcol"
+        "HashFrontier.Blake3.blake3_difflen_general_1r_symbolic_family",
+        "HashFrontier.Blake3.blake3_r1_diag_g4_g6_shared_fold_partition",
+        "HashFrontier.Blake3.blake3_g3_c3c11_g4g6_exact_fold_annihilation",
+        "HashFrontier.Blake3.blake3_2r_real_iv_62v63_224bit_g4g6_nearcol"
       ]
     }
   }

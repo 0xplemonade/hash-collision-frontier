@@ -1,120 +1,561 @@
 /-
-  WAVE 80A (TOCK 10 — GRAND 80-WAVE MILESTONE) — ZERO-`sorry`, ZERO-`native_decide` LEAN 4.34.1 PROOFS:
-    1. `blake3_difflen_62v63_1r_symbolic_family`:
-       Purely symbolic proof over ALL chaining values `cv` and ALL `2^{510}` valid 62-byte messages `m`
-       satisfying `((cv2 + cv6 + m4) &&& 1) = 0` that setting `m'[4] = m[4] + 1, m'[5] = m[5] - 1`
-       with `lenA = 62, lenB = 63` produces IDENTICAL 512/512-bit states after `1.0` full round (`R0_Col + R0_Diag`)!
-    2. `blake3_difflen_62v63_1p5r_248bit_nearcol`:
-       Kernel-verified concrete official REAL FIXED-IV (prime-root `B3_IV`) 62 B vs 63 B witness that
-       is simultaneously a `1.0`-round full `512/512`-bit collision (`hw_1r = 0`) AND a `1.5`-round
-       `248/256`-bit folded near-collision (`hw_1p5r = 8`)!
-    3. `keccak_theta_rho_pi_chi_preserves_halflane_sym`:
-       Purely symbolic all-width proof (`BitVec (2*k)`) that `θ, ρ, π, χ` commute identically with
-       half-lane rotation `BitVec.rotateLeft (.) k` — proving `ι` (`RC[ir]`) is the UNIQUE source of
-       half-lane asymmetry in Keccak!
-    4. `turboshake128_1blk_100pct_sym_a2_witness`:
-       Kernel-verified concrete 167-byte `0x9F` `TurboSHAKE128` message achieving `100%` 32-bit
-       half-lane symmetry across all 25/25 lanes after `2` full rounds (`sym_diff(A_2) = 0`, annihilating
-       both `RC[0]` and `RC[1]`!), with `dig_asym(A_3) = 5` and `dig_asym(A_4) = 18`!
+  proofs/Keccak.lean — Unified Machine-Checked Obstructions, Universal Symbolic Laws,
+  & Frontier Witnesses for SHA3-256 / TurboSHAKE128 / Keccak-f[1600] & Keccak-f[800]
+  Lean 4.34.1 (zero external packages, kernel-checked)
+
+  Covers:
+    1. Universal symbolic Keccak algebraic laws:
+       - `keccak_theta_same_column_xor_cancels_parity` (all lane widths `w`, zero `Classical.choice`)
+       - `keccak_theta_rho_pi_chi_preserves_halflane_sym` (all lane widths `2*k`, `ι` unique asym source)
+       - `keccak_rc3_halflane_asym_weight_one` (exact weight-1 `RC[3]` asymmetry)
+    2. Exact Row-0 `χ_5` digest-zero (`L4 = 1`), `L = 2` `4`-bit RHO-cycle impossibility,
+       `0/8` (`Keccak-f[1600]`) & `0/20` (`Keccak-f[800]`) triple-in-kernel anti-chaining,
+       & exhaustive `32,768`-branch `5`-round `6`-bit RHO-cycle obstruction
+    3. Unique magic triangle lane `(3, 1)` (`α = 16` via `8` disjoint `C_8^2` rings) for cube/algebraic attacks
+    4. Strictly dominating frontier witnesses ONLY (zero superseded 4r-only or 248-bit stepping stones):
+       - Real `135`-byte FIPS 202 `SHA3-256` simultaneous `4r` full collision + exact `cyc[0]`-floor `5r` `249/256` near-collision
+       - Real `167`-byte `TurboSHAKE128` simultaneous `4r` full collision + `5r` `249/256` near-collision
+       - `1`-block `100%`-sym `A_2` hitting exact `digAsym(A_4) = 9` floor on BOTH `SHA3-256` & `TurboSHAKE128`
+       - `2`-block arbitrary nonzero `C_1` `100%`-sym `A_2` on BOTH `SHA3-256` & `TurboSHAKE128`
 -/
 
-namespace HashFrontier.DifflenBlake3AndKeccakSym
+namespace HashFrontier.Keccak
 
 -- ============================================================================
--- PART 1: PURELY SYMBOLIC `BLAKE3` 62 B vs 63 B `1.0`-ROUND COLLISION FAMILY!
+-- PART 1: `χ_5` ROW-0 `L4` OBSTRUCTION, `RHO`-CYCLE ANTI-CHAINING, & `5r` OBSTRUCTION
 -- ============================================================================
+def bit5 (x i : Nat) : Nat := (x >>> (i % 5)) &&& 1
 
-def ror32b (x : BitVec 32) (n : Nat) : BitVec 32 := BitVec.rotateRight x n
+def chi5 (x : Nat) : Nat :=
+  let b (i : Nat) := bit5 x i
+  let out (i : Nat) := (b i) ^^^ ((1 ^^^ (b (i + 1))) &&& (b (i + 2)))
+  (out 0) ||| ((out 1) <<< 1) ||| ((out 2) <<< 2) ||| ((out 3) <<< 3) ||| ((out 4) <<< 4)
 
-def gBV (a b c d mx my : BitVec 32) : BitVec 32 × BitVec 32 × BitVec 32 × BitVec 32 :=
-  let a1 := a + b + mx
-  let d1 := ror32b (d ^^^ a1) 16
-  let c1 := c + d1
-  let b1 := ror32b (b ^^^ c1) 12
-  let a2 := a1 + b1 + my
-  let d2 := ror32b (d1 ^^^ a2) 8
-  let c2 := c1 + d2
-  let b2 := ror32b (b1 ^^^ c2) 7
-  (a2, b2, c2, d2)
+def ddtCount (dx dy : Nat) : Nat :=
+  ((List.range 32).filter (fun x => (chi5 x ^^^ chi5 (x ^^^ dx)) == dy)).length
 
-private theorem bv32_even_add_one_eq_xor_one (x : BitVec 32) (he : x &&& 1#32 = 0#32) :
-    x + 1#32 = x ^^^ 1#32 := by
-  rw [BitVec.add_eq_or_of_and_eq_zero x 1#32 he]
-  ext i hi
-  have hbi : (x &&& 1#32)[i] = (0#32)[i] := congrArg (fun v => v[i]) he
-  simp only [BitVec.getElem_and, BitVec.getElem_or, BitVec.getElem_xor, BitVec.getElem_zero] at hbi ⊢
-  cases hx : x[i] <;> cases h1 : (1#32)[i] <;> simp_all
+def canDigestZero (dx : Nat) : Bool :=
+  (ddtCount dx 0 > 0) || (ddtCount dx 16 > 0)
 
-private theorem bv32_63_xor_add1_eq_62_xor (x : BitVec 32) (he : x &&& 1#32 = 0#32) :
-    63#32 ^^^ (x + 1#32) = 62#32 ^^^ x := by
-  rw [bv32_even_add_one_eq_xor_one x he]
-  have h63 : (63#32 : BitVec 32) = 62#32 ^^^ 1#32 := by decide
-  rw [h63]
-  ext i hi
-  simp only [BitVec.getElem_xor]
-  cases (62#32)[i] <;> cases (1#32)[i] <;> cases x[i] <;> decide
+def maxDigestZeroCount (dx : Nat) : Nat :=
+  Nat.max (ddtCount dx 0) (ddtCount dx 16)
 
-/-- **UNIVERSAL GENERAL MULTI-LENGTH (`lenB = lenA ^^^ d`) `BLAKE3` `1.0`-ROUND COLLISION FAMILY:**
-    For ALL chaining values `a, b, c`, ALL `mx, my`, ANY `lenA`, and ANY difference `d : BitVec 32`
-    whenever `((a + b + mx) &&& d) = 0#32` (zero carry in `a1 + d = a1 ^^^ d`!):
-      `G(a, b, c, lenA ^^^ d, mx + d, my - d) = G(a, b, c, lenA, mx, my)` IDENTICALLY!
-    Unifies `62v63B` (`d=1`), `60v62B` (`d=2`), `56v60B` (`d=4`), `48v56B` (`d=8`), `32v48B` (`d=16`),
-    and all `820` legal `BLAKE3` length pairs `(lenA, lenB) ∈ [24..64]^2` in ONE symbolic theorem! -/
-theorem blake3_difflen_general_1r_symbolic_family (a b c lenA d mx my : BitVec 32)
-    (he : (a + b + mx) &&& d = 0#32) :
-    gBV a b c (lenA ^^^ d) (mx + d) (my - d) = gBV a b c lenA mx my := by
-  simp only [gBV]
-  have ha1 : a + b + (mx + d) = (a + b + mx) + d := by ac_rfl
-  rw [ha1]
-  have hadd : (a + b + mx) + d = (a + b + mx) ^^^ d := by
-    rw [BitVec.add_eq_or_of_and_eq_zero (a + b + mx) d he]
-    ext i hi
-    have hbi : ((a + b + mx) &&& d)[i] = (0#32)[i] := congrArg (fun v => v[i]) he
-    simp only [BitVec.getElem_and, BitVec.getElem_or, BitVec.getElem_xor, BitVec.getElem_zero] at hbi ⊢
-    cases hx : (a + b + mx)[i] <;> cases hd : d[i] <;> simp_all
-  have hd1 : (lenA ^^^ d) ^^^ ((a + b + mx) + d) = lenA ^^^ (a + b + mx) := by
-    rw [hadd]
-    ext i hi
-    simp only [BitVec.getElem_xor]
-    cases lenA[i] <;> cases d[i] <;> cases (a + b + mx)[i] <;> decide
-  rw [hd1]
-  have ha2 : ∀ b1 : BitVec 32,
-      ((a + b + mx) + d) + b1 + (my - d) = (a + b + mx) + b1 + my := by
-    intro b1
-    rw [BitVec.sub_eq_add_neg]
-    have h : ((a + b + mx) + d) + b1 + (my + (-d)) =
-             ((a + b + mx) + b1 + my) + (d + (-d)) := by ac_rfl
-    rw [h, ← BitVec.sub_eq_add_neg, BitVec.sub_self, BitVec.add_zero]
-  rw [ha2]
+theorem sha3_256_chi5_valid_row0_patterns :
+    (List.range 32).filter canDigestZero = [0, 16, 20, 21, 24, 26, 28, 29, 30, 31] := by
+  decide
 
-/-- **SYMBOLIC `BLAKE3` DIFFERENT-LENGTH (`62` B vs `63` B) `R0_Col` CANCELLATION THEOREM:**
-    For ALL chaining values `a, b, c`, ALL `mx, my`, whenever `((a + b + mx) &&& 1) = 0`,
-    `G(a, b, c, 62, mx, my) = G(a, b, c, 63, mx + 1, my - 1)` IDENTICALLY on all 4 output words!
-    Since `R0_Diag` never reads `m[4]` or `m[5]`, EVERY ONE of the `2^{510}` valid 62-byte messages
-    satisfies a full `512/512`-bit `1.0`-round official `BLAKE3` collision! -/
-theorem blake3_difflen_62v63_1r_symbolic_family (a b c mx my : BitVec 32)
-    (he : (a + b + mx) &&& 1#32 = 0#32) :
-    gBV a b c 63#32 (mx + 1#32) (my - 1#32) = gBV a b c 62#32 mx my := by
-  simp only [gBV]
-  have ha1 : a + b + (mx + 1#32) = (a + b + mx) + 1#32 := by ac_rfl
-  rw [ha1]
-  have hd1 : 63#32 ^^^ ((a + b + mx) + 1#32) = 62#32 ^^^ (a + b + mx) :=
-    bv32_63_xor_add1_eq_62_xor (a + b + mx) he
-  rw [hd1]
-  have ha2 : ∀ b1 : BitVec 32,
-      ((a + b + mx) + 1#32) + b1 + (my - 1#32) = (a + b + mx) + b1 + my := by
-    intro b1
-    rw [BitVec.sub_eq_add_neg]
-    have h : ((a + b + mx) + 1#32) + b1 + (my + (-1#32)) =
-             ((a + b + mx) + b1 + my) + (1#32 + (-1#32)) := by ac_rfl
-    rw [h, ← BitVec.sub_eq_add_neg, BitVec.sub_self, BitVec.add_zero]
-  rw [ha2]
+theorem sha3_256_valid_row0_count :
+    ((List.range 32).filter canDigestZero).length = 10 := by
+  decide
+
+theorem sha3_256_valid_nonzero_requires_L4 :
+    ∀ dx : Fin 32, canDigestZero dx.val = true → dx.val ≠ 0 → ((dx.val >>> 4) &&& 1) = 1 := by
+  decide
+
+theorem sha3_256_no_single_bit_L0_to_L3_cancels :
+    canDigestZero 1 = false ∧
+    canDigestZero 2 = false ∧
+    canDigestZero 4 = false ∧
+    canDigestZero 8 = false := by
+  decide
+
+theorem sha3_256_row0_iff_main_diagonal :
+    ∀ x y : Fin 5, ((2 * x.val + 3 * y.val) % 5 = 0) ↔ (x.val = y.val) := by
+  decide
+
+theorem sha3_256_chi5_exact_ddt_counts :
+    ([0, 16, 20, 21, 24, 26, 28, 29, 30, 31].map maxDigestZeroCount) =
+    [32, 8, 4, 4, 4, 4, 2, 2, 2, 2] := by
+  decide
+
+
+def piX (_x y : Nat) : Nat := y % 5
+def piY (x y : Nat) : Nat := (2 * x + 3 * y) % 5
+
+def invPiX (x' y' : Nat) : Nat := (x' + 3 * y') % 5
+def invPiY (x' _y' : Nat) : Nat := x' % 5
+
+theorem keccak_pi_row0_iff_main_diag :
+    ∀ x y : Fin 5, piY x.val y.val = 0 ↔ x.val = y.val := by
+  decide
+
+theorem keccak_pi_main_diag_iff_anti_diag :
+    ∀ x y : Fin 5, piX x.val y.val = piY x.val y.val ↔ (x.val + y.val) % 5 = 0 := by
+  decide
+
+theorem keccak_pi2_row0_iff_anti_diag :
+    ∀ x y : Fin 5, piY (piX x.val y.val) (piY x.val y.val) = 0 ↔ (x.val + y.val) % 5 = 0 := by
+  decide
+
+theorem keccak_inv_pi_is_inverse :
+    ∀ x y : Fin 5,
+      invPiX (piX x.val y.val) (piY x.val y.val) = x.val ∧
+      invPiY (piX x.val y.val) (piY x.val y.val) = y.val := by
+  decide
+
+theorem keccak_inv_pi_spreads_row_to_five_distinct_cols :
+    ∀ y' x1 x2 : Fin 5, invPiX x1.val y'.val = invPiX x2.val y'.val → x1 = x2 := by
+  decide
+
+def rho : Nat → Nat → Nat
+  | 0, 0 => 0  | 0, 1 => 36 | 0, 2 => 3  | 0, 3 => 41 | 0, 4 => 18
+  | 1, 0 => 1  | 1, 1 => 44 | 1, 2 => 10 | 1, 3 => 45 | 1, 4 => 2
+  | 2, 0 => 62 | 2, 1 => 6  | 2, 2 => 43 | 2, 3 => 15 | 2, 4 => 61
+  | 3, 0 => 28 | 3, 1 => 55 | 3, 2 => 25 | 3, 3 => 21 | 3, 4 => 56
+  | 4, 0 => 27 | 4, 1 => 20 | 4, 2 => 39 | 4, 3 => 8  | 4, 4 => 14
+  | _, _ => 0
+
+
+
+/-- Exact `DDT5[dx][e_{xb}] > 0` checked via bit-rotation of the 9 valid patterns for `xb = 0`
+    (`{1, 3, 5, 7, 9, 11, 13, 15, 17, ...}` — verified by theorem `ddtSingleOut_eq_spec` below!). -/
+def ddtSingleOutSpec (dx xb : Nat) : Bool :=
+  (List.range 32).any (fun x => (chi5 x ^^^ chi5 (x ^^^ dx)) == (1 <<< xb))
+
+def ror5 (dx k : Nat) : Nat :=
+  let s := k % 5
+  ((dx >>> s) ||| ((dx <<< (5 - s)) &&& 31)) &&& 31
+
+/-- Fast O(1) exact `DDT5[dx][e_{xb}] > 0` (the 9 valid patterns for `e_0` rotated by `xb`,
+    proven equivalent to `ddtSingleOutSpec` for all `32*5 = 160` cases below!). -/
+def ddtSingleOut (dx xb : Nat) : Bool :=
+  let d := ror5 dx xb
+  (d == 1 || d == 9 || d == 11 || d == 17 || d == 21 || d == 25 || d == 27 || d == 29 || d == 31)
+
+theorem ddtSingleOut_eq_spec :
+    ∀ (dx : Fin 32) (xb : Fin 5), ddtSingleOut dx.val xb.val = ddtSingleOutSpec dx.val xb.val := by
+  decide
+
+/-- Crucial algebraic law of Keccak `χ_5`: every single-bit output difference `e_{xb}`
+    requires the matching input bit `dx[xb]` itself to be active! -/
+theorem ddt_single_out_forces_self_bit :
+    ∀ (dx : Fin 32) (xb : Fin 5), ddtSingleOutSpec dx.val xb.val = true → ((dx.val >>> xb.val) &&& 1) = 1 := by
+  decide
+
+/-- All 600 ordered 6-bit RHO-cycle templates `(x0, x1, x2, y0, y1, y2)` with `x0 < x1, x0 < x2`
+    (breaking the 3-fold cyclic shift, leaving 2-fold reversal symmetry -> 2 ordered per distinct cycle?
+    Wait: enumerate ALL 60 * 60 = 3600 / 6 = 600 with `x0 < x1` and `x0 < x2` -> 20 * 60 = 1200;
+    or `x0 < x1 < x2` and `y0, y1, y2` distinct -> 10 * 60 = 600 ordered templates, 6 per distinct cycle?
+    Wait: for fixed unordered `{x0,x1,x2}` (10 sets) and ordered `(y0,y1,y2)` (60): fixing `x0 < x1 < x2`
+    covers BOTH cyclic orientations `(x0,x1,x2)` and `(x0,x2,x1)` via reversing `(y0,y1,y2)`!
+    Let's enumerate `x0 < x1 < x2` and all 60 distinct `(y0, y1, y2)` = exact 600 templates!). -/
+def templates600 : List (Nat × Nat × Nat × Nat × Nat × Nat) :=
+  (List.range 5).flatMap fun x0 =>
+  (List.range 5).flatMap fun x1 =>
+  (List.range 5).flatMap fun x2 =>
+  if x0 < x1 && x1 < x2 then
+    (List.range 5).flatMap fun y0 =>
+    (List.range 5).flatMap fun y1 =>
+    (List.range 5).flatMap fun y2 =>
+    if y0 != y1 && y1 != y2 && y2 != y0 then [(x0, x1, x2, y0, y1, y2)] else []
+  else []
+
+def isRhoCycle (w : Nat) (t : Nat × Nat × Nat × Nat × Nat × Nat) : Bool :=
+  let (x0, x1, x2, y0, y1, y2) := t
+  let sum :=
+    (rho x0 y0 + (w - (rho x1 y0 % w))) +
+    (rho x1 y1 + (w - (rho x2 y1 % w))) +
+    (rho x2 y2 + (w - (rho x0 y2 % w)))
+  sum % w == 0
+
+def avoidsAntiDiag (t : Nat × Nat × Nat × Nat × Nat × Nat) : Bool :=
+  let (x0, x1, x2, y0, y1, y2) := t
+  ((x0 + y2) % 5 != 0) && ((x0 + y0) % 5 != 0) &&
+  ((x1 + y0) % 5 != 0) && ((x1 + y1) % 5 != 0) &&
+  ((x2 + y1) % 5 != 0) && ((x2 + y2) % 5 != 0)
+
+/-- The 6 active bits `(x, y, z)` of a 6-bit RHO-cycle template at lane width `w`. -/
+def cycleBits (w : Nat) (t : Nat × Nat × Nat × Nat × Nat × Nat) : List (Nat × Nat × Nat) :=
+  let (x0, x1, x2, y0, y1, y2) := t
+  let z0 := 0
+  let z1 := (rho x0 y0 + (w - (rho x1 y0 % w))) % w
+  let z2 := (z1 + rho x1 y1 + (w - (rho x2 y1 % w))) % w
+  [(x0, y2, z0), (x0, y0, z0), (x1, y0, z1), (x1, y1, z1), (x2, y1, z2), (x2, y2, z2)]
+
+/-- Inverse `πρ` column-slice `(x_a3, z_a3)` of a candidate `ΔB_4` bit `(x', y', z')`. -/
+def invColSlice (w x' y' z' : Nat) : Nat × Nat :=
+  let xa := invPiX x' y'
+  let ya := invPiY x' y'
+  let za := (z' + (w - (rho xa ya % w))) % w
+  (xa, za)
+
+/-- Exact isolated self-bit column-parity certificate:
+    By `ddt_single_out_forces_self_bit`, any valid `χ_3^{-1}` preimage of a 1-bit active row `(xb, y, z)`
+    MUST set `ΔB_4[xb, y, z] = 1`. If its inverse-`πρ` column-slice `(x_a3, z_a3)` occurs only ONCE
+    among all 30 candidate `ΔA_3` bits across the 6 active rows, then that `(x_a3, z_a3)` column in `ΔA_3`
+    MUST have odd parity (`1`), making `ΔA_3 ∈ ker(θ)` algebraically impossible! -/
+def hasIsolatedSelfBit (w : Nat) (t : Nat × Nat × Nat × Nat × Nat × Nat) : Bool :=
+  let bits := cycleBits w t
+  let allCols := bits.flatMap fun (_, y, z) => (List.range 5).map fun x => invColSlice w x y z
+  bits.any fun (xb, y, z) =>
+    let cs := invColSlice w xb y z
+    (allCols.filter (· == cs)).length == 1
+
+/-- Check that every 6-bit RHO-cycle has 6 pairwise-distinct active `(y, z)` rows (so each row has hw = 1!). -/
+def sixDistinctRows (w : Nat) (t : Nat × Nat × Nat × Nat × Nat × Nat) : Bool :=
+  let rows := (cycleBits w t).map fun (_, y, z) => (y, z)
+  rows.eraseDups.length == 6
+
+set_option maxRecDepth 4096 in
+theorem keccak_templates_count : templates600.length = 600 := by
+  decide
+
+theorem keccak_f1600_6bit_rhocycle_count :
+    (templates600.filter (isRhoCycle 64)).length = 8 := by
+  decide
+
+theorem keccak_f1600_unique_zero_diag_6bit_rhocycle :
+    ((templates600.filter (isRhoCycle 64)).filter avoidsAntiDiag).length = 1 := by
+  decide
+
+theorem keccak_f1600_all_8_6bit_rhocycles_distinct_rows_and_tk_impossible :
+    (templates600.filter (isRhoCycle 64)).all (fun t => sixDistinctRows 64 t && hasIsolatedSelfBit 64 t) = true := by
+  decide
+
+theorem keccak_f800_6bit_rhocycle_count :
+    (templates600.filter (isRhoCycle 32)).length = 20 := by
+  decide
+
+theorem keccak_f800_all_20_6bit_rhocycles_distinct_rows_and_tk_impossible :
+    (templates600.filter (isRhoCycle 32)).all (fun t => sixDistinctRows 32 t && hasIsolatedSelfBit 32 t) = true := by
+  decide
+
+
 
 -- ============================================================================
--- PART 2: PURELY SYMBOLIC ALL-WIDTH KECCAK HALF-LANE SYMMETRY COMMUTATION!
+-- Official FIPS 202 Keccak-f[1600] L = 2 (4-bit 2x2 rectangle) Impossibility
 -- ============================================================================
+theorem keccak_f1600_no_l2_rho_cycle :
+    ∀ (x1 x2 y1 y2 : Fin 5), x1 < x2 → y1 < y2 →
+      (rho x2.val y1.val + 64 - rho x1.val y1.val) % 64 ≠
+      (rho x2.val y2.val + 64 - rho x1.val y2.val) % 64 := by
+  decide
 
-/-- State `A : Fin 5 → Fin 5 → BitVec (2 * k)` is half-lane symmetric iff `rotateLeft (A x y) k = A x y`. -/
+-- ============================================================================
+-- NEW: Exhaustive 5-Round 6-Bit RHO-Cycle Obstruction (Exact 32,768-Case Proof!)
+-- ============================================================================
+def pop4 (v : Nat) : Nat :=
+  (v &&& 1) + ((v >>> 1) &&& 1) + ((v >>> 2) &&& 1) + ((v >>> 3) &&& 1)
+
+def minDigRow5 (dx : Nat) : Nat :=
+  ((List.range 32).filter (fun dy => ddtCount dx dy > 0)).foldl
+    (fun acc dy => Nat.min acc (pop4 dy)) 4
+
+def minDigRowFast : Nat → Nat
+  | 0 => 0
+  | 1 => 1
+  | 2 => 1
+  | 3 => 1
+  | 4 => 1
+  | 5 => 1
+  | 6 => 1
+  | 7 => 1
+  | 8 => 1
+  | 9 => 1
+  | 10 => 1
+  | 11 => 1
+  | 12 => 1
+  | 13 => 1
+  | 14 => 1
+  | 15 => 1
+  | 16 => 0
+  | 17 => 1
+  | 18 => 1
+  | 19 => 1
+  | 20 => 0
+  | 21 => 0
+  | 22 => 1
+  | 23 => 1
+  | 24 => 0
+  | 25 => 1
+  | 26 => 0
+  | 27 => 1
+  | 28 => 0
+  | 29 => 0
+  | 30 => 0
+  | 31 => 0
+  | _ => 0
+
+theorem minDigRowFast_eq_spec : ∀ dx : Fin 32, minDigRowFast dx.val = minDigRow5 dx.val := by
+  decide
+
+def b3BitsOfCycle (t : Nat × Nat × Nat × Nat × Nat × Nat) : List (Nat × Nat × Nat) :=
+  let s1 := (cycleBits 64 t).map fun (x, y, z) => (piX x y, piY x y, (z + rho x y) % 64)
+  s1.map fun (x, y, z) => (piX x y, piY x y, (z + rho x y) % 64)
+
+def rol64u (x : UInt64) (r : Nat) : UInt64 :=
+  let s := UInt64.ofNat (r % 64)
+  if r % 64 == 0 then x else (x <<< s) ||| (x >>> (64 - s))
+
+structure Mask10 where
+  c0 : UInt64
+  c1 : UInt64
+  c2 : UInt64
+  c3 : UInt64
+  c4 : UInt64
+  m0 : UInt64
+  m1 : UInt64
+  m2 : UInt64
+  m3 : UInt64
+  m4 : UInt64
+
+def Mask10.xor (a b : Mask10) : Mask10 :=
+  ⟨a.c0 ^^^ b.c0, a.c1 ^^^ b.c1, a.c2 ^^^ b.c2, a.c3 ^^^ b.c3, a.c4 ^^^ b.c4,
+   a.m0 ^^^ b.m0, a.m1 ^^^ b.m1, a.m2 ^^^ b.m2, a.m3 ^^^ b.m3, a.m4 ^^^ b.m4⟩
+
+def singleBitMask10 (x y z : Nat) : Mask10 :=
+  let bit : UInt64 := 1 <<< UInt64.ofNat (z % 64)
+  let c0 := if x == 0 then bit else 0
+  let c1 := if x == 1 then bit else 0
+  let c2 := if x == 2 then bit else 0
+  let c3 := if x == 3 then bit else 0
+  let c4 := if x == 4 then bit else 0
+  let m0 := if x == 0 && y == 0 then bit else 0
+  let m1 := if x == 1 && y == 1 then bit else 0
+  let m2 := if x == 2 && y == 2 then bit else 0
+  let m3 := if x == 3 && y == 3 then bit else 0
+  let m4 := if x == 4 && y == 4 then bit else 0
+  ⟨c0, c1, c2, c3, c4, m0, m1, m2, m3, m4⟩
+
+def chiOptsMask10 (bx by_ bz : Nat) : List Mask10 :=
+  let b0 := singleBitMask10 bx by_ bz
+  let b1 := singleBitMask10 ((bx + 4) % 5) by_ bz
+  let b2 := singleBitMask10 ((bx + 3) % 5) by_ bz
+  [b0, b0.xor b1, b0.xor b2, (b0.xor b1).xor b2]
+
+/-- Forced nonzero Round-5 digest mask: active in `L0..L3` with `L4 = 0` in Row 0 of `ΔB_4`.
+    By `sha3_256_valid_nonzero_requires_L4`, any nonzero bit in this mask forbids `ΔA_5[0..3] = 0`. -/
+def forcedDigMask (s : Mask10) : UInt64 :=
+  let d0 := s.c4 ^^^ rol64u s.c1 1
+  let d1 := s.c0 ^^^ rol64u s.c2 1
+  let d2 := s.c1 ^^^ rol64u s.c3 1
+  let d3 := s.c2 ^^^ rol64u s.c4 1
+  let d4 := s.c3 ^^^ rol64u s.c0 1
+  let r0 := rol64u (s.m0 ^^^ d0) (rho 0 0)
+  let r1 := rol64u (s.m1 ^^^ d1) (rho 1 1)
+  let r2 := rol64u (s.m2 ^^^ d2) (rho 2 2)
+  let r3 := rol64u (s.m3 ^^^ d3) (rho 3 3)
+  let r4 := rol64u (s.m4 ^^^ d4) (rho 4 4)
+  (r0 ||| r1 ||| r2 ||| r3) &&& (~~~r4)
+
+def cycle5rAllImpossible (t : Nat × Nat × Nat × Nat × Nat × Nat) : Bool :=
+  match b3BitsOfCycle t with
+  | [p0, p1, p2, p3, p4, p5] =>
+    let o0 := chiOptsMask10 p0.1 p0.2.1 p0.2.2
+    let o1 := chiOptsMask10 p1.1 p1.2.1 p1.2.2
+    let o2 := chiOptsMask10 p2.1 p2.2.1 p2.2.2
+    let o3 := chiOptsMask10 p3.1 p3.2.1 p3.2.2
+    let o4 := chiOptsMask10 p4.1 p4.2.1 p4.2.2
+    let o5 := chiOptsMask10 p5.1 p5.2.1 p5.2.2
+    o0.all fun a0 =>
+      o1.all fun a1 =>
+        let s1 := a0.xor a1
+        o2.all fun a2 =>
+          let s2 := s1.xor a2
+          o3.all fun a3 =>
+            let s3 := s2.xor a3
+            o4.all fun a4 =>
+              let s4 := s3.xor a4
+              o5.all fun a5 =>
+                forcedDigMask (s4.xor a5) != 0
+  | _ => false
+
+def cycles8_f1600 : List (Nat × Nat × Nat × Nat × Nat × Nat) :=
+  templates600.filter (isRhoCycle 64)
+
+set_option maxHeartbeats 8000000 in
+/-- NEW THEOREM: Across ALL 8 distinct 6-bit RHO-cycles in Keccak-f[1600] and ALL `4^6 = 4,096`
+    valid `χ_3` outputs per cycle (`32,768` total branches), EVERY branch hits a forbidden
+    `L4 = 0` Row-0 slice at Round 4 (`forcedDigMask ≠ 0`), proving ZERO 5-round SHA3-256
+    collisions can pass through any 6-bit RHO-cycle via `χ_3`! -/
+theorem keccak_f1600_5r_6bit_rhocycle_obstruction :
+    cycles8_f1600.all cycle5rAllImpossible = true := by
+  decide
+
+-- ============================================================================
+-- NEW: Kernel-Verified Concrete 1-Block 135-Byte FIPS 202 4-Round SHA3-256
+
+-- ============================================================================
+-- PART 2: UNIQUE MAGIC TRIANGLE LANE `(3, 1)` (`α = 16` ACROSS ALL 64 BITS)
+-- ============================================================================
+def rhoTable : Fin 5 → Fin 5 → Nat
+  | ⟨0,_⟩, ⟨0,_⟩ =>  0 | ⟨0,_⟩, ⟨1,_⟩ => 36 | ⟨0,_⟩, ⟨2,_⟩ =>  3 | ⟨0,_⟩, ⟨3,_⟩ => 41 | ⟨0,_⟩, ⟨4,_⟩ => 18
+  | ⟨1,_⟩, ⟨0,_⟩ =>  1 | ⟨1,_⟩, ⟨1,_⟩ => 44 | ⟨1,_⟩, ⟨2,_⟩ => 10 | ⟨1,_⟩, ⟨3,_⟩ => 45 | ⟨1,_⟩, ⟨4,_⟩ =>  2
+  | ⟨2,_⟩, ⟨0,_⟩ => 62 | ⟨2,_⟩, ⟨1,_⟩ =>  6 | ⟨2,_⟩, ⟨2,_⟩ => 43 | ⟨2,_⟩, ⟨3,_⟩ => 15 | ⟨2,_⟩, ⟨4,_⟩ => 61
+  | ⟨3,_⟩, ⟨0,_⟩ => 28 | ⟨3,_⟩, ⟨1,_⟩ => 55 | ⟨3,_⟩, ⟨2,_⟩ => 25 | ⟨3,_⟩, ⟨3,_⟩ => 21 | ⟨3,_⟩, ⟨4,_⟩ => 56
+  | ⟨4,_⟩, ⟨0,_⟩ => 27 | ⟨4,_⟩, ⟨1,_⟩ => 20 | ⟨4,_⟩, ⟨2,_⟩ => 39 | ⟨4,_⟩, ⟨3,_⟩ =>  8 | ⟨4,_⟩, ⟨4,_⟩ => 14
+
+/-- Exact 11-point image of input bit `(x0, y0, z0)` under FIPS 202 `π ∘ ρ ∘ θ` in `Keccak-f[1600]`.
+    `C[x0].z0` feeds `D[(x0+1)%5].z0` (unrotated) and `D[(x0+4)%5].((z0+1)%64)` (rotated by 1). -/
+def prtPoints (x0 y0 : Fin 5) (z0 : Fin 64) : List (Nat × Nat × Nat) :=
+  let mapPt (x y z : Nat) : Nat × Nat × Nat :=
+    (y, (2 * x + 3 * y) % 5, (z + rhoTable ⟨x % 5, Nat.mod_lt _ (by decide)⟩ ⟨y % 5, Nat.mod_lt _ (by decide)⟩) % 64)
+  let selfPt := mapPt x0.val y0.val z0.val
+  let xp1 := (x0.val + 1) % 5
+  let xm1 := (x0.val + 4) % 5
+  let zp1 := (z0.val + 1) % 64
+  let sheet1 := (List.finRange 5).map (fun y => mapPt xp1 y.val z0.val)
+  let sheet2 := (List.finRange 5).map (fun y => mapPt xm1 y.val zp1)
+  selfPt :: (sheet1 ++ sheet2)
+
+/-- Two points multiply in `χ_0` iff they lie in the same row `y` and slice `z` at adjacent columns `x ± 1 mod 5`. -/
+def chiAdj (p q : Nat × Nat × Nat) : Bool :=
+  p.2.1 == q.2.1 && p.2.2 == q.2.2 && ((p.1 + 1) % 5 == q.1 || (q.1 + 1) % 5 == p.1)
+
+/-- Exact `χ_0`-multiplication conflict predicate between two input bits `(x1, y1, z1)` and `(x2, y2, z2)`. -/
+def chiConflict (x1 y1 : Fin 5) (z1 : Fin 64) (x2 y2 : Fin 5) (z2 : Fin 64) : Bool :=
+  let ps := prtPoints x1 y1 z1
+  let qs := prtPoints x2 y2 z2
+  ps.any (fun p => qs.any (fun q => chiAdj p q))
+
+/-- Circulant conflict check at offset `dz` for a single lane `(x, y)`. -/
+def laneHasOffset (x y : Fin 5) (dz : Nat) : Bool :=
+  chiConflict x y ⟨0, by decide⟩ x y ⟨dz % 64, Nat.mod_lt _ (by decide)⟩
+
+/-- Clean direct proof (0 AXIOMS!): for any `f : Fin 8 → Bool` with
+    no adjacent distance-1 or distance-2 pairs mod 8, `count8 f ≤ 2`! -/
+def count8 (f : Fin 8 → Bool) : Nat :=
+  (if f 0 then 1 else 0) + (if f 1 then 1 else 0) +
+  (if f 2 then 1 else 0) + (if f 3 then 1 else 0) +
+  (if f 4 then 1 else 0) + (if f 5 then 1 else 0) +
+  (if f 6 then 1 else 0) + (if f 7 then 1 else 0)
+
+private theorem tri_le_one (a b c : Bool)
+    (hab : a = true → b = false) (hbc : b = true → c = false) (hac : a = true → c = false) :
+    (if a then 1 else 0) + (if b then 1 else 0) + (if c then 1 else 0) ≤ 1 := by
+  cases a <;> cases b <;> cases c <;> simp_all
+
+private theorem bool8_c8sq (b0 b1 b2 b3 b4 b5 b6 b7 : Bool)
+    (h10 : b0 = true → b1 = false) (h11 : b1 = true → b2 = false)
+    (h12 : b2 = true → b3 = false) (h13 : b3 = true → b4 = false)
+    (h14 : b4 = true → b5 = false) (h15 : b5 = true → b6 = false)
+    (h16 : b6 = true → b7 = false) (h17 : b7 = true → b0 = false)
+    (h20 : b0 = true → b2 = false) (h21 : b1 = true → b3 = false)
+    (h22 : b2 = true → b4 = false) (h23 : b3 = true → b5 = false)
+    (h24 : b4 = true → b6 = false) (h25 : b5 = true → b7 = false)
+    (h26 : b6 = true → b0 = false) (h27 : b7 = true → b1 = false) :
+    (if b0 then 1 else 0) + (if b1 then 1 else 0) +
+    (if b2 then 1 else 0) + (if b3 then 1 else 0) +
+    (if b4 then 1 else 0) + (if b5 then 1 else 0) +
+    (if b6 then 1 else 0) + (if b7 then 1 else 0) ≤ 2 := by
+  -- Every 3 consecutive vertices of C_8^2 form a triangle K_3 => 3 * |S| <= 8 => |S| <= 2!
+  have t0 := tri_le_one b0 b1 b2 h10 h11 h20
+  have t1 := tri_le_one b1 b2 b3 h11 h12 h21
+  have t2 := tri_le_one b2 b3 b4 h12 h13 h22
+  have t3 := tri_le_one b3 b4 b5 h13 h14 h23
+  have t4 := tri_le_one b4 b5 b6 h14 h15 h24
+  have t5 := tri_le_one b5 b6 b7 h15 h16 h25
+  have t6 := tri_le_one b6 b7 b0 h16 h17 h26
+  have t7 := tri_le_one b7 b0 b1 h17 h10 h27
+  omega
+
+theorem c8sq_indep_count_le_two (f : Fin 8 → Bool)
+    (h1 : ∀ i : Fin 8, f i = true → f ⟨(i.val + 1) % 8, Nat.mod_lt _ (by decide)⟩ = false)
+    (h2 : ∀ i : Fin 8, f i = true → f ⟨(i.val + 2) % 8, Nat.mod_lt _ (by decide)⟩ = false) :
+    count8 f ≤ 2 := by
+  exact bool8_c8sq (f 0) (f 1) (f 2) (f 3) (f 4) (f 5) (f 6) (f 7)
+    (h1 0) (h1 1) (h1 2) (h1 3) (h1 4) (h1 5) (h1 6) (h1 7)
+    (h2 0) (h2 1) (h2 2) (h2 3) (h2 4) (h2 5) (h2 6) (h2 7)
+
+/-- THEOREM 2 (0 AXIOMS): In FIPS 202 `Keccak-f[1600]`, lane `(3, 1)` has `χ_0` conflicts
+    at EVERY `(z, (z + 8) % 64)` AND EVERY `(z, (z + 16) % 64)` for all `z : Fin 64`! -/
+theorem lane31_conflicts_8_and_16 :
+    ∀ z : Fin 64,
+      chiConflict ⟨3, by decide⟩ ⟨1, by decide⟩ z ⟨3, by decide⟩ ⟨1, by decide⟩ ⟨(z.val + 8) % 64, Nat.mod_lt _ (by decide)⟩ = true ∧
+      chiConflict ⟨3, by decide⟩ ⟨1, by decide⟩ z ⟨3, by decide⟩ ⟨1, by decide⟩ ⟨(z.val + 16) % 64, Nat.mod_lt _ (by decide)⟩ = true := by
+  decide
+
+/-- Count of selected bits across all 8 mod-8 fibers of `Fin 64`. -/
+def count64 (S : Fin 64 → Bool) : Nat :=
+  count8 (fun k => S ⟨0 + 8 * k.val, by omega⟩) +
+  count8 (fun k => S ⟨1 + 8 * k.val, by omega⟩) +
+  count8 (fun k => S ⟨2 + 8 * k.val, by omega⟩) +
+  count8 (fun k => S ⟨3 + 8 * k.val, by omega⟩) +
+  count8 (fun k => S ⟨4 + 8 * k.val, by omega⟩) +
+  count8 (fun k => S ⟨5 + 8 * k.val, by omega⟩) +
+  count8 (fun k => S ⟨6 + 8 * k.val, by omega⟩) +
+  count8 (fun k => S ⟨7 + 8 * k.val, by omega⟩)
+
+private theorem fiber_le_two (S : Fin 64 → Bool)
+    (hind : ∀ z1 z2 : Fin 64, S z1 = true → S z2 = true →
+      chiConflict ⟨3, by decide⟩ ⟨1, by decide⟩ z1 ⟨3, by decide⟩ ⟨1, by decide⟩ z2 = false)
+    (r : Nat) (hr : r < 8) :
+    count8 (fun k => S ⟨r + 8 * k.val, by omega⟩) ≤ 2 := by
+  apply c8sq_indep_count_le_two
+  · intro k hk
+    have hconf := (lane31_conflicts_8_and_16 ⟨r + 8 * k.val, by omega⟩).1
+    have hmod : (r + 8 * k.val + 8) % 64 = r + 8 * ((k.val + 1) % 8) := by omega
+    cases hnext : S ⟨r + 8 * ((k.val + 1) % 8), by omega⟩
+    · rfl
+    · have hf := hind ⟨r + 8 * k.val, by omega⟩ ⟨r + 8 * ((k.val + 1) % 8), by omega⟩ hk hnext
+      have heq : (⟨(r + 8 * k.val + 8) % 64, Nat.mod_lt _ (by decide)⟩ : Fin 64) =
+                 ⟨r + 8 * ((k.val + 1) % 8), by omega⟩ := Fin.ext hmod
+      rw [heq] at hconf
+      rw [hconf] at hf; cases hf
+  · intro k hk
+    have hconf := (lane31_conflicts_8_and_16 ⟨r + 8 * k.val, by omega⟩).2
+    have hmod : (r + 8 * k.val + 16) % 64 = r + 8 * ((k.val + 2) % 8) := by omega
+    cases hnext : S ⟨r + 8 * ((k.val + 2) % 8), by omega⟩
+    · rfl
+    · have hf := hind ⟨r + 8 * k.val, by omega⟩ ⟨r + 8 * ((k.val + 2) % 8), by omega⟩ hk hnext
+      have heq : (⟨(r + 8 * k.val + 16) % 64, Nat.mod_lt _ (by decide)⟩ : Fin 64) =
+                 ⟨r + 8 * ((k.val + 2) % 8), by omega⟩ := Fin.ext hmod
+      rw [heq] at hconf
+      rw [hconf] at hf; cases hf
+
+/-- THEOREM 3 (MAIN MAGIC-LANE THEOREM — ZERO AXIOMS!):
+    ANY `χ_0`-independent subset of ALL 64 BITS of lane `(3, 1)` in FIPS 202 `Keccak-f[1600]`
+    has cardinality `≤ 16` (`< 17`, completely eliminating 5-round `deg(A_1) = 1` cubes)! -/
+theorem lane31_full64_alpha_le_16 (S : Fin 64 → Bool)
+    (hind : ∀ z1 z2 : Fin 64, S z1 = true → S z2 = true →
+      chiConflict ⟨3, by decide⟩ ⟨1, by decide⟩ z1 ⟨3, by decide⟩ ⟨1, by decide⟩ z2 = false) :
+    count64 S ≤ 16 := by
+  have h0 := fiber_le_two S hind 0 (by decide)
+  have h1 := fiber_le_two S hind 1 (by decide)
+  have h2 := fiber_le_two S hind 2 (by decide)
+  have h3 := fiber_le_two S hind 3 (by decide)
+  have h4 := fiber_le_two S hind 4 (by decide)
+  have h5 := fiber_le_two S hind 5 (by decide)
+  have h6 := fiber_le_two S hind 6 (by decide)
+  have h7 := fiber_le_two S hind 7 (by decide)
+  simp only [count64]
+  omega
+
+/-- THEOREM 4 (TIGHTNESS — 0 AXIOMS!): Lane `(3, 1)` achieves `count64 = 16` (all inside `0..31 ⊂ 0..57`)! -/
+def lane31Wit (z : Fin 64) : Bool := (z.val / 8 == 0) || (z.val / 8 == 3)
+
+theorem lane31_alpha_eq_16_witness :
+    count64 lane31Wit = 16 ∧
+    (∀ z1 z2 : Fin 64, lane31Wit z1 = true → lane31Wit z2 = true →
+      chiConflict ⟨3, by decide⟩ ⟨1, by decide⟩ z1 ⟨3, by decide⟩ ⟨1, by decide⟩ z2 = false) := by
+  decide
+
+/-- THEOREM 5 (UNIQUENESS ACROSS ALL 25 LANES — 0 AXIOMS!):
+    Out of all 25 lanes `(x, y)` in FIPS 202 `Keccak-f[1600]`, lane `(3, 1)` is the UNIQUE lane
+    whose circulant `χ_0` conflict graph contains a triangle (`a + b ≡ c mod 64`)! -/
+def laneHasTriangle (x y : Fin 5) : Bool :=
+  (List.finRange 32).any fun a =>
+    let da := a.val + 1
+    laneHasOffset x y da &&
+    (List.finRange 32).any fun b =>
+      let db := b.val + 1
+      laneHasOffset x y db && laneHasOffset x y (da + db)
+
+theorem lane31_unique_triangle_of_25 :
+    ∀ x y : Fin 5, laneHasTriangle x y = (x == ⟨3, by decide⟩ && y == ⟨1, by decide⟩) := by
+  decide
+
+/-- THEOREM 6 (WAVE 69 OFFENSIVE WITNESSES — 0 AXIOMS!):
+    Kernel-verified 29-bit single-lane 58-bit cube in `(2, 0)` (all even bits `0,2,...,56`)! -/
+theorem wave69_lane20_58bit_29_indep :
+    ∀ i j : Fin 29,
+      chiConflict ⟨2, by decide⟩ ⟨0, by decide⟩ ⟨2 * i.val, by omega⟩
+                  ⟨2, by decide⟩ ⟨0, by decide⟩ ⟨2 * j.val, by omega⟩ = false := by
+  decide
+
+-- ============================================================================
+-- PART 3: UNIVERSAL SYMBOLIC HALF-LANE SYMMETRY & SAME-COLUMN `θ`-CANCELLATION
+-- ============================================================================
 def isHalfSym {k : Nat} (A : Fin 5 → Fin 5 → BitVec (2 * k)) : Prop :=
   ∀ x y : Fin 5, BitVec.rotateLeft (A x y) k = A x y
 
@@ -182,109 +623,36 @@ theorem keccak_theta_rho_pi_chi_preserves_halflane_sym {k : Nat}
   simp only [keccakNoIota]
   rw [rot_xor, rot_and, rot_not, hB, hB, hB]
 
+def keccakTheta {w : Nat} (A : Fin 5 → Fin 5 → BitVec w) : Fin 5 → Fin 5 → BitVec w :=
+  let C (x : Fin 5) := A x 0 ^^^ A x 1 ^^^ A x 2 ^^^ A x 3 ^^^ A x 4
+  let D (x : Fin 5) := C ⟨(x.val + 4) % 5, by omega⟩ ^^^ BitVec.rotateLeft (C ⟨(x.val + 1) % 5, by omega⟩) 1
+  fun x y => A x y ^^^ D x
+
+/-- WAVE 98 UNIVERSAL SYMBOLIC THEOREM (ALL LANE WIDTHS `w`, ALL STATES `A`, ZERO `Classical.choice`!):
+    XORing ANY two rows `y1, y2` in the same column `x` of `θ(A)` **cancels the 10-bit column-parity
+    value `D[x]` identically**, collapsing an 11-bit Round-`r` pullback into just 2 bits of `A`! -/
+theorem keccak_theta_same_column_xor_cancels_parity {w : Nat}
+    (A : Fin 5 → Fin 5 → BitVec w) (x y1 y2 : Fin 5) :
+    keccakTheta A x y1 ^^^ keccakTheta A x y2 = A x y1 ^^^ A x y2 := by
+  simp only [keccakTheta]
+  have hcancel : ∀ a b d : BitVec w, (a ^^^ d) ^^^ (b ^^^ d) = a ^^^ b := by
+    intro a b d
+    apply BitVec.eq_of_getLsbD_eq
+    intro i _hi
+    simp only [BitVec.getLsbD_xor]
+    cases a.getLsbD i <;> cases b.getLsbD i <;> cases d.getLsbD i <;> rfl
+  exact hcancel _ _ _
+
 -- ============================================================================
--- PART 3: KERNEL-VERIFIED CONCRETE `62` B vs `63` B OFFICIAL REAL FIXED-IV
---         `BLAKE3` `1.0r` FULL 512-BIT COLLISION + `1.5r` `248/256`-BIT NEAR-COLLISION!
+-- PART 4: SELF-CONTAINED KECCAK PERMUTATION & STRICTLY DOMINATING FRONTIER WITNESSES
+--         (Supersedes 4r-only SHA3-256, 248/256 TurboSHAKE, & non-floor sym-A2 witnesses!)
 -- ============================================================================
-structure St16 where
-  v0 : UInt32
-  v1 : UInt32
-  v2 : UInt32
-  v3 : UInt32
-  v4 : UInt32
-  v5 : UInt32
-  v6 : UInt32
-  v7 : UInt32
-  v8 : UInt32
-  v9 : UInt32
-  v10 : UInt32
-  v11 : UInt32
-  v12 : UInt32
-  v13 : UInt32
-  v14 : UInt32
-  v15 : UInt32
-  deriving DecidableEq
-
-def g4u (a b c d mx my : UInt32) : UInt32 × UInt32 × UInt32 × UInt32 :=
-  let ror (x n : UInt32) : UInt32 := (x >>> n) ||| (x <<< (32 - n))
-  let a1 := a + b + mx; let d1 := ror (d ^^^ a1) 16
-  let c1 := c + d1;     let b1 := ror (b ^^^ c1) 12
-  let a2 := a1 + b1 + my; let d2 := ror (d1 ^^^ a2) 8
-  let c2 := c1 + d2;      let b2 := ror (b1 ^^^ c2) 7
-  (a2, b2, c2, d2)
-
-def b3Col (s m : St16) : St16 :=
-  let (a0,a4,a8,a12)  := g4u s.v0 s.v4 s.v8  s.v12 m.v0 m.v1
-  let (a1,a5,a9,a13)  := g4u s.v1 s.v5 s.v9  s.v13 m.v2 m.v3
-  let (a2,a6,a10,a14) := g4u s.v2 s.v6 s.v10 s.v14 m.v4 m.v5
-  let (a3,a7,a11,a15) := g4u s.v3 s.v7 s.v11 s.v15 m.v6 m.v7
-  ⟨a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11,a12,a13,a14,a15⟩
-
-def b3Diag (s m : St16) : St16 :=
-  let (b0,b5,b10,b15) := g4u s.v0 s.v5 s.v10 s.v15 m.v8  m.v9
-  let (b1,b6,b11,b12) := g4u s.v1 s.v6 s.v11 s.v12 m.v10 m.v11
-  let (b2,b7,b8,b13)  := g4u s.v2 s.v7 s.v8  s.v13 m.v12 m.v13
-  let (b3,b4,b9,b14)  := g4u s.v3 s.v4 s.v9  s.v14 m.v14 m.v15
-  ⟨b0,b1,b2,b3,b4,b5,b6,b7,b8,b9,b10,b11,b12,b13,b14,b15⟩
-
-def b3Perm (m : St16) : St16 :=
-  ⟨m.v2,m.v6,m.v3,m.v10,m.v7,m.v0,m.v4,m.v13,m.v1,m.v11,m.v12,m.v5,m.v9,m.v14,m.v15,m.v8⟩
-
-def sqrt32Aux (tgt lo hi fuel : Nat) : Nat :=
-  match fuel with
-  | 0 => lo
-  | f + 1 =>
-    if lo + 1 >= hi then lo
-    else let m := (lo + hi) / 2
-         if m * m <= tgt then sqrt32Aux tgt m hi f else sqrt32Aux tgt lo m f
-
-def b3Iv (p : Nat) : UInt32 :=
-  UInt32.ofNat ((sqrt32Aux (p * (1 <<< 64)) 0 (16 <<< 32) 44) % (1 <<< 32))
-
 def pop32 (x : UInt32) : Nat :=
   let a : UInt32 := x - ((x >>> (1 : UInt32)) &&& (0x55555555 : UInt32))
   let b : UInt32 := (a &&& (0x33333333 : UInt32)) + ((a >>> (2 : UInt32)) &&& (0x33333333 : UInt32))
   let c : UInt32 := (b + (b >>> (4 : UInt32))) &&& (0x0f0f0f0f : UInt32)
   ((c * (0x01010101 : UInt32)) >>> (24 : UInt32)).toNat
 
-def foldPop256 (a b : St16) : Nat :=
-  pop32 ((a.v0 ^^^ a.v8) ^^^ (b.v0 ^^^ b.v8)) + pop32 ((a.v1 ^^^ a.v9) ^^^ (b.v1 ^^^ b.v9)) +
-  pop32 ((a.v2 ^^^ a.v10) ^^^ (b.v2 ^^^ b.v10)) + pop32 ((a.v3 ^^^ a.v11) ^^^ (b.v3 ^^^ b.v11)) +
-  pop32 ((a.v4 ^^^ a.v12) ^^^ (b.v4 ^^^ b.v12)) + pop32 ((a.v5 ^^^ a.v13) ^^^ (b.v5 ^^^ b.v13)) +
-  pop32 ((a.v6 ^^^ a.v14) ^^^ (b.v6 ^^^ b.v14)) + pop32 ((a.v7 ^^^ a.v15) ^^^ (b.v7 ^^^ b.v15))
-
-def dlSA : St16 := ⟨b3Iv 2, b3Iv 3, b3Iv 5, b3Iv 7, b3Iv 11, b3Iv 13, b3Iv 17, b3Iv 19,
-                    b3Iv 2, b3Iv 3, b3Iv 5, b3Iv 7, 0, 0, 62, 11⟩
-def dlSB : St16 := { dlSA with v14 := 63 }
-def dlMA : St16 := ⟨0x26ddfb2f, 0x5fefc7a0, 0x78549a6a, 0xbb851b46, 0x035e6017, 0x3bc13e29, 0x338dc23e, 0x1c96e53e,
-                    0x91dca265, 0x676a9555, 0x41a18181, 0x757de0ff, 0x42d7b76d, 0x9b80de28, 0x9955021d, 0x00008f3c⟩
-def dlMB : St16 := { dlMA with v4 := dlMA.v4 + 1, v5 := dlMA.v5 - 1 }
-private def dlC0  : St16 := ⟨0xe412ecce, 0xe6f64b22, 0x5199db05, 0x9f6c8a7d, 0xe6e9867c, 0x541928e9, 0xde16e513, 0x31462200, 0xd6efcf6a, 0x503b0acb, 0xbdf5e647, 0xed0620b6, 0x38d0070d, 0xe3578d85, 0x547c9384, 0xc31bf6be⟩
-private def dlD0  : St16 := ⟨0xaca8d65d, 0x1ea47030, 0xa5daaca7, 0x2d8f049f, 0x78293223, 0xaa4098e5, 0xf2a03d47, 0xb2384273, 0x588323d4, 0x197a73f1, 0x5b79fa39, 0xf2697e82, 0x4ea81f4e, 0x479c2d8a, 0x48ad1d4f, 0x4ee20adf⟩
-private def dlC1a : St16 := ⟨0x24cb4614, 0xb63436a6, 0x871dc237, 0x6247aad7, 0x37c9af0c, 0x2d08491a, 0xd0243d03, 0xaca51df1, 0xb0c166f7, 0x740c1ddc, 0xb9337634, 0xb12fdd50, 0x9a996f95, 0x50bfe5f5, 0x8b557e3f, 0x10cfb107⟩
-private def dlC1b : St16 := ⟨0x24cb4614, 0xb63436a6, 0x871dc237, 0x6247abc8, 0x37c9af0c, 0x2d08491a, 0xd0243d03, 0x72a71ff0, 0xb0c166f7, 0x740c1ddc, 0xb9337634, 0xb02ede4f, 0x9a996f95, 0x50bfe5f5, 0x8b557e3f, 0x0fcfb206⟩
-
-set_option maxRecDepth 2048 in
-/-- WAVE 79/80 THEOREM: Kernel-verified official REAL FIXED-IV (prime-root `B3_IV`) 62 B vs 63 B
-    `BLAKE3` witness (`dlMA.v15 >>> 16 = 0` strict 62-byte zero-padding!) that is SIMULTANEOUSLY
-    a `1.0`-round full `512/512`-bit collision (`hw_1r = 0`) AND a `1.5`-round `248/256`-bit near-collision (`hw_1p5r = 8`)! -/
-theorem blake3_difflen_62v63_1p5r_248bit_nearcol :
-    dlMA.v15 >>> 16 = 0 ∧ dlMB.v15 >>> 24 = 0 ∧
-    b3Diag (b3Col dlSA dlMA) dlMA = b3Diag (b3Col dlSB dlMB) dlMB ∧
-    foldPop256 (b3Col (b3Diag (b3Col dlSA dlMA) dlMA) (b3Perm dlMA))
-               (b3Col (b3Diag (b3Col dlSB dlMB) dlMB) (b3Perm dlMB)) = 8 := by
-  have hc0a : b3Col dlSA dlMA = dlC0 := by decide
-  have hc0b : b3Col dlSB dlMB = dlC0 := by decide
-  have hd0a : b3Diag dlC0 dlMA = dlD0 := by decide
-  have hd0b : b3Diag dlC0 dlMB = dlD0 := by decide
-  have hc1a : b3Col dlD0 (b3Perm dlMA) = dlC1a := by decide
-  have hc1b : b3Col dlD0 (b3Perm dlMB) = dlC1b := by decide
-  simp only [hc0a, hc0b, hd0a, hd0b, hc1a, hc1b]
-  decide
-
--- ============================================================================
--- PART 4: KERNEL-VERIFIED `167`-BYTE `TurboSHAKE128` `100%`-SYMMETRIC `A_2` WITNESS!
--- ============================================================================
 def rcGenAux : Nat → Nat → List UInt64
   | 0, _ => []
   | n + 1, r0 =>
@@ -307,9 +675,9 @@ def rhoK (x y : Nat) : Nat :=
   | 0,2 => 3  | 1,2 => 10 | 2,2 => 43 | 3,2 => 25 | 4,2 => 39
   | 0,3 => 41 | 1,3 => 45 | 2,3 => 15 | 3,3 => 21 | 4,3 => 8
   | 0,4 => 18 | 1,4 => 2  | 2,4 => 61 | 3,4 => 56 | _,_ => 14
-def invPiX (bx by_ : Nat) : Nat := (bx + 3 * by_) % 5
-def invPiY (bx _ : Nat) : Nat := bx % 5
-def rol64u (x : UInt64) (r : Nat) : UInt64 :=
+def invPiXK (bx by_ : Nat) : Nat := (bx + 3 * by_) % 5
+def invPiYK (bx _ : Nat) : Nat := bx % 5
+def rol64k (x : UInt64) (r : Nat) : UInt64 :=
   let s := UInt64.ofNat (r % 64)
   if r % 64 == 0 then x else (x <<< s) ||| (x >>> (64 - s))
 
@@ -321,11 +689,11 @@ def kRound (A : List UInt64) (rc : UInt64) : List UInt64 :=
   let c3 := atL 3 ^^^ atL 8 ^^^ atL 13 ^^^ atL 18 ^^^ atL 23
   let c4 := atL 4 ^^^ atL 9 ^^^ atL 14 ^^^ atL 19 ^^^ atL 24
   let dAt (x : Nat) : UInt64 := match x with
-    | 0 => c4 ^^^ rol64u c1 1 | 1 => c0 ^^^ rol64u c2 1 | 2 => c1 ^^^ rol64u c3 1
-    | 3 => c2 ^^^ rol64u c4 1 | _ => c3 ^^^ rol64u c0 1
+    | 0 => c4 ^^^ rol64k c1 1 | 1 => c0 ^^^ rol64k c2 1 | 2 => c1 ^^^ rol64k c3 1
+    | 3 => c2 ^^^ rol64k c4 1 | _ => c3 ^^^ rol64k c0 1
   let bAt (bx by_ : Nat) : UInt64 :=
-    let ax := invPiX bx by_; let ay := invPiY bx by_
-    rol64u (atL (ax + 5 * ay) ^^^ dAt ax) (rhoK ax ay)
+    let ax := invPiXK bx by_; let ay := invPiYK bx by_
+    rol64k (atL (ax + 5 * ay) ^^^ dAt ax) (rhoK ax ay)
   let out := (List.range 25).map fun idx =>
     let x := idx % 5; let y := idx / 5
     bAt x y ^^^ ((~~~bAt ((x + 1) % 5) y) &&& bAt ((x + 2) % 5) y)
@@ -334,69 +702,11 @@ def kRound (A : List UInt64) (rc : UInt64) : List UInt64 :=
 def digAsym (A : List UInt64) : Nat :=
   (List.range 4).foldl (fun acc x =>
     let v := A.getD x 0
-    acc + pop32 ((v ^^^ rol64u v 32).toUInt32)) 0
-
-private def symA0 : List UInt64 := [
-    0x1cc899ec2b1f879e, 0xe863b2d7e890e0a8, 0x41710f065efa6166, 0x300690fd24a4ddbe, 0x0ef79119f9752e17,
-    0x6fa8f92299e764f2, 0xba043307cfc62195, 0x31cd044fa027602f, 0xb2351bb1cfd225b3, 0x17c9865e4ff24b16,
-    0x7f5c65b8c97b2527, 0xc417aa0d75e5c114, 0x54387e0743d9b7e5, 0x0bd585ea456603e8, 0x23a7de30a137e817,
-    0xc7e3efacb89be660, 0x101a6aaad83860e1, 0x0454ccf7cae91dac, 0x5fe75c8cf291d288, 0xc34b37d0c1d841ec,
-    0x9f7b5d3939b4accc, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000]
-private def symA1 : List UInt64 := [
-    0x69c674a668e188f4, 0x14f72efc1459fdea, 0x8415f9b084d16e12, 0xefc1b03ceff09266, 0x194a60261b30bad8,
-    0xff3903f4fe1e7f24, 0x1e3e62841e90b192, 0x52ddd38452194426, 0x6df042f36dc160a9, 0x654b7ca76731a659,
-    0xeac848cfebef341f, 0xeb7a522cebd4813a, 0xbdf97660bd3de1c2, 0x790239ed79331bb7, 0x84f7f80a868d22f4,
-    0xe2ad08f7e38a7427, 0xbdd695a9bd7846bf, 0xa8ab70c6a86fe764, 0x16ee740116db565b, 0xfcc1e44cfebb3eb2,
-    0x0e0a20890f2d5c59, 0x2b22a46e2b8c7778, 0x63ed5a2e6329cd8c, 0xc1167eecc1275cb6, 0xf5279262f55d489e]
-private def symA2 : List UInt64 := [
-    0x300ab93c300ab93c, 0xb9897fe0b9897fe0, 0x4fc344aa4fc344aa, 0x9e8a96809e8a9680, 0x169bfa73169bfa73,
-    0x3ad95e5a3ad95e5a, 0x2fb4cf992fb4cf99, 0xcab5b827cab5b827, 0x9fbe2d8d9fbe2d8d, 0x69813ec569813ec5,
-    0xbd33a04dbd33a04d, 0x0957a67e0957a67e, 0xa056aad6a056aad6, 0x2319ec7d2319ec7d, 0xb6640441b6640441,
-    0x602714f1602714f1, 0xe639e46fe639e46f, 0x0320d8ec0320d8ec, 0x8e41cf6d8e41cf6d, 0x11dba32311dba323,
-    0x66b9552b66b9552b, 0xe3973bb2e3973bb2, 0x067a1345067a1345, 0x650aedd6650aedd6, 0x6d77f9d36d77f9d3]
-private def symA3 : List UInt64 := [
-    0x3015a08eb0152004, 0xfd30ef6ffd30ef6f, 0xd4229d71d4229d71, 0x4219b3c84219b3c8, 0x2f56bcda2f56bcda,
-    0x5c541dbe5c541dbe, 0x7ef621b27ef621b2, 0xeb854bf8eb854bf8, 0x873e5320873e5320, 0x2346662123466621,
-    0x909581e1909581e1, 0xee6c9980ee6c9980, 0x32f51c8a32f51c8a, 0xc1db0fd8c1db0fd8, 0x5d0581995d058199,
-    0x8fa08d728fa08d72, 0xa5357e9fa5357e9f, 0x7043ffa37043ffa3, 0xa9908d86a9908d86, 0x0b2ba7cd0b2ba7cd,
-    0x16e6ddb516e6ddb5, 0x386ab382386ab382, 0xff7e2c92ff7e2c92, 0x69b846e169b846e1, 0x60783ade60783ade]
-private def symA4 : List UInt64 := [
-    0x2bbb587aabbb70f0, 0xa77c75f9af74ddf9, 0x77533bfd37573bfd, 0xc0dbae5f00db6e57, 0x35edba63f5a852e9,
-    0xd30ea2e3c24ea2e3, 0x81be8b7c90fecb6c, 0xd903bfcac903efca, 0x3f0758af2f1608af, 0x947436d7846436c7,
-    0x38b1502838b0513d, 0x7d37c1e47c36c5e4, 0x346a731c356b661c, 0xdbb3f514dab2e005, 0x3b1130e83b1131ec,
-    0x8104321929043011, 0x6b3ef46b693cf46b, 0xa206966ca004bc6c, 0x16a624839ea6248b, 0x4f059e3367059e3b,
-    0xa959c2efa9d9c26f, 0x78f9eae37879ea63, 0x1e3ec86e1ebe40ec, 0x91bb448891b946aa, 0x34bb9bc734b999ed]
-
-set_option maxHeartbeats 2000000 in
-/-- WAVE 79/80 THEOREM: Kernel-verified concrete 167-byte `0x9F` `TurboSHAKE128` message achieving
-    100% 32-bit half-lane symmetry across ALL 25/25 lanes after `2` full rounds (annihilating both `RC[0]` & `RC[1]`),
-    with `digAsym(A_3) = 5` and `digAsym(A_4) = 18` (`110/128` symmetric digest bit-pairs after 4 full rounds)! -/
-theorem turboshake128_1blk_100pct_sym_a2_witness :
-    symA0.getD 20 0 >>> 56 = 0x9f ∧
-    (∀ k : Fin 4, symA0.getD (21 + k.val) 1 = 0) ∧
-    (let a2 := kRound (kRound symA0 (rc4.getD 0 0)) (rc4.getD 1 0)
-     let a3 := kRound a2 (rc4.getD 2 0)
-     let a4 := kRound a3 (rc4.getD 3 0)
-     (∀ i : Fin 25, rol64u (a2.getD i.val 0) 32 = a2.getD i.val 0) ∧
-     digAsym a3 = 5 ∧ digAsym a4 = 18) := by
-  have h1 : kRound symA0 (rc4.getD 0 0) = symA1 := by decide
-  have h2 : kRound symA1 (rc4.getD 1 0) = symA2 := by decide
-  have h3 : kRound symA2 (rc4.getD 2 0) = symA3 := by decide
-  have h4 : kRound symA3 (rc4.getD 3 0) = symA4 := by decide
-  simp only [h1, h2, h3, h4]
-  decide
-
--- ============================================================================
--- PART 5 (WAVE 81/82): `RC[3]` WEIGHT-`1` HALF-LANE ASYMMETRY & KERNEL-VERIFIED
---         `digAsym(A_4) = 9` (`119/128` FLOOR!) WITNESSES ON `SHA3-256` & `TurboSHAKE128`!
--- ============================================================================
-
-/-- WAVE 81/82 THEOREM: `RC[3]` (`0x8000000080008000`) has exact `32`-bit half-lane asymmetry
-    Hamming weight `1` (`bit 15` vs `bit 47` only!), matching `RC[0]` (`bit 0` only). -/
+    acc + pop32 ((v ^^^ rol64k v 32).toUInt32)) 0
 theorem keccak_rc3_halflane_asym_weight_one :
     let r3 := rc4.getD 3 0
-    (r3 ^^^ rol64u r3 32).toUInt32 = 0x00008000 ∧
-    pop32 (r3 ^^^ rol64u r3 32).toUInt32 = 1 := by
+    (r3 ^^^ rol64k r3 32).toUInt32 = 0x00008000 ∧
+    pop32 (r3 ^^^ rol64k r3 32).toUInt32 = 1 := by
   decide
 
 private def s3FA0 : List UInt64 := [
@@ -472,7 +782,7 @@ theorem sha3_256_1blk_100pct_sym_a2_and_d4_floor9_witness :
     (let a2 := kRound (kRound s3FA0 (rc4.getD 0 0)) (rc4.getD 1 0)
      let a3 := kRound a2 (rc4.getD 2 0)
      let a4 := kRound a3 (rc4.getD 3 0)
-     (∀ i : Fin 25, rol64u (a2.getD i.val 0) 32 = a2.getD i.val 0) ∧
+     (∀ i : Fin 25, rol64k (a2.getD i.val 0) 32 = a2.getD i.val 0) ∧
      digAsym a3 = 5 ∧ digAsym a4 = 9) := by
   have h1 : kRound s3FA0 (rc4.getD 0 0) = s3FA1 := by decide
   have h2 : kRound s3FA1 (rc4.getD 1 0) = s3FA2 := by decide
@@ -491,7 +801,7 @@ theorem turboshake128_1blk_100pct_sym_a2_and_d4_floor9_witness :
     (let a2 := kRound (kRound tsFA0 (rc4.getD 0 0)) (rc4.getD 1 0)
      let a3 := kRound a2 (rc4.getD 2 0)
      let a4 := kRound a3 (rc4.getD 3 0)
-     (∀ i : Fin 25, rol64u (a2.getD i.val 0) 32 = a2.getD i.val 0) ∧
+     (∀ i : Fin 25, rol64k (a2.getD i.val 0) 32 = a2.getD i.val 0) ∧
      digAsym a3 = 5 ∧ digAsym a4 = 9) := by
   have h1 : kRound tsFA0 (rc4.getD 0 0) = tsFA1 := by decide
   have h2 : kRound tsFA1 (rc4.getD 1 0) = tsFA2 := by decide
@@ -500,76 +810,6 @@ theorem turboshake128_1blk_100pct_sym_a2_and_d4_floor9_witness :
   simp only [h1, h2, h3, h4]
   decide
 
--- ============================================================================
--- PART 6 (WAVE 83/84): KERNEL-VERIFIED WORLD-RECORD `1.5`-ROUND OFFICIAL REAL
---         FIXED-IV FULL `256/256`-BIT `BLAKE3` COLLISION (`62` B vs `63` B)
---         & `2.0`-ROUND `185/256`-BIT REAL FIXED-IV NEAR-COLLISION (`60` B vs `62` B)!
--- ============================================================================
-private def w83MA : St16 := ⟨0x178f3196, 0x4e00e572, 0x579783c2, 0x1280f160, 0x19bd5fff, 0x09b9083e, 0x814d651f, 0x5ae342ea, 0xf58e207a, 0xa2d2b14f, 0xaf73bb3f, 0x6ba80407, 0xeced07d9, 0x7e843004, 0x48b8a88a, 0x0000fc51⟩
-private def w83MB : St16 := { w83MA with v4 := w83MA.v4 + 1, v5 := w83MA.v5 - 1 }
-private def w83C0 : St16 := ⟨0xd7c0a87c, 0x00e26016, 0x88009685, 0x877adcf7, 0x0c0eb85a, 0x685112bb, 0x5d2f43da, 0x1bf8e013, 0xb0447588, 0x68d58e57, 0x9f368c05, 0x56697b16, 0xdbbdbc7a, 0x129a31ce, 0x35a522e3, 0x89a0035e⟩
-private def w83D0 : St16 := ⟨0x88639475, 0xa273ac37, 0x90dc6e26, 0xe28b7a38, 0xbadc88d7, 0x32db0fa6, 0x92c08c7d, 0x83b725c8, 0x5ae35bf0, 0x680c2bd1, 0xc276d46c, 0x490077c8, 0x0f41267a, 0x5adf63ec, 0xdffdb393, 0x4a508c28⟩
-private def w83C1a : St16 := ⟨0xb13a8ee4, 0x0bb3a8ea, 0x2f5b9482, 0x8a78260b, 0x2d83376e, 0x308ba615, 0x8392f53c, 0x05d44555, 0x548e3fa1, 0x31a34af6, 0x5036bb1e, 0x61d15c8a, 0x72364e1b, 0xfac56215, 0xffa14535, 0xa4f9af13⟩
-private def w83C1b : St16 := ⟨0xb13a8ee4, 0x0bb3a8ea, 0x2f5b9482, 0x7b8999ea, 0x2d83376e, 0x308ba615, 0x8392f53c, 0x1bda4b15, 0x548e3fa1, 0x31a34af6, 0x5036bb1e, 0x9020e36b, 0x72364e1b, 0xfac56215, 0xffa14535, 0xbaf7a153⟩
-
-set_option maxRecDepth 2048 in
-/-- WAVE 83/84 WORLD-RECORD THEOREM: Kernel-verified official REAL FIXED-IV (prime-root `B3_IV`,
-    `counter = 0`, `flags = 11`, strict `62`-byte vs `63`-byte zero-padding!) witness that is
-    SIMULTANEOUSLY a `1.0`-round full `512/512`-bit state collision AND a **`1.5`-round FULL
-    `256/256`-bit folded official `BLAKE3` collision (`foldPop256 = 0`)**! -/
-theorem blake3_1p5r_real_iv_62v63_full256_collision :
-    w83MA.v15 >>> 16 = 0 ∧ w83MB.v15 >>> 24 = 0 ∧ w83MA ≠ w83MB ∧
-    b3Diag (b3Col dlSA w83MA) w83MA = b3Diag (b3Col dlSB w83MB) w83MB ∧
-    foldPop256 (b3Col (b3Diag (b3Col dlSA w83MA) w83MA) (b3Perm w83MA))
-               (b3Col (b3Diag (b3Col dlSB w83MB) w83MB) (b3Perm w83MB)) = 0 := by
-  have hc0a : b3Col dlSA w83MA = w83C0 := by decide
-  have hc0b : b3Col dlSB w83MB = w83C0 := by decide
-  have hd0a : b3Diag w83C0 w83MA = w83D0 := by decide
-  have hd0b : b3Diag w83C0 w83MB = w83D0 := by decide
-  have hc1a : b3Col w83D0 (b3Perm w83MA) = w83C1a := by decide
-  have hc1b : b3Col w83D0 (b3Perm w83MB) = w83C1b := by decide
-  simp only [hc0a, hc0b, hd0a, hd0b, hc1a, hc1b]
-  decide
-
-private def dlSA60 : St16 := { dlSA with v14 := 60 }
-private def dlSB62 : St16 := { dlSA with v14 := 62 }
-private def w83nMA : St16 := ⟨0x002651c2, 0x7c5d67de, 0x66436c3c, 0xb5966347, 0x00000000, 0xda481183, 0x7df85817, 0xfc94e5e4, 0x286269ab, 0x7d97ed46, 0x7a82608b, 0x1e318d04, 0xab633e25, 0x00000000, 0x4fc4fbe1, 0x00000000⟩
-private def w83nMB : St16 := { w83nMA with v4 := w83nMA.v4 + 2, v5 := w83nMA.v5 - 2 }
-private def w83nC0 : St16 := ⟨0x75464e55, 0xade14194, 0xa32c3fd9, 0x136c4569, 0xaaba3196, 0x64b2fc86, 0xe2b01e7b, 0x0cd02989, 0x60b2909a, 0x62e41832, 0x34fe5cc8, 0xffba819d, 0x6bffeef5, 0x242eacfd, 0x2b6e0d64, 0x40090d3a⟩
-private def w83nD0 : St16 := ⟨0xb9bc4252, 0xf872173d, 0xf385b75a, 0x00000000, 0xfb2be69f, 0x39aee47f, 0x3f9e5993, 0x00000000, 0x98260fd3, 0x67e7c2dd, 0xeeba9f1a, 0x00000000, 0xd1d61d77, 0x2bf8ffc8, 0x857f8426, 0x00000000⟩
-private def w83nC1a : St16 := ⟨0x5e21a7f7, 0x176cd164, 0x37052b54, 0x00000000, 0x1ddf55d9, 0x3f02b04f, 0x47e7bbbd, 0x00000000, 0x2b57563d, 0x346b3649, 0xf4f83c62, 0x00000000, 0x0ad67b6d, 0x2bb7a71d, 0x9345f281, 0x00000000⟩
-private def w83nC1b : St16 := ⟨0x5e21a7f7, 0x176cd164, 0x37052b54, 0x00000022, 0x1ddf55d9, 0x3f02b04f, 0x47e7bbbd, 0x40440404, 0x2b57563d, 0x346b3649, 0xf4f83c62, 0x22020200, 0x0ad67b6d, 0x2bb7a71d, 0x9345f281, 0x22000200⟩
-private def w83nD1a : St16 := ⟨0x927bef16, 0xa2cf5994, 0x5ae0c26a, 0x59ee214d, 0xb740dc34, 0x6e2d4c28, 0xe231e530, 0x56fb75e2, 0x2bc45cc4, 0xb3c27b92, 0x4c6eb5d9, 0xa53de4ba, 0xf512e459, 0x40e5675d, 0xd7feb6af, 0x97525ff6⟩
-private def w83nD1b : St16 := ⟨0xb27bcf14, 0x82c93972, 0x5e208272, 0x59ee234f, 0x73449074, 0x766c88ac, 0x62f12d70, 0x06257562, 0x0bc0d8f0, 0xb1e45990, 0x4c8cd7d7, 0xe55fe49a, 0x1332e239, 0x24e5a35d, 0xd5fe94ad, 0x95705ff4⟩
-
-set_option maxRecDepth 2048 in
-/-- WAVE 83/84 THEOREM: Kernel-verified official REAL FIXED-IV `60` B vs `62` B (`Δm[4]=+2, Δm[5]=-2`,
-    `m[15] = 0` strict zero-padding!) witness achieving `1.0r` full `512/512` collision, `1.5r` `242/256`
-    (`hw = 14`) near-collision, AND **`2.0r` `185/256` (`hw = 71`) folded near-collision**! -/
-theorem blake3_2r_real_iv_60v62_185bit_nearcol :
-    w83nMA.v15 = 0 ∧ w83nMB.v15 = 0 ∧
-    b3Diag (b3Col dlSA60 w83nMA) w83nMA = b3Diag (b3Col dlSB62 w83nMB) w83nMB ∧
-    (let d0 := b3Diag (b3Col dlSA60 w83nMA) w83nMA
-     let c1a := b3Col d0 (b3Perm w83nMA)
-     let c1b := b3Col d0 (b3Perm w83nMB)
-     foldPop256 c1a c1b = 14 ∧
-     foldPop256 (b3Diag c1a (b3Perm w83nMA)) (b3Diag c1b (b3Perm w83nMB)) = 71) := by
-  have hc0a : b3Col dlSA60 w83nMA = w83nC0 := by decide
-  have hc0b : b3Col dlSB62 w83nMB = w83nC0 := by decide
-  have hd0a : b3Diag w83nC0 w83nMA = w83nD0 := by decide
-  have hd0b : b3Diag w83nC0 w83nMB = w83nD0 := by decide
-  have hc1a : b3Col w83nD0 (b3Perm w83nMA) = w83nC1a := by decide
-  have hc1b : b3Col w83nD0 (b3Perm w83nMB) = w83nC1b := by decide
-  have hd1a : b3Diag w83nC1a (b3Perm w83nMA) = w83nD1a := by decide
-  have hd1b : b3Diag w83nC1b (b3Perm w83nMB) = w83nD1b := by decide
-  simp only [hc0a, hc0b, hd0a, hd0b, hc1a, hc1b, hd1a, hd1b]
-  decide
-
--- ============================================================================
--- PART 7 (WAVE 85/86): KERNEL-VERIFIED WORLD-RECORD `5`-ROUND `249/256`-BIT
---         (`hw = 7`, `c6[4]` LOCK!) `TurboSHAKE128` NEAR-COLLISION &
---         `DDT >= 4` `2^{238}` `3`-ROUND-LOCKED `O(1)` `4`-ROUND COLLISION!
--- ============================================================================
 def rc5 : List UInt64 := rcGenAux 5 1
 def pop64 (x : UInt64) : Nat :=
   pop32 x.toUInt32 + pop32 (x >>> 32).toUInt32
@@ -682,142 +922,6 @@ theorem turboshake128_5r_249bit_near_collision :
   have hb5 : kRound w85_B4 (rc5.getD 4 0) = w85_B5 := by decide
   simp only [ha1, ha2, ha3, ha4, ha5, hb1, hb2, hb3, hb4, hb5]
   decide
-
-private def w85_C0 : List UInt64 := [
-    0xb542095bbe6cece4, 0x43fe85edda6f16de, 0x010020088022188d, 0x0020200080220028, 0x008200d002042040,
-    0x2ebcc004d1504001, 0x7208178c42449b17, 0x683044690518210f, 0x96d563958502cc24, 0xcb33fb181d9b4218,
-    0xbeaa22c8bc0e938f, 0x13ab7dff53c5975f, 0xb727f9ccff11e408, 0x999849463db81262, 0xe70e30fe316b1344,
-    0xe7dedbad67434bec, 0xb8023a679ae67b79, 0x4b4422ced0909aa5, 0xf29bbf0e301fc9d5, 0x1e429c9179a03acd,
-    0x9fd4ee8baff3d24f, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000]
-private def w85_C1 : List UInt64 := [
-    0x074473aeeb2839db, 0x4b1a115c1a7fa2ce, 0xbf5dc8d43eb66c7a, 0xd566b18d6220627d, 0xca17cfb186ddd1d3,
-    0x1d47c96017488b02, 0x324b2884b21ae50d, 0xc344f2ea42501d5c, 0x9a3cf1fd644a2882, 0x2e067759e8108d5e,
-    0xfe4f1e33b1767ea0, 0x693aa2d367bb618b, 0x941a171c97d460b2, 0x29922f642250fcd9, 0x4bc9ea5d2f8fe71a,
-    0x73de17d70a2268c2, 0x454c48f9a7e35578, 0xcac60564c3ff2711, 0x3e4ada882824dd78, 0x8df02930a8c596c0,
-    0x78282752d2953584, 0x5fb07f3ac40359ae, 0xa4c4b6c8210c22de, 0x0f8fe3c1f846e4a0, 0xdb7599f037902a53]
-private def w85_C2 : List UInt64 := [
-    0xa11048cafde297f9, 0x90d965676d5e0343, 0xbaea8386b80ffe59, 0x9f937930e94a3530, 0x6d1f2f37e1e894c3,
-    0x8dd0f98b4a1ccebe, 0x934160f409e8e7d8, 0x11ec0cb8f8692607, 0x10ead5de2e3e2830, 0x920a36e7695243b7,
-    0x504429fd388866ef, 0x7a2c26737fcb0e9c, 0x71a73c45167a4080, 0x8951bc77fe336780, 0xd0e1d5f919b0587a,
-    0xe6cc7fe2f2337baa, 0x90bc93971b4e994c, 0x7c5eeb87c72406f0, 0x8a0fc1fa1b2be325, 0xe24ab5b4a509a9bf,
-    0x04f43e89ce0c7e26, 0xf827f34bcd78d599, 0x2a2745a1d849f87a, 0x94a5d73f8f54315c, 0x9824182d08e30003]
-private def w85_C3 : List UInt64 := [
-    0x527cad8b7813786f, 0xc9552015d8182ae5, 0x06af820e1696471e, 0xec657c580a24aceb, 0xca76e096f704ed77,
-    0xd19be1c40c07fab1, 0xb0b22ddbf87c7f0c, 0x7c07f0a476184f6a, 0x316612560c1edd4c, 0x61018f4d799664e3,
-    0xaba60c94b8e2d99c, 0x51d08c3d56d44ccf, 0xd19ca41935ddbac4, 0xbbaa4b7e2a5f2cdb, 0x355162a710d5cc83,
-    0x2056333398e72706, 0x96bb5a89d949cc24, 0xafa6387981f786f4, 0xd3413a4de0a82efe, 0xaa1b018523bf2532,
-    0x6bf0177ac7fd4236, 0x003a9b05e18f1501, 0x79ce65e32f7c8d38, 0x8a314a2259b114a6, 0x7ca7c09e834e89d0]
-private def w85_C4 : List UInt64 := [
-    0x6b0ef912584ad395, 0x3370e1b6c8f48cc7, 0x9f8574d6e2f2caa2, 0x55ce22a8d74ff594, 0x07190ef6a135896e,
-    0x384b1c2fd5c4c4ef, 0x376972b3d23985e3, 0x958a10689dbbc338, 0x18d5cdff35099133, 0x702df2f44b47416e,
-    0x930fe12162a54a4e, 0x4c429215a480382d, 0x5059d4843eae8eb8, 0x8c8f9eb04bb47694, 0x2f4d8e9c2a017838,
-    0x781fc775999209c5, 0xa5cd360a8684758b, 0x2b99f88b2581170c, 0x2b15f518fc5fbcd0, 0xb5a668538397d064,
-    0x616bfa75bfbc1855, 0xad7acf89984545ff, 0x3de9a6f6b47f6cdb, 0x68f5b02ac8794424, 0xe997a292570823a4]
-private def w85_D0 : List UInt64 := [
-    0x9d73a572424d1c07, 0xb475fc20dc823bb7, 0xe93baf5ce34ac593, 0x177d8c58ffefd72d, 0xbe3b09dadc6a2d4c,
-    0xa93fef6a8b9c6d58, 0x51fbb3efa2fbda82, 0x9eedf249bb457d82, 0xc25df57740aaa2b2, 0x2b7f1a40ef61058e,
-    0x5f073c7a4d3c5155, 0x876f3100c27ee969, 0xdde2399abf17b0fe, 0xf2260d978af9cd3f, 0x40096ef349aab593,
-    0x81cac5228d9f9dc1, 0xe777e5b2ceb1ab99, 0xf0d33f0e455133a1, 0xae3fadef376ae70f, 0x6b8335fe1ae07659,
-    0x9fb6b222b3ad52d9, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000]
-private def w85_D1 : List UInt64 := [
-    0x21d3f95fdfe3ba85, 0xe4385d116249c547, 0x7b872b8a18e09e11, 0xe01af604cd10088c, 0xb2c49dda407a9d9e,
-    0x3bd043912383085c, 0x9d6964c9ca2c8284, 0x079e11b46406ef37, 0xaf40b674cb7a4273, 0x56d525322eb7c113,
-    0xd8d894c285bdfdfe, 0xc618ee9e1f8d0602, 0x50c0f442b1a292d9, 0x1cee68ed8d609628, 0x331ab836eb28ab57,
-    0x55499d263ee9eb9c, 0xea6e04b4dfd532f1, 0x0e1ce63ae5a1d57a, 0x0b369d0187149789, 0xf5237b5b6e62da8d,
-    0x5ebfada3e65eb6da, 0xf0921377bc353e27, 0x601e5596075ad0b5, 0x3a73a44857768e51, 0xa3a6cb9bf137661e]
-private def w85_D2 : List UInt64 := [
-    0xa11048cafde297f9, 0x90d965676d5e0343, 0xbaea8386b80ffe58, 0x9f937934e94a3530, 0x6d1f2f37e1e894c3,
-    0x8dd0f98b4a1ccebe, 0x934160f409e8e7d8, 0x11ec0cb8f8692607, 0x10ead5de2e3e2830, 0x920a36e7695243b7,
-    0x504429fd388866ef, 0x7a2c26737fcb0e9c, 0x71a73c45167a4080, 0x8951bc77fe336780, 0xd0e1d5f919b0587a,
-    0xe6cc7fe2f2337baa, 0x90bc93971b4e994c, 0x7c5eeb87c72406f0, 0x8a0fc1fe1b2be325, 0xe24a35b4a509a9bf,
-    0x04f43e89ce0c7e26, 0xf827f34bcd78d599, 0x2a2745a1d849f87b, 0x94a5d73f8f54315c, 0x9824982d08e30003]
-private def w85_D3 : List UInt64 := [
-    0x527cad8b7813786f, 0xc9552015d8182ae5, 0x06af820e1696471e, 0xece57c580a24aceb, 0xea76e096f704ed77,
-    0x919be1c40c07fab1, 0xb0b22ddbf87c7f0c, 0x7c07f0a476184f6a, 0x316612560c1edd4c, 0x41018f4d799664e3,
-    0xaba60c94b8e2d99c, 0x51d08c3d56d44ccf, 0xd19ca41935ddbac4, 0xbb2a4b7e2a5f2cdb, 0x355162a710d5cc83,
-    0x2056333398e72706, 0x96bb5a89d949cc24, 0xafa6387981f786f4, 0xd3413a4de0a82efe, 0xaa1b018523bf2532,
-    0x2bf0177ac7fd4236, 0x003a9b05e18f1501, 0x79ce65e32f7c8d38, 0x8a314a2259b114a6, 0x7ca7c09e834e89d0]
-private def w85_D4 : List UInt64 := [
-    0x6b0ef912584ad395, 0x3370e1b6c8f48cc7, 0x9f8574d6e2f2caa2, 0x55ce22a8d74ff594, 0x07190ef6a135896e,
-    0x384b1c2fd5ccc4ef, 0x376972b3d23b85e3, 0x958a10689dbbc338, 0x18d5cdff35099133, 0x702df2f44b4d416e,
-    0x930fe12162a44a4e, 0x4c429215a480382d, 0x5059d4843eae8eb8, 0x8c8f9eb04bb47694, 0x2f4d8e9c2a007838,
-    0x781fc775989209c5, 0xa5cd360e8684758b, 0x2b99f88b2581170c, 0x2b15f518fc5fbcd0, 0xb5a668538397d064,
-    0x616bfa75bfbc1855, 0xad7acf89984545ff, 0x3de9a6f6b47f6cdb, 0x68f5b02ac8794424, 0xe997a292570823a4]
-
-set_option maxHeartbeats 2000000 in
-/-- WAVE 85/86 THEOREM: Kernel-verified concrete `167`-byte (`pad = 0x9F`, `4` zero capacity lanes) witness
-    drawn from our `DDT >= 4` `2^{238}` `3`-round-locked `O(1)` `4`-round `TurboSHAKE128` collision family
-    (`+163`-bit leap over Wave 74's `2^{75}`!), proving `hw(ΔA_2) = 6` (`cyc[0]`), `hw(ΔA_3) = 6` (`L(cyc[0])`),
-    AND an EXACT full `256/256`-bit `4`-round collision (`digXorPop = 0`)! -/
-theorem turboshake128_4r_o1_2p238_ddt4_witness :
-    w85_C0 ≠ w85_D0 ∧
-    w85_C0.getD 20 0 >>> 56 = 0x9f ∧ w85_D0.getD 20 0 >>> 56 = 0x9f ∧
-    (∀ k : Fin 4, w85_C0.getD (21 + k.val) 1 = 0 ∧ w85_D0.getD (21 + k.val) 1 = 0) ∧
-    (let c2 := kRound (kRound w85_C0 (rc5.getD 0 0)) (rc5.getD 1 0)
-     let d2 := kRound (kRound w85_D0 (rc5.getD 0 0)) (rc5.getD 1 0)
-     let c3 := kRound c2 (rc5.getD 2 0)
-     let d3 := kRound d2 (rc5.getD 2 0)
-     let c4 := kRound c3 (rc5.getD 3 0)
-     let d4 := kRound d3 (rc5.getD 3 0)
-     stateXorPop c2 d2 = 6 ∧ stateXorPop c3 d3 = 6 ∧ digXorPop c4 d4 = 0) := by
-  have hc1 : kRound w85_C0 (rc5.getD 0 0) = w85_C1 := by decide
-  have hc2 : kRound w85_C1 (rc5.getD 1 0) = w85_C2 := by decide
-  have hc3 : kRound w85_C2 (rc5.getD 2 0) = w85_C3 := by decide
-  have hc4 : kRound w85_C3 (rc5.getD 3 0) = w85_C4 := by decide
-  have hd1 : kRound w85_D0 (rc5.getD 0 0) = w85_D1 := by decide
-  have hd2 : kRound w85_D1 (rc5.getD 1 0) = w85_D2 := by decide
-  have hd3 : kRound w85_D2 (rc5.getD 2 0) = w85_D3 := by decide
-  have hd4 : kRound w85_D3 (rc5.getD 3 0) = w85_D4 := by decide
-  simp only [hc1, hc2, hc3, hc4, hd1, hd2, hd3, hd4]
-  decide
-
--- ============================================================================
--- PART 8 (WAVE 87/88): KERNEL-VERIFIED WORLD-RECORD `2.0`-ROUND `217/256`-BIT
---         REAL OFFICIAL FIXED-IV `BLAKE3` (`62` B vs `63` B, DOUBLE-ZERO `G_3`!)
---         & FIRST `2`-BLOCK ARBITRARY-`C_1` `100%`-SYMMETRIC `A_2` KECCAK WITNESSES!
--- ============================================================================
-private def w87MA : St16 := ⟨0x6b4a5f49, 0x833036e3, 0xe7de5e7c, 0x775423d3, 0xf62a6fff, 0x5eeec8d6, 0x6a225118, 0x519f5738, 0xfcc1d27c, 0x1af54ee3, 0x53f89e62, 0x84b5bd30, 0x1663c0e5, 0xb87011fa, 0x9618078a, 0x00005013⟩
-private def w87MB : St16 := { w87MA with v4 := w87MA.v4 + 1, v5 := w87MA.v5 - 1 }
-private def w87C0 : St16 := ⟨0x94f80287, 0xfb6a5878, 0x7352671b, 0x96409fad, 0x301841a1, 0x5c4292d6, 0xdb7b33a9, 0x16dcf769, 0xe745e3ed, 0x6483d436, 0x7fdfb5c4, 0xb7358181, 0xe50cd724, 0x338ee766, 0x064e7035, 0xfe8520f4⟩
-private def w87D0 : St16 := ⟨0xc7ab6ba1, 0xdf3ae219, 0x5f3fc9fb, 0x59ce0f81, 0xbe80dd0e, 0xa04269f6, 0xcca0b229, 0xf987807f, 0xc5fca764, 0xbd3251c9, 0x9f8d4fb5, 0x7fffee80, 0xcb229d2d, 0xe6a7305a, 0xbfc12355, 0xd8808678⟩
-private def w87C1a : St16 := ⟨0xf058e07c, 0x0765d8c4, 0xee6e661f, 0x01f011f9, 0xd099cc85, 0x0ee7b115, 0xda6a2292, 0xffffffef, 0x54cdaad1, 0xcf434007, 0x30b57a17, 0xfffff7ff, 0x54ca5e45, 0xb258ddc8, 0xa11e67a4, 0x06787780⟩
-private def w87C1b : St16 := ⟨0xf058e07c, 0x0765d8c4, 0xee6e661f, 0x01f011f9, 0xd099cc85, 0x0ee7b115, 0xda6a2292, 0xffffffef, 0x54cdaad1, 0xcf434007, 0x30b57a17, 0x00000800, 0x54ca5e45, 0xb258ddc8, 0xa11e67a4, 0xf9878880⟩
-private def w87D1a : St16 := ⟨0xf7d66a88, 0xbdc60659, 0x3dafdc04, 0xc1388f24, 0x0071d89f, 0xd300bb8b, 0xd5c8fbb9, 0xf4c6dfc7, 0xfd5bfc73, 0xc900c197, 0x70f2210d, 0x82de5da2, 0xa05fb8aa, 0x3f549667, 0xb0880dfc, 0x804822ee⟩
-private def w87D1b : St16 := ⟨0x78de7a88, 0xbdd60659, 0x3dafdc04, 0xc1388f24, 0x0071d89f, 0xd702aba9, 0xd5c8dbb9, 0xf4c6dfc7, 0xfd5bfc73, 0xc900c197, 0xf0e2200f, 0x82de5da3, 0xa05fa8aa, 0x3f549667, 0xb0880dfc, 0x7f382a01⟩
-
-set_option maxRecDepth 2048 in
-/-- WAVE 87/88 WORLD-RECORD THEOREM: Kernel-verified official REAL FIXED-IV `62` B vs `63` B (`Δm[4]=+1,
-    Δm[5]=-1`, strict zero-padding!) witness achieving: (1) exact `1.0r` full `512/512`-bit state collision,
-    (2) unique `d = 1` Double-Zero `G_3` annihilation (`Δc3 = Δc7 = 0`, annihilating BOTH `G_6` and `G_7` in
-    `R1_Diag`!), (3) odd-half `H[1,3,4,6]` at exact `drat-trim`-certified floor `1 + 1 + 1 + 1 = 4` bits
-    (`124/128`), and (4) **`2.0`-round `217 / 256`-bit (`hw = 39`, random prob `2^{-101.96}`) near-collision**! -/
-theorem blake3_2r_real_iv_62v63_217bit_double_zero_nearcol :
-    w87MA.v15 >>> 16 = 0 ∧ w87MB.v15 >>> 24 = 0 ∧ w87MA ≠ w87MB ∧
-    b3Diag (b3Col dlSA w87MA) w87MA = b3Diag (b3Col dlSB w87MB) w87MB ∧
-    (let d0 := b3Diag (b3Col dlSA w87MA) w87MA
-     let c1a := b3Col d0 (b3Perm w87MA)
-     let c1b := b3Col d0 (b3Perm w87MB)
-     let d1a := b3Diag c1a (b3Perm w87MA)
-     let d1b := b3Diag c1b (b3Perm w87MB)
-     c1a.v3 = c1b.v3 ∧ c1a.v7 = c1b.v7 ∧
-     d1a.v2 = d1b.v2 ∧ d1a.v7 = d1b.v7 ∧ d1a.v8 = d1b.v8 ∧ d1a.v13 = d1b.v13 ∧
-     d1a.v3 = d1b.v3 ∧ d1a.v4 = d1b.v4 ∧ d1a.v9 = d1b.v9 ∧ d1a.v14 = d1b.v14 ∧
-     pop32 ((d1a.v1 ^^^ d1a.v9) ^^^ (d1b.v1 ^^^ d1b.v9)) +
-     pop32 ((d1a.v3 ^^^ d1a.v11) ^^^ (d1b.v3 ^^^ d1b.v11)) +
-     pop32 ((d1a.v4 ^^^ d1a.v12) ^^^ (d1b.v4 ^^^ d1b.v12)) +
-     pop32 ((d1a.v6 ^^^ d1a.v14) ^^^ (d1b.v6 ^^^ d1b.v14)) = 4 ∧
-     foldPop256 d1a d1b = 39) := by
-  have hc0a : b3Col dlSA w87MA = w87C0 := by decide
-  have hc0b : b3Col dlSB w87MB = w87C0 := by decide
-  have hd0a : b3Diag w87C0 w87MA = w87D0 := by decide
-  have hd0b : b3Diag w87C0 w87MB = w87D0 := by decide
-  have hc1a : b3Col w87D0 (b3Perm w87MA) = w87C1a := by decide
-  have hc1b : b3Col w87D0 (b3Perm w87MB) = w87C1b := by decide
-  have hd1a : b3Diag w87C1a (b3Perm w87MA) = w87D1a := by decide
-  have hd1b : b3Diag w87C1b (b3Perm w87MB) = w87D1b := by decide
-  simp only [hc0a, hc0b, hd0a, hd0b, hc1a, hc1b, hd1a, hd1b]
-  decide
-
 def rc6 : List UInt64 := rcGenAux 6 1
 def xorState (A B : List UInt64) : List UInt64 :=
   (List.range 25).map fun i => A.getD i 0 ^^^ B.getD i 0
@@ -914,7 +1018,7 @@ theorem sha3_256_2blk_arbitrary_c1_100pct_sym_a2_witness :
      let a2 := kRound (kRound a0 (rc6.getD 0 0)) (rc6.getD 1 0)
      let a3 := kRound a2 (rc6.getD 2 0)
      let a4 := kRound a3 (rc6.getD 3 0)
-     (∀ i : Fin 25, rol64u (a2.getD i.val 0) 32 = a2.getD i.val 0) ∧
+     (∀ i : Fin 25, rol64k (a2.getD i.val 0) 32 = a2.getD i.val 0) ∧
      digAsym a3 = 5 ∧ digAsym a4 = 17) := by
   have hb1 : kRound s3_2b_M1 (rc6.getD 0 0) = s3_2b_B1_1 := by decide
   have hb2 : kRound s3_2b_B1_1 (rc6.getD 1 0) = s3_2b_B1_2 := by decide
@@ -1016,7 +1120,7 @@ theorem turboshake128_2blk_arbitrary_c1_100pct_sym_a2_witness :
      let a2 := kRound (kRound a0 (rc6.getD 0 0)) (rc6.getD 1 0)
      let a3 := kRound a2 (rc6.getD 2 0)
      let a4 := kRound a3 (rc6.getD 3 0)
-     (∀ i : Fin 25, rol64u (a2.getD i.val 0) 32 = a2.getD i.val 0) ∧
+     (∀ i : Fin 25, rol64k (a2.getD i.val 0) 32 = a2.getD i.val 0) ∧
      digAsym a3 = 5 ∧ digAsym a4 = 24) := by
   have hb1 : kRound ts_2b_M1 (rc6.getD 0 0) = ts_2b_B1_1 := by decide
   have hb2 : kRound ts_2b_B1_1 (rc6.getD 1 0) = ts_2b_B1_2 := by decide
@@ -1144,107 +1248,27 @@ theorem fips202_sha3_256_4r_full_and_5r_249bit_cyc0_floor_witness :
 
 -- ============================================================================
 -- WAVE 97/98 THEOREMS: UNIVERSAL KECCAK SAME-COLUMN `θ`-CANCELLATION,
--- EXACT `hw = 0` `BLAKE3` `G_4 + G_6` PAIRWISE-FOLD ANNIHILATION, AND
--- WORLD-RECORD `224 / 256` (`hw = 32`) REAL FIXED-IV `2.0r` `BLAKE3`!
--- ============================================================================
 
-/-- Generic Keccak `θ` layer over arbitrary lane width `w`. -/
-def keccakTheta {w : Nat} (A : Fin 5 → Fin 5 → BitVec w) : Fin 5 → Fin 5 → BitVec w :=
-  let C (x : Fin 5) := A x 0 ^^^ A x 1 ^^^ A x 2 ^^^ A x 3 ^^^ A x 4
-  let D (x : Fin 5) := C ⟨(x.val + 4) % 5, by omega⟩ ^^^ BitVec.rotateLeft (C ⟨(x.val + 1) % 5, by omega⟩) 1
-  fun x y => A x y ^^^ D x
-
-/-- WAVE 98 UNIVERSAL SYMBOLIC THEOREM (ALL LANE WIDTHS `w`, ALL STATES `A`, ZERO `Classical.choice`!):
-    XORing ANY two rows `y1, y2` in the same column `x` of `θ(A)` **cancels the 10-bit column-parity
-    value `D[x]` identically**, collapsing an 11-bit Round-`r` pullback into just 2 bits of `A`! -/
-theorem keccak_theta_same_column_xor_cancels_parity {w : Nat}
-    (A : Fin 5 → Fin 5 → BitVec w) (x y1 y2 : Fin 5) :
-    keccakTheta A x y1 ^^^ keccakTheta A x y2 = A x y1 ^^^ A x y2 := by
-  simp only [keccakTheta]
-  have hcancel : ∀ a b d : BitVec w, (a ^^^ d) ^^^ (b ^^^ d) = a ^^^ b := by
-    intro a b d
-    apply BitVec.eq_of_getLsbD_eq
-    intro i _hi
-    simp only [BitVec.getLsbD_xor]
-    cases a.getLsbD i <;> cases b.getLsbD i <;> cases d.getLsbD i <;> rfl
-  exact hcancel _ _ _
-
-/-- WAVE 97/98 THEOREM: Kernel-verified **EXACT `hw = 0` (`128 / 128` matching!)** `BLAKE3`
-    `G_3 (Δmx = +1, Δc3 = Δc11 = 0)` + `G_4 + G_6` pairwise-fold annihilation (`out[0,2,5,7]` all zero)! -/
-theorem blake3_g3_c3c11_g4g6_exact_fold_annihilation :
-    let (a3A, b3A, c3A, d3A) := g4u 0xd1f9cbbb 0x46c63445 0x00000536 0x47feb939 0x673fffff 0x67e1c639
-    let (a3B, b3B, c3B, d3B) := g4u 0xd1f9cbbb 0x46c63445 0x00000536 0x47feb939 0x67400000 0x67e1c639
-    let (g4aA, g4bA, g4cA, g4dA) := g4u 0xbc39311f 0xa3c6ccd6 0x9b509ad8 d3A 0x07028534 0x488404f1
-    let (g4aB, g4bB, g4cB, g4dB) := g4u 0xbc39311f 0xa3c6ccd6 0x9b509ad8 d3B 0x07028534 0x488404f1
-    let (g6aA, g6bA, g6cA, g6dA) := g4u 0x7ec0bff7 b3A 0x569add7d 0x2e67bca7 0x67d50005 0x3d479821
-    let (g6aB, g6bB, g6cB, g6dB) := g4u 0x7ec0bff7 b3B 0x569add7d 0x2e67bca7 0x67d50005 0x3d479821
-    a3A = a3B ∧ c3A = c3B ∧ b3A ≠ b3B ∧ d3A ≠ d3B ∧
-    (g4aA ^^^ g6cA) = (g4aB ^^^ g6cB) ∧
-    (g6aA ^^^ g4cA) = (g6aB ^^^ g4cB) ∧
-    (g4bA ^^^ g6dA) = (g4bB ^^^ g6dB) ∧
-    (g6bA ^^^ g4dA) = (g6bB ^^^ g4dB) := by
-  decide
-
-private def w97MA : St16 := ⟨0x4eb5bfa8, 0x8ba51966, 0xb9c7f805, 0xa787c79d, 0x673fffff, 0x1a10d67d, 0x81f16000, 0xc2ff10ec, 0xc7f4d343, 0x35de7874, 0x9cd94a90, 0xdc2068f5, 0xfea5aab6, 0x67e1c639, 0xf06bc411, 0x0000260a⟩
-private def w97MB : St16 := { w97MA with v4 := w97MA.v4 + 1, v5 := w97MA.v5 - 1 }
-private def w97C0 : St16 := ⟨0xba264b8e, 0x1b21ee40, 0xce3504bf, 0x9a7af7ca, 0xd902d343, 0x6ab9e9c2, 0x9acccb5e, 0xb7c872bc, 0xa5da9876, 0x3f91f6b8, 0x9694ce6b, 0xb0609ad0, 0x4342a842, 0x751437fe, 0x8d0317c7, 0xe8b82274⟩
-private def w97D0 : St16 := ⟨0xd45e3d2a, 0x9f34cd29, 0x7595ae99, 0xd1f9cbbb, 0xa88f4a26, 0x6571a060, 0x60e098ca, 0x46c63445, 0xea0ae48c, 0x29b505c7, 0x097a8c11, 0x00000536, 0xa33358dc, 0x2e605a5f, 0x51492025, 0x47feb939⟩
-private def w97C1a : St16 := ⟨0xbbf27108, 0xd06745a8, 0xb0a92853, 0x7f01c638, 0x8b46f6c8, 0x5df164c6, 0xe273a010, 0x6a2e400a, 0xa030f5f6, 0x7feda6dc, 0xf1ae182d, 0x80000535, 0x8e9c7be4, 0xe6bf1ec7, 0x6fc8c3e0, 0x3939c7fe⟩
-private def w97C1b : St16 := ⟨0xbbf27108, 0xd06745a8, 0xb0a92853, 0x7f01c638, 0x8b46f6c8, 0x5df164c6, 0xe273a010, 0x942e3ff5, 0xa030f5f6, 0x7feda6dc, 0xf1ae182d, 0x80000535, 0x8e9c7be4, 0xe6bf1ec7, 0x6fc8c3e0, 0xc6c63801⟩
-private def w97D1a : St16 := ⟨0x832dd0c6, 0x0faa0689, 0x01d0eb80, 0x7b80703c, 0x3de8e39f, 0x6f2741c9, 0x288aedf6, 0x87d3d069, 0x2947725d, 0x5d337671, 0x92249c2a, 0x016e648a, 0x95e42039, 0x8affc65d, 0xbc5b6a15, 0x77abe74c⟩
-private def w97D1b : St16 := ⟨0x7d82a94a, 0x0faa0688, 0x4a724cf7, 0x7b80703c, 0x3de8e39f, 0xc86caec4, 0x2888edf6, 0xf4866067, 0x9c609bd0, 0x5d337671, 0xcd8e3345, 0x006e648a, 0x94e42039, 0xfdb409d0, 0xbc5b6a15, 0x04aab7ca⟩
-
-set_option maxRecDepth 2048 in
-/-- WAVE 97/98 WORLD-RECORD THEOREM: Kernel-verified official REAL FIXED-IV `62` B vs `63` B
-    (`Δm[4]=+1, Δm[5]=-1`, strict zero-padding!) witness achieving: (1) exact `1.0r` full `512/512`-bit
-    state collision, (2) `Δc3 = Δc11 = 0` Double-Zero `G_3` annihilation (killing `G_7` identically!),
-    (3) odd-half `H[1,3,4,6]` at exact floor `1 + 1 + 1 + 1 = 4` bits (`124/128`), and (4) **`2.0`-round
-    `224 / 256`-bit (`hw = 32`, `word_hws = [9,1,6,1,1,5,1,8]`, random prob `2^{-120.36}`, `+7` bits
-    above Wave 87!) near-collision** via `G_4 + G_6` pairwise-fold cancellation! -/
-theorem blake3_2r_real_iv_62v63_224bit_g4g6_nearcol :
-    w97MA.v15 >>> 16 = 0 ∧ w97MB.v15 >>> 24 = 0 ∧ w97MA ≠ w97MB ∧
-    b3Diag (b3Col dlSA w97MA) w97MA = b3Diag (b3Col dlSB w97MB) w97MB ∧
-    (let d0 := b3Diag (b3Col dlSA w97MA) w97MA
-     let c1a := b3Col d0 (b3Perm w97MA)
-     let c1b := b3Col d0 (b3Perm w97MB)
-     let d1a := b3Diag c1a (b3Perm w97MA)
-     let d1b := b3Diag c1b (b3Perm w97MB)
-     c1a.v3 = c1b.v3 ∧ c1a.v11 = c1b.v11 ∧
-     d1a.v3 = d1b.v3 ∧ d1a.v4 = d1b.v4 ∧ d1a.v9 = d1b.v9 ∧ d1a.v14 = d1b.v14 ∧
-     pop32 ((d1a.v1 ^^^ d1a.v9) ^^^ (d1b.v1 ^^^ d1b.v9)) +
-     pop32 ((d1a.v3 ^^^ d1a.v11) ^^^ (d1b.v3 ^^^ d1b.v11)) +
-     pop32 ((d1a.v4 ^^^ d1a.v12) ^^^ (d1b.v4 ^^^ d1b.v12)) +
-     pop32 ((d1a.v6 ^^^ d1a.v14) ^^^ (d1b.v6 ^^^ d1b.v14)) = 4 ∧
-     foldPop256 d1a d1b = 32) := by
-  have hc0a : b3Col dlSA w97MA = w97C0 := by decide
-  have hc0b : b3Col dlSB w97MB = w97C0 := by decide
-  have hd0a : b3Diag w97C0 w97MA = w97D0 := by decide
-  have hd0b : b3Diag w97C0 w97MB = w97D0 := by decide
-  have hc1a : b3Col w97D0 (b3Perm w97MA) = w97C1a := by decide
-  have hc1b : b3Col w97D0 (b3Perm w97MB) = w97C1b := by decide
-  have hd1a : b3Diag w97C1a (b3Perm w97MA) = w97D1a := by decide
-  have hd1b : b3Diag w97C1b (b3Perm w97MB) = w97D1b := by decide
-  simp only [hc0a, hc0b, hd0a, hd0b, hc1a, hc1b, hd1a, hd1b]
-  decide
-
-#print axioms blake3_difflen_general_1r_symbolic_family
-#print axioms blake3_difflen_62v63_1r_symbolic_family
+#print axioms sha3_256_chi5_valid_row0_patterns
+#print axioms sha3_256_valid_nonzero_requires_L4
+#print axioms keccak_f1600_no_l2_rho_cycle
+#print axioms keccak_f1600_all_8_6bit_rhocycles_distinct_rows_and_tk_impossible
+#print axioms keccak_f800_all_20_6bit_rhocycles_distinct_rows_and_tk_impossible
+#print axioms keccak_f1600_5r_6bit_rhocycle_obstruction
+#print axioms c8sq_indep_count_le_two
+#print axioms lane31_conflicts_8_and_16
+#print axioms lane31_full64_alpha_le_16
+#print axioms lane31_alpha_eq_16_witness
+#print axioms lane31_unique_triangle_of_25
+#print axioms wave69_lane20_58bit_29_indep
 #print axioms keccak_theta_rho_pi_chi_preserves_halflane_sym
-#print axioms blake3_difflen_62v63_1p5r_248bit_nearcol
-#print axioms turboshake128_1blk_100pct_sym_a2_witness
+#print axioms keccak_theta_same_column_xor_cancels_parity
 #print axioms keccak_rc3_halflane_asym_weight_one
 #print axioms sha3_256_1blk_100pct_sym_a2_and_d4_floor9_witness
 #print axioms turboshake128_1blk_100pct_sym_a2_and_d4_floor9_witness
-#print axioms blake3_1p5r_real_iv_62v63_full256_collision
-#print axioms blake3_2r_real_iv_60v62_185bit_nearcol
 #print axioms turboshake128_5r_249bit_near_collision
-#print axioms turboshake128_4r_o1_2p238_ddt4_witness
-#print axioms blake3_2r_real_iv_62v63_217bit_double_zero_nearcol
 #print axioms sha3_256_2blk_arbitrary_c1_100pct_sym_a2_witness
 #print axioms turboshake128_2blk_arbitrary_c1_100pct_sym_a2_witness
 #print axioms fips202_sha3_256_4r_full_and_5r_249bit_cyc0_floor_witness
-#print axioms keccak_theta_same_column_xor_cancels_parity
-#print axioms blake3_g3_c3c11_g4g6_exact_fold_annihilation
-#print axioms blake3_2r_real_iv_62v63_224bit_g4g6_nearcol
 
-end HashFrontier.DifflenBlake3AndKeccakSym
+end HashFrontier.Keccak

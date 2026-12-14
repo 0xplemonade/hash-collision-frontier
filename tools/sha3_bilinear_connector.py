@@ -580,6 +580,13 @@ def main():
             f.write(f"#pragma once\n#include <stdint.h>\n#define RATE_LANES {rl}\n#define NBASIS {nb}\n")
             f.write(f"static const uint64_t M0_L[{rl}] = {{" + ",".join(f"0x{v:016x}ULL" for v in b2l(info["m_bits"], True)) + "};\n")
             f.write(f"static const uint64_t DM_L[{rl}] = {{" + ",".join(f"0x{v:016x}ULL" for v in b2l(info["dm_bits"], False)) + "};\n")
+            if args.mode == "3r":
+                b2s = info["bits_to_st"]
+                a3  = keccak_p(b2s(info["m_bits"], True), 3)
+                a3p = keccak_p(b2s(info["m_bits"] ^ info["dm_bits"], True), 3)
+                da3 = [a3[i % 5][i // 5] ^ a3p[i % 5][i // 5] for i in range(25)]
+                f.write("#define HAS_DA3_L 1\n")
+                f.write("static const uint64_t DA3_L[25] = {" + ",".join(f"0x{v:016x}ULL" for v in da3) + "};\n")
             f.write(f"static const uint64_t BASIS[{nb}][{rl}] = {{\n")
             for k in range(nb):
                 f.write("  {" + ",".join(f"0x{v:016x}ULL" for v in b2l(info["iso_msgs"][k], False)) + "},\n")

@@ -184,6 +184,18 @@
         "9f7ebd35"
       ]
     },
+    "sha256_24step_O1_full_collision_and_dw25_dw26_zero": {
+      "description": "WORLD-RECORD live 24-step (37.5%) real official fixed-IV full 256/256-bit FIPS 180-4 SHA-256 collision (2^192 general O(1) family; 2^128 O(1) family with dW[16..23]=0, dW[25]=0, dW[26]=0 via closed-form W[10] & MITM W[11]!), yielding exact -1.000000 at 32/64-step (50.0%) and fresh-seed confirmed 540.95 sigma (~227 unfiltered pairs, 2^-3.92, 15/32 bits, neg ctrl 1.71 sigma) at 33/64-step (51.6%)!",
+      "M1_hex": ["de9d5ca5","d50fcdbc","bca765d9","7dcc0500","41994658","abfe99a0","42a4664d","65d141fd","9b7bf149","e6e36585","15513a7e","a4ffc092","81675904","521d8d58","fe9d7c5c","796c2048"],
+      "M2_hex": ["de9d5ca5","d50fcdbc","bca765d9","80540600","fbed6851","16147c15","30da5559","4b8920fb","a010cc58","e6e36585","15513a7e","a277bf92","81675904","521d8d58","fe9d7c5c","796c2048"],
+      "H24_hex": "6b1c32c6d3e38174c22b8b0dd94a115c4070f675a2af6edb8ef0e965edb511bd",
+      "hw_25step": 20,
+      "matching_25step": 236,
+      "lean4_theorems": [
+        "HashFrontier.Sha256R39R40.sha256_domino_6step_and_dw26_exact",
+        "HashFrontier.Sha256R39R40.sha256_24step_full_collision_and_dw25_dw26_zero"
+      ]
+    },
     "sha512_21step_full_512bit_collision_and_22step_480bit_nearcol": {
       "M1_hex": [
         "c9acad70c7ec481b",

@@ -7,7 +7,7 @@ Every file is organized by target — zero historical stepping stones, zero dupl
 - **Start here:** **[`GUIDE.md`](GUIDE.md)** opens with a 1-screen **Frontier Scorecard** (live public HashSmash full-ordinary-collision targets, proved dead ends, verified records grouped strictly by attack class, open attack vectors, and exact commands to run).
 - **Machine-checked proofs (`proofs/`):** `5` target-aligned Lean `4.34.1` modules (**`92`** `#print axioms` headline theorems, `0 sorry`, `0 native_decide`).
 - **Standalone tools (`tools/`):** `5` zero-dependency Python solvers/certifiers + `1` OpenMP C sweeper.
-- **Verified data (`datasets/`):** machine-readable bounds, witnesses, and **`24`** reproducible `drat-trim` (`s VERIFIED`) receipts.
+- **Verified data (`datasets/`):** machine-readable bounds, witnesses, and **`27`** reproducible `drat-trim` (`s VERIFIED`) receipts.
 
 ---
 
@@ -37,7 +37,7 @@ Every file is organized by target — zero historical stepping stones, zero dupl
 | [`tools/sha2_domino_solver.py`](tools/sha2_domino_solver.py) | Exact `GF(2)`-carry-intersection `S0Solver32`, `W`-free 4-step digest peeler, & `SHA-256`/`SHA-512` witness + distinguisher runner |
 | [`tools/sha3_bilinear_connector.py`](tools/sha3_bilinear_connector.py) + [`tools/sha3_sweeper.c`](tools/sha3_sweeper.c) | `2r` & `3r`-locked (`--ddt4` / `--max-ddt2 K`) Keccak bilinear-radical connector + OpenMP Gray-code sweeper (`HAS_DA3_L` fast path) |
 | [`tools/sha3_w_inf_auditor.py`](tools/sha3_w_inf_auditor.py) | Weight-independent (`W = ∞`) `3`-round Keccak SAT auditor + `drat-trim` certifier + multi-width RHO-cycle census |
-| [`datasets/`](datasets/) | Verified JSON bounds/witnesses + **`24`** reproducible `drat-trim` receipts (`drat_receipts.tsv`) |
+| [`datasets/`](datasets/) | Verified JSON bounds/witnesses + **`27`** reproducible `drat-trim` receipts (`drat_receipts.tsv`) |
 
 ## Requirements
 - **Lean proofs:** Lean `4.34.1` (zero external packages / zero `mathlib`).

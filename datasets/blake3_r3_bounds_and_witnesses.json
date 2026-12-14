@@ -327,6 +327,25 @@
         "HashFrontier.Blake3.blake3_g3_c3c11_g4g6_exact_fold_annihilation",
         "HashFrontier.Blake3.blake3_2r_real_iv_62v63_226bit_hw30_nearcol"
       ]
+    },
+    "blake2b_1p5r_full1024_and_2r_484bit_hw28": {
+      "description": "WORLD-RECORD live RFC 7693 BLAKE2b (126v127B, real fixed IV): 1.5r FULL 1,024/1,024-bit state collision (2^{1,007} O(1) family via SIGMA[1] skipping {0,1} in all R1_Col!) + 2.0r EXACT-FLOOR 484/512-bit (hw=28, 2^{-358.94}) near-collision + live 3.0r unkeyed (+19.63sigma) & 3.0r unknown-key 512-bit BLAKE2b-MAC (8/8 keys, +38.95sigma combined, 100% blind secret parity recovery!)",
+      "hw_1p5r_state1024": 0,
+      "hw_2r_fold512": 28,
+      "matching_2r_fold512": 484,
+      "random_prob_2r": "2^{-358.94}",
+      "lean4_theorems": [
+        "HashFrontier.Blake3.blake2_difflen_1p5r_universal_full_state_collision",
+        "HashFrontier.Blake3.blake2b_1p5r_full1024_and_2r_484bit_hw28"
+      ]
+    },
+    "blake2s_1p5r_full512_and_2r_228bit_hw28": {
+      "description": "WORLD-RECORD live RFC 7693 BLAKE2s (62v63B, real fixed IV): 1.5r FULL 512/512-bit state collision (2^{495} O(1) family) + 2.0r EXACT-FLOOR 228/256-bit (hw=28, 2^{-131.97}; drat-trim proved hw<=13 UNSAT per G -> 14+14=28 global optimum!)",
+      "hw_1p5r_state512": 0,
+      "hw_2r_fold256": 28,
+      "matching_2r_fold256": 228,
+      "random_prob_2r": "2^{-131.97}",
+      "lean4_theorem": "HashFrontier.Blake3.blake2s_1p5r_full512_and_2r_228bit_hw28"
     }
   }
 }

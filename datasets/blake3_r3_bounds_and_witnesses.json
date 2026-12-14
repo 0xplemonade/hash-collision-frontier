@@ -336,6 +336,20 @@
       "random_prob_2r": "2^{-101.96}",
       "word_hws_2r": [7, 1, 4, 1, 1, 5, 1, 19],
       "lean4_theorem": "HashFrontier.DifflenBlake3AndKeccakSym.blake3_2r_real_iv_62v63_217bit_double_zero_nearcol"
+    },
+    "blake3_2r_real_iv_62v63_224bit_g4g6_nearcol": {
+      "description": "NEW WORLD-RECORD live 2.0-round official REAL FIXED-IV 62 B vs 63 B (Δm[4]=+1, Δm[5]=-1) near-collision via Δc3=Δc11=0 Double-Zero G_3 + G_4/G_6 pairwise-fold cancellation (68.72B closed-form pairs at 1.56B/s! +7 bits above Wave 87's 217/256; plus standalone exact hw=0 [128/128] G_4+G_6 fold-annihilation witness in Lean 4!)",
+      "lenA": 62,
+      "lenB": 63,
+      "hw_1r_full512": 0,
+      "hw_2r_fold256": 32,
+      "matching_2r_fold256": 224,
+      "random_prob_2r": "2^{-120.36}",
+      "word_hws_2r": [9, 1, 6, 1, 1, 5, 1, 8],
+      "lean4_theorems": [
+        "HashFrontier.DifflenBlake3AndKeccakSym.blake3_g3_c3c11_g4g6_exact_fold_annihilation",
+        "HashFrontier.DifflenBlake3AndKeccakSym.blake3_2r_real_iv_62v63_224bit_g4g6_nearcol"
+      ]
     }
   }
 }

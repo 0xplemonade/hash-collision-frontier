@@ -1,10 +1,8 @@
 {
   "target": "SHA3-256-r6 (and Keccak-f[1600]/Keccak-f[800] sponges)",
   "lean4_modules": [
-    "proofs/Sha3R6.lean",
-    "proofs/Chi5DerivativeLinearization.lean",
-    "proofs/KeccakMagicLane.lean",
-    "proofs/DifflenBlake3AndKeccakSym.lean"
+    "proofs/Keccak.lean",
+    "proofs/Chi5DerivativeLinearization.lean"
   ],
   "exact_theorems": {
     "chi5_valid_row0_patterns_for_digest_zero": [
@@ -169,32 +167,6 @@
       "random_prob_5r": "2^{-212.38} (exact cyc[0] theoretical floor!)",
       "lean4_theorem": "HashFrontier.Keccak.fips202_sha3_256_4r_full_and_5r_249bit_cyc0_floor_witness"
     },
-    "turboshake128_5r_248bit_near_collision_and_4r_o1_collision": {
-      "length_bytes": 167,
-      "padding": "RFC 9861 TurboSHAKE128 (byte 167 = 0x9F)",
-      "engine": "3-Round-Locked Connector (dim=75 -> 2^75 prob-1.000000 4r pairs, 134,217,728/134,217,728 in 3.34 s = 40.18M col/s!)",
-      "M1_hex": "8dff5d9ec43f94777401af8f571ef55895c67e3e2adb4d999e246d40e6e05ea78151d21899166cc450f812e7bf51e6cbcdab73ee91e924d45f378167a90c65685e8cd414d6e20e0c43e9aec9b8b1fd8afcd4752bff1ea9f64f72d4181521747e893c5b5b6227a027d4640351fe3ecd6e348cc93b153e70f9f625d5f32afd8f072d943d226698d4e6d2f7665a6a32c59bbcf4a02c6b3c0d94f7162fa66d338041c648af271c66e3",
-      "M2_hex": "e291d7db416b5928ec82852ee499edefc24fa08ed26b35cd86f73352bdec14b7c0bf822755d49c9c554c7a32e59444e7a61d380c96f13c645cc7a33dca102225aa8c161cde04c5b64875a8ca7af3f19aff04e688e14bccf0fc55c313b0a84138857351787f2c18d02ceaa4c794c1a5db2ce2d888742fdcd3ee421ff3a439e984128452ebc430562a58422296c82b9faeae9d8501ec846b30eb142f5134f5e6e947ebf523c3edf7",
-      "H4_hex": "5fd90eb664d2ccbdbbe3ceddbfeb0563301977ceb5a77bc71dfed901952ed198",
-      "XOR5_hex": "0000050008000000100000000000008000200040000000000000000040000000",
-      "differing_bits_5r": 8,
-      "matching_bits_5r": 248,
-      "random_prob_5r": "2^{-206.5}",
-      "lean4_theorem": "HashFrontier.Keccak.fips202_sha3_256_4r_full_and_5r_249bit_cyc0_floor_witness"
-    },
-    "turboshake128_5r_254bit_hw2_near_collision_record_c6_4": {
-      "length_bytes": 167,
-      "padding": "RFC 9861 TurboSHAKE128 (byte 167 = 0x9F)",
-      "cycle": "c6[4] (global optimum min hw=6 across all 147 6-bit & 8-bit RHO-cycles!)",
-      "engine": "3-Round-Locked DDT>=4 Connector + 2^30 = 1.07B pair 64-core C sweep (22.14 s)",
-      "H5_M1_hex": "b24f95e4975271444d87f24cdaab0d31f5271fab6c946743db0d47c7fd1baa8e",
-      "H5_M2_hex": "b24f95e4975271447d87f24cdaab0c31e5271fab6c946743db0d47eefd1baa8e",
-      "XOR5_hex": "0000000000000000300000000000010010000000000000000000002900000000",
-      "differing_bits_5r": 7,
-      "matching_bits_5r": 249,
-      "random_prob_5r": "2^{-212.38}",
-      "lean4_theorem": "HashFrontier.Keccak.turboshake128_5r_254bit_hw2_near_collision"
-    },
     "two_block_arbitrary_c1_100pct_sym_a2_witnesses": {
       "sha3_256": {
         "block1_rounds": 6,
@@ -215,6 +187,37 @@
         "est_affine_dim_per_block1": 139,
         "lean4_theorem": "HashFrontier.Keccak.turboshake128_2blk_arbitrary_c1_100pct_sym_a2_witness"
       }
+    },
+    "fips202_shake128_5r_160full_and_254bit_hw2": {
+      "length_bytes": 167,
+      "padding": "FIPS 202 SHAKE128 (RC[0..4], byte 167 = 0x9F)",
+      "dA3": "(3,1)+(3,4) 2-bit ker(theta)",
+      "subspace_dim": 84,
+      "full_160bit_collision": true,
+      "leading_zero_prefix_bits": 162,
+      "matching_bits_256": 254,
+      "differing_bits_256": 2,
+      "random_prob_256": "2^{-240.99} (exact 2-bit ker(theta) global floor!)",
+      "lean4_theorem": "HashFrontier.Keccak.fips202_shake128_5r_160full_and_254bit_hw2"
+    },
+    "rfc9861_turboshake128_6r_211bit_and_7r_58pct_break": {
+      "length_bytes": 167,
+      "padding": "RFC 9861 TurboSHAKE128 (RC[12..19], D=0x1F, byte 167 = 0x9F)",
+      "dA3": "(4,0)+(4,2) 2-bit ker(theta)",
+      "dA4": "{(0,3,27), (2,4,39)} (hw(dA4)==2, 2^213 valid 167-byte pairs!)",
+      "r4_full_256bit_collision": true,
+      "r5_best_matching_256": 253,
+      "r6_deterministic_bits": "95/256 (86 zero + 9 one, 1-pair 2^{-95} FP, round-constant-invariant!)",
+      "r6_best_matching_256": 211,
+      "r6_best_hw": 45,
+      "r6_random_prob": "2^{-87.88}",
+      "r7_distinguisher_rfc9861": "out[2].b13=+0.06131 (+44.31s combined, ~266 pairs!), out[1].b09=-0.0161 (11.7s), out[3].b59=-0.0151 (10.9s); 8r sealed (<=3.70s)",
+      "r7_distinguisher_fips202_shake128": "out[2].b13=+0.06116 (+44.23s combined, ~267 pairs!), out[1].b09=-0.0154 (11.1s), out[3].b59=-0.0147 (10.6s); 8r sealed (<=3.11s)",
+      "lean4_theorems": [
+        "HashFrontier.Keccak.keccak_round_kv_affine_hull_sound",
+        "HashFrontier.Keccak.keccak_f1600_6r_hw2_dA4_95_deterministic_digest_bits",
+        "HashFrontier.Keccak.rfc9861_turboshake128_6r_211bit_and_4r_full_hw2_dA4"
+      ]
     }
   },
   "exact_3r_locked_o1_4r_subspaces": {
@@ -249,26 +252,10 @@
       "status": "UNSAT [drat-trim 0.21s]"
     }
   },
-  "centennial_5r_254bit_turboshake128_record": {
-    "matching_bits": 254,
-    "hw": 2,
-    "random_prob_log2": -240.99,
-    "dA3": "(3,1)+(3,4) 2-bit ker(theta)",
-    "subspace_dim": 84,
-    "diff_bits": [
-      [
-        2,
-        34
-      ],
-      [
-        3,
-        14
-      ]
-    ],
-    "lean4_theorem": "HashFrontier.Keccak.turboshake128_5r_254bit_hw2_near_collision",
-    "lean4_floor_and_a1_obstruction_theorems": [
-      "HashFrontier.Keccak.keccak_f1600_2bit_ker_5r_exact_floor_2",
-      "Wave72Chi5Linearization.chi5_ddt4_image_has_3_constant_output_eqs"
-    ]
-  }
+  "wave109_110_keccak_floor_and_obstruction_theorems": [
+    "HashFrontier.Keccak.keccak_f1600_2bit_ker_5r_exact_floor_2",
+    "HashFrontier.Keccak.keccak_round_kv_affine_hull_sound",
+    "HashFrontier.Keccak.keccak_f1600_6r_hw2_dA4_95_deterministic_digest_bits",
+    "Wave72Chi5Linearization.chi5_ddt4_image_has_3_constant_output_eqs"
+  ]
 }

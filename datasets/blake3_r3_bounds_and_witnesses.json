@@ -64,6 +64,10 @@
       "bound": "W(R1+R2) <= 128 UNSAT [drat-trim 9.03s]; <= 160 UNSAT (29.6s); <= 200 SAT (35.8s)"
     },
     {
+      "scope": "BLAKE3-r3 real 256b output hash (HR=6, folded), fixed IV, free R0, MSB-only",
+      "bound": "All 4/4 R0_Diag my words m[9,11,13,15]: W(R1+R2) <= 128 UNSAT [drat-trim 37.8-49.4s]; 15-pattern subspace {9,11,13,15}: W(R1+R2) <= 80 UNSAT [drat-trim 19.43s]; 4/4 R0_Diag mx words m[8,10,12,14]: <= 96 UNSAT; all 16/16 single words m[0..15]: <= 32 UNSAT (14/16 <= 48, 12/16 <= 64)"
+    },
+    {
       "scope": "BLAKE3-r3 full 512b at R2.5, all 255 R2_Col-MSB patterns, fixed IV, full W",
       "bound": "W(R0+R1+R2) <= 128 UNSAT [drat-trim 3.69s]"
     },

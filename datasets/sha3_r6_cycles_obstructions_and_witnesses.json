@@ -67,6 +67,10 @@
     {
       "scope": "SHA3-256 3-round target collision, W = inf, hw(\u0394B_4) <= 2 (ALL 1,280,800 states incl. non-kernel!)",
       "bound": "UNSAT [drat-trim 42.20s]; hw <= 4 causal SAT in 0.79s"
+    },
+    {
+      "scope": "SHA3-256-r6 3-round tail R3->R4->R5->\u0394A6[0..3]=0 across all 54 simple 6/8/10-bit RHO-cycles & 50 2-bit ker(\u03b8)",
+      "bound": "ALL 50/50 2-bit ker(\u03b8), 6-bit cyc[0]/cyc[6], and 8-bit cyc8[17] concrete-pair (K,V) impossible over all 2^1600 states & any RC (Lean 4); ALL 54/54 simple RHO-cycles (8 6-bit, 30 8-bit, 16 10-bit) + 25/25 1-bit satisfy W_3+W_4+W_5 <= 106 UNSAT (0 TO)"
     }
   ],
   "concrete_witnesses": {

@@ -58,6 +58,18 @@
       "bound": "R=38 (L=7,s=26) & R=39 (L=8,s=27) have dim=2 with tot_hw=25, 9-word eigen-schedule; R=40 forces W[0]=0x80000000 (dim=0 at L=9,s=28); exhaustive 2^32-1 sweeps over all 4 32-dim R=40 subspaces prove min_tot >= 302 (L6_s31: 303/160, L5_s30: 302/144, L4_s29: 305/123, L3_s28: 303/104)"
     },
     {
+      "scope": "SHA256-r39 9-word sparse schedule commutator classification & NAF=6 closing tail",
+      "bound": "s1(s0(2^b))=s0(s1(2^b)) iff b in {28,29,30,31}; double commutator vanishes uniquely at b=31 (b=28 zero-carry UNSAT 0.25s; b=29,30,31 concrete modular SAT); universal 3w-bit free (W[13..15]) + 7-word W[0..6] back-compensation preserves W[16..27] & all 39 dW[0..38]; Steps 18..38 A_quiet<=18 UNSAT & NAF<=5 UNSAT -> exact global opt NAF=6 (b=31 final 16 rounds Steps 23..38 = 15.75 bits vs 17.68b for b=29, 17.88b for b=30)"
+    },
+    {
+      "scope": "SHA256-r39 b=31 exact signed-bit {0,+,-} online-tail global optima & concrete full-schedule lift",
+      "bound": "Steps 16..38 (23 final rounds): act <= 16 UNSAT [drat-trim 6.96s], exact global opt == 17 SAT (17.23s); Steps 15..38 (24 final rounds): act <= 22 UNSAT [drat-trim 9.45s], exact global opt == 23 SAT (27.38s; b=29 TO at <=40); b=31 18-bit & 25-bit tails lift to full 39-round FIPS 180-4 schedule witnesses (2.67-3.11s) and extend backward to 29 consecutive rounds Steps 10..38 (3.10s), while b=29 18-bit fails concrete lift (UNSAT 0.81s)"
+    },
+    {
+      "scope": "SHA256-r39 new carrier K_31 (b=31, dW26=2^31, dW24=+0x06020000, dE17=0x00fac801) exact zero-MC tail vs K_P (b=30, arXiv:2611.38903)",
+      "bound": "Rows 18..20 = 369,435,903,069,983/2^96 (2^-47.607683, 0/100000 causal mismatches); Rows 21..25 = 1/16384 (2^-14.000000, +1.000b vs K_P); Row 28 = 1/8 (2^-3.000000, +0.830075b vs K_P 9/128, Lean 4 proved); Row 26 best 8/128 classes = 75/32768 -> Full Rows 18..38 = 27,707,692,730,248,725/2^128 = 2^-73.378864 (+1.058894b vs K_P 2^-74.437758, +0.938487b vs 36-carrier K_P union 2^-74.317351); ZERO dead sigma_0(W11) classes (128/128 alive vs K_P 72/128 dead; 72/128 beat K_P best); unfiltered 128-class mean = 2^-74.218589 (+2.575312b = 5.96x vs K_P 2^-76.793901); live full-schedule Steps 26..38: 158/524288 vs 150.0 exact"
+    },
+    {
       "scope": "SHA-512 sigma_1 NAF=1->1",
       "bound": "UNSAT [drat-trim 0.204s] (min NAF_out=2; r39 s=16 q=13 min NAF_tail=4)"
     }

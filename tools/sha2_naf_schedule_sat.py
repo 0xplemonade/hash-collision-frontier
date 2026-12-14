@@ -264,6 +264,148 @@ def gf2_phase_transition_audit(verbose=True):
             print(f"  [{label:11s}] GF(2) nullspace dim={len(vs):2d}, min_basis_hw={min_hw}")
     return out
 
+def solve_r39_signed_tail(w_start, max_act, solver_bin=None, drat_out=None, drat_trim=None, tlim=120):
+    """Exact concrete-realizable signed-bit {0,+,-} SAT for SHA256-r39 b=31 Steps 8..26, bounding active bits on [w_start..26]."""
+    sd_enc = {0: (0, 0), 1: (1, 0), -1: (0, 1)}
+    sd_vals = (0, 1, -1)
+    def fn3_ok(fn):
+        ok = set()
+        for dx in sd_vals:
+            xs = [(0,0),(1,1)] if dx==0 else ([(0,1)] if dx==1 else [(1,0)])
+            for dy in sd_vals:
+                ys = [(0,0),(1,1)] if dy==0 else ([(0,1)] if dy==1 else [(1,0)])
+                for dz in sd_vals:
+                    zs = [(0,0),(1,1)] if dz==0 else ([(0,1)] if dz==1 else [(1,0)])
+                    for x,xp in xs:
+                        for y,yp in ys:
+                            for z,zp in zs:
+                                ok.add((dx, dy, dz, fn(xp,yp,zp) - fn(x,y,z)))
+        return ok
+    xor3_ok = fn3_ok(lambda x,y,z: x^y^z)
+    ch_ok   = fn3_ok(lambda x,y,z: (x&y)^((1-x)&z))
+    maj_ok  = fn3_ok(lambda x,y,z: (x&y)^(x&z)^(y&z))
+    add2_ok = set()
+    for dx in sd_vals:
+        xs = [(0,0),(1,1)] if dx==0 else ([(0,1)] if dx==1 else [(1,0)])
+        for dy in sd_vals:
+            ys = [(0,0),(1,1)] if dy==0 else ([(0,1)] if dy==1 else [(1,0)])
+            for dc in sd_vals:
+                cs = [(0,0),(1,1)] if dc==0 else ([(0,1)] if dc==1 else [(1,0)])
+                for x,xp in xs:
+                    for y,yp in ys:
+                        for ci,cip in cs:
+                            s, sp = x+y+ci, xp+yp+cip
+                            add2_ok.add((dx, dy, dc, (sp>>1)-(s>>1), (sp&1)-(s&1)))
+    dw31 = {8: 0x80000000, 9: 0xf0ffe000, 10: 0x80000000, 11: 0xebfc3958,
+            12: 0x00205000, 16: 0xf0ffe000, 17: 0x80000000, 24: 0xf9fe0000, 26: 0x80000000}
+    c = CNF()
+    def new_sd(): p, n = c.new(), c.new(); c.cl.append([-p, -n]); return (p, n)
+    def new_w(): return [new_sd() for _ in range(32)]
+    def zero_w(W):
+        for p, n in W: c.cl.append([-p]); c.cl.append([-n])
+    def mod_w(W, dm):
+        cs = [None] + [c.new() for _ in range(32)]
+        for j in range(32):
+            bj = (dm >> j) & 1; p, n = W[j]; c1 = cs[j+1]
+            if j == 0:
+                if bj == 0: c.cl.extend([[-c1], [-p], [-n]])
+                else: c.cl.extend([[p, c1], [-p, -c1], [n, -c1], [-n, c1]])
+            else:
+                c0 = cs[j]
+                ok = {(v0, v1, *sd_enc[bj+v0-2*v1]) for v0 in (0,1) for v1 in (0,1) if bj+v0-2*v1 in (-1,0,1)}
+                for v0 in (0,1):
+                    for v1 in (0,1):
+                        for vp, vn in ((0,0),(1,0),(0,1)):
+                            if (v0,v1,vp,vn) not in ok:
+                                c.cl.append([(-c0 if v0 else c0), (-c1 if v1 else c1), (-p if vp else p), (-n if vn else n)])
+    def f3_b(bx, by, bz, bo, ok):
+        for dx in sd_vals:
+            for dy in sd_vals:
+                for dz in sd_vals:
+                    for do in sd_vals:
+                        if (dx,dy,dz,do) not in ok:
+                            lits = []
+                            for (p, n), d in ((bx,dx),(by,dy),(bz,dz),(bo,do)):
+                                if d == 0: lits.extend([p, n])
+                                else: lits.append(-p if d == 1 else -n)
+                            c.cl.append(lits)
+    def add2_w(X, Y, O):
+        cs = [None] + [new_sd() for _ in range(32)]
+        for j in range(32):
+            bx, by, bo, bco = X[j], Y[j], O[j], cs[j+1]
+            if j == 0:
+                for dx in sd_vals:
+                    for dy in sd_vals:
+                        for dco in sd_vals:
+                            for do in sd_vals:
+                                if (dx,dy,0,dco,do) not in add2_ok:
+                                    lits = []
+                                    for (p, n), d in ((bx,dx),(by,dy),(bco,dco),(bo,do)):
+                                        if d == 0: lits.extend([p, n])
+                                        else: lits.append(-p if d == 1 else -n)
+                                    c.cl.append(lits)
+            else:
+                bci = cs[j]
+                for dx in sd_vals:
+                    for dy in sd_vals:
+                        for dci in sd_vals:
+                            for dco in sd_vals:
+                                for do in sd_vals:
+                                    if (dx,dy,dci,dco,do) not in add2_ok:
+                                        lits = []
+                                        for (p, n), d in ((bx,dx),(by,dy),(bci,dci),(bco,dco),(bo,do)):
+                                            if d == 0: lits.extend([p, n])
+                                            else: lits.append(-p if d == 1 else -n)
+                                        c.cl.append(lits)
+    ror_sd = lambda W, r: [W[(j + r) % 32] for j in range(32)]
+    A = {i: new_w() for i in range(4, 27)}; E = {i: new_w() for i in range(4, 27)}
+    for i in (4, 5, 6, 7, 23, 24, 25, 26): zero_w(A[i]); zero_w(E[i])
+    for t in range(8, 27):
+        dWt = new_w()
+        if t in dw31: mod_w(dWt, dw31[t])
+        else: zero_w(dWt)
+        S1, Ch = new_w(), new_w()
+        e6, e11, e25 = ror_sd(E[t-1], 6), ror_sd(E[t-1], 11), ror_sd(E[t-1], 25)
+        for j in range(32):
+            f3_b(e6[j], e11[j], e25[j], S1[j], xor3_ok)
+            f3_b(E[t-1][j], E[t-2][j], E[t-3][j], Ch[j], ch_ok)
+        u1, u2, T1 = new_w(), new_w(), new_w()
+        add2_w(E[t-4], S1, u1); add2_w(u1, Ch, u2); add2_w(u2, dWt, T1); add2_w(A[t-4], T1, E[t])
+        S0, Maj = new_w(), new_w()
+        a2, a13, a22 = ror_sd(A[t-1], 2), ror_sd(A[t-1], 13), ror_sd(A[t-1], 22)
+        for j in range(32):
+            f3_b(a2[j], a13[j], a22[j], S0[j], xor3_ok)
+            f3_b(A[t-1][j], A[t-2][j], A[t-3][j], Maj[j], maj_ok)
+        v1 = new_w(); add2_w(T1, S0, v1); add2_w(v1, Maj, A[t])
+    w_vars = []
+    for t in range(w_start, 27):
+        for W in (A[t], E[t]):
+            for p, n in W:
+                v = c.new(); c.cl.extend([[-p, v], [-n, v], [-v, p, n]]); w_vars.append(v)
+    c.at_most_k(w_vars, max_act)
+    solver = solver_bin or shutil.which("kissat") or shutil.which("cadical")
+    if not solver:
+        raise SystemExit("No SAT solver found in PATH (install kissat or cadical, or pass --solver).")
+    with tempfile.NamedTemporaryFile("w", suffix=".cnf", delete=False) as f:
+        fn = f.name; f.write(f"p cnf {c.nv} {len(c.cl)}\n")
+        for cl in c.cl: f.write(" ".join(map(str, cl)) + " 0\n")
+    cmd = [solver, "-q"]
+    if "kissat" in os.path.basename(solver): cmd.append(f"--time={tlim}")
+    cmd.append(fn)
+    if drat_out: cmd.append(drat_out)
+    t0 = time.time()
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    dt = time.time() - t0
+    status = "SAT" if p.returncode == 10 else ("UNSAT" if p.returncode == 20 else f"RC={p.returncode}")
+    print(f"[SHA256-r39 b=31 signed tail[{w_start}..26] <= {max_act}] {status} in {dt:.2f}s ({c.nv} vars, {len(c.cl)} cls)")
+    if status == "UNSAT" and drat_out:
+        dt_bin = drat_trim or shutil.which("drat-trim")
+        if dt_bin:
+            vr = subprocess.run([dt_bin, fn, drat_out], capture_output=True, text=True)
+            print(f"  [drat-trim] {'s VERIFIED!' if 's VERIFIED' in vr.stdout else 'FAILED!'}")
+    os.unlink(fn)
+    return status
+
 def self_test():
     assert sha2_hash_ref(b"abc", "sha256") == hashlib.sha256(b"abc").digest()
     assert sha2_hash_ref(b"abc", "sha512") == hashlib.sha512(b"abc").digest()
@@ -285,6 +427,8 @@ def main():
     ap.add_argument("--quiet-len", type=int, default=13)
     ap.add_argument("--require-last-nz", action="store_true")
     ap.add_argument("--max-naf", type=int, default=None)
+    ap.add_argument("--signed-tail-opt", type=int, default=None, help="SHA256-r39 b=31 signed-bit tail start step (e.g. 15 or 16)")
+    ap.add_argument("--max-act", type=int, default=None, help="Max active signed bits on [signed-tail-opt..26]")
     ap.add_argument("--solver", default=None)
     ap.add_argument("--drat-out", default=None)
     ap.add_argument("--drat-trim", default=None)
@@ -292,6 +436,8 @@ def main():
     args = ap.parse_args()
     if args.self_test: self_test()
     if args.gf2_phase_transition: gf2_phase_transition_audit(verbose=True)
+    if args.signed_tail_opt is not None and args.max_act is not None:
+        solve_r39_signed_tail(args.signed_tail_opt, args.max_act, args.solver, args.drat_out, args.drat_trim, args.tlim)
     if args.max_naf is not None:
         solve_schedule(args.arch, args.rounds, args.quiet_start, args.quiet_len,
                        args.max_naf, args.solver, args.drat_out, args.drat_trim, args.tlim,

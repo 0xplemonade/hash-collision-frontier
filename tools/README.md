@@ -18,6 +18,7 @@ All four SAT/UNSAT tools share one constant-folding bit-vector CNF builder and `
 | Certify `W = inf` `3r` `SHA3-256` obstructions (`hw(ΔB_4) <= 2`, `2`-col `ΔA_3` orbits, `ΔA_4 ∈ ker(θ_4)`, `ker45` pullbacks) | [`sha3_w_inf_auditor.py`](sha3_w_inf_auditor.py) | `python3 tools/sha3_w_inf_auditor.py --audit-ker45-pullback 26 --max-hw 256 --drat-out /tmp/k45.drat` |
 | Build a `2r` or `3r`-locked `SHA3-256` / `TurboSHAKE128` affine collision subspace & export `subspace.h` | [`sha3_bilinear_connector.py`](sha3_bilinear_connector.py) | `python3 tools/sha3_bilinear_connector.py --profile sha3-256 --mode 3r --max-ddt2 42 --export-h /tmp/sub.h --verify-live 256` |
 | Sweep an exported Keccak affine subspace in parallel with OpenMP Gray-code enumeration | [`sha3_sweeper.c`](sha3_sweeper.c) | `cc -O3 -fopenmp -DSUBSPACE_HEADER="\"/tmp/sub.h\"" tools/sha3_sweeper.c -o /tmp/sweep -lm && /tmp/sweep` |
+| Reproduce the `272.73B`-state (`hw(ΔA_4) <= 4`) `2`-round `SHA3-256` `(K, V)` concrete-pair sweep (`2.6 s` on 64 cores) | [`sha3_a4_kv_sweeper.cpp`](sha3_a4_kv_sweeper.cpp) | `g++ -O3 -std=c++20 -fopenmp tools/sha3_a4_kv_sweeper.cpp -o /tmp/a4_sw && /tmp/a4_sw --hw 4 --dump-survivors` |
 
 Run every self-test (official KATs, exact truth tables, and witness checks — zero SAT solver required):
 ```bash

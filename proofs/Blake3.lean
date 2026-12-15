@@ -1298,6 +1298,25 @@ theorem blake2s_and_blake2b_freestart_dbd0_resonance_2p5r_records :
              hb0a, hb0b, hb1a, hb1b, hb2a, hb2b, hb3a, hb3b, hb4a, hb4b]
   decide
 
+/-- WAVE 143/144 JOINT `R1_Diag G_5 × G_7` `47v63B` (`d = 16`, `Δc3 = -0x00100001`, `Δc11 = +0x00100001`,
+    `Δm5 = -16`) `hw = 2` (`254 / 256`!) FOLDED COLLISION WITNESS:
+    Paired with `drat-trim s VERIFIED` `hw = 0 UNSAT` (`datasets/drat_receipts.tsv`), pins the exact
+    joint `G_5 × G_7` `2.0r` folded floor on the `Δc7 = Δc15 = 0` channel to `hw ∈ {1, 2}`:
+    `out[3] = out[4] = 0` identically (`out[0,2,5,7] = 0` by `blake3_r1_diag_g5_g7_c7c15_zero_fold_partition`),
+    leaving only `out[1] = 0x00000001` and `out[6] = 0x00004000` (`total hw = 2`)! -/
+theorem blake3_r1_diag_g5_g7_47v63_hw2_folded_record_witness :
+    let o5a := g4 0x0cc690b3 0x5319e991 0x7ff4b8b1 0xa4afba4c 0x80010000 0x82f6b2b8
+    let o5b := g4 0x0cc690b3 0x5319e991 (0x7ff4b8b1 + 0x00100001) 0xa4afba4c 0x80010000 (0x82f6b2b8 - 16)
+    let o7a := g4 0x162e727b 0xd8800819 0x843f4a64 0x4950e16a 0x1161856c 0xd99e4439
+    let o7b := g4 (0x162e727b - 0x00100001) 0xd8800819 0x843f4a64 0x4950e16a 0x1161856c 0xd99e4439
+    let d1 := (o5a.1 ^^^ o7a.2.2.1) ^^^ (o5b.1 ^^^ o7b.2.2.1)
+    let d3 := (o7a.1 ^^^ o5a.2.2.1) ^^^ (o7b.1 ^^^ o5b.2.2.1)
+    let d4 := (o7a.2.1 ^^^ o5a.2.2.2) ^^^ (o7b.2.1 ^^^ o5b.2.2.2)
+    let d6 := (o5a.2.1 ^^^ o7a.2.2.2) ^^^ (o5b.2.1 ^^^ o7b.2.2.2)
+    d1 = 0x00000001 ∧ d3 = 0 ∧ d4 = 0 ∧ d6 = 0x00004000 ∧
+    pop32 d1 + pop32 d3 + pop32 d4 + pop32 d6 = 2 := by
+  decide
+
 #print axioms blake_G_universal_all_width_bitwise_not_annihilation
 #print axioms blake_G_universal_all_width_dbd0_2bit_modular_identity
 #print axioms blake_G_zero_ab_forces_zero_cd
@@ -1318,5 +1337,6 @@ theorem blake2s_and_blake2b_freestart_dbd0_resonance_2p5r_records :
 #print axioms blake2b_1p5r_2r_2p5r_real_iv_records
 #print axioms blake2s_and_blake2b_freestart_dbd0_resonance_2p5r_records
 #print axioms blake2_G_zero_carry_exact_14bit_diff
+#print axioms blake3_r1_diag_g5_g7_47v63_hw2_folded_record_witness
 
 end HashFrontier.Blake3

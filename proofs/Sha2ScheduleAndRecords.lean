@@ -1991,7 +1991,84 @@ theorem sha256_r39_k31_max_zero_a17_concrete_steps18_38_witness :
 #print axioms sha256_r39_k31_z0_z3_borrow_fibers_exact_and_disjoint
 #print axioms sha256_r39_k31_z3_borrow_carrier_concrete_steps18_38_witness
 #print axioms sha256_r39_k31_star_concrete_steps18_38_full_schedule_witness
+/-- WAVE 143/144 SYMBOLIC THREE-FIBER DISJOINTNESS THEOREM FOR `K_31-NAF5` (`2^{-67.716674}`):
+    Proves symbolically over all `z : BitVec 32` that the three active Row-`20` borrow fibers of
+    `z' = z - 0x06020000` (`Z_0 = 0x06020000`, `Z_2 = 0x0e020000 [+2.51%]`, `Z_3 = 0x06060000 [+1.34%]`)
+    each produce exact XOR difference `z ^^^ z' = Z_i` and are **pairwise disjoint** (`Z_0 ⊔ Z_2 ⊔ Z_3`),
+    justifying their exact additive probability union `+0.054507` bits (`97.1×` over `36`-carrier `K_P`)! -/
+theorem sha256_r39_k31_naf5_three_z_borrow_fibers_exact_and_disjoint :
+    (∀ z : BitVec 32, (z &&& 0x06020000#32) = 0x06020000#32 → (z - 0x06020000#32) = (z ^^^ 0x06020000#32)) ∧
+    (∀ z : BitVec 32, (z &&& 0x0e020000#32) = 0x0a020000#32 → (z - 0x06020000#32) = (z ^^^ 0x0e020000#32)) ∧
+    (∀ z : BitVec 32, (z &&& 0x06060000#32) = 0x06040000#32 → (z - 0x06020000#32) = (z ^^^ 0x06060000#32)) ∧
+    (∀ z : BitVec 32, ¬ ((z &&& 0x06020000#32) = 0x06020000#32 ∧ (z &&& 0x0e020000#32) = 0x0a020000#32)) ∧
+    (∀ z : BitVec 32, ¬ ((z &&& 0x06020000#32) = 0x06020000#32 ∧ (z &&& 0x06060000#32) = 0x06040000#32)) ∧
+    (∀ z : BitVec 32, ¬ ((z &&& 0x0e020000#32) = 0x0a020000#32 ∧ (z &&& 0x06060000#32) = 0x06040000#32)) := by
+  refine ⟨fun z hz => (sha256_r39_k31_z0_z3_borrow_fibers_exact_and_disjoint z).1 hz,
+          ?_,
+          fun z hz => (sha256_r39_k31_z0_z3_borrow_fibers_exact_and_disjoint z).2.1 hz,
+          ?_,
+          fun z => (sha256_r39_k31_z0_z3_borrow_fibers_exact_and_disjoint z).2.2,
+          ?_⟩
+  · intro z hz
+    have hdisjA : (z ^^^ 0x0a020000#32) &&& 0x0a020000#32 = 0#32 := by
+      apply BitVec.eq_of_getLsbD_eq; intro i hi
+      have hb := congrArg (fun u => u.getLsbD i) hz
+      simp only [BitVec.getLsbD_and, BitVec.getLsbD_xor, BitVec.getLsbD_zero] at hb ⊢
+      cases h1 : (0x0a020000#32).getLsbD i
+      · simp
+      · have h2 : (0x0e020000#32).getLsbD i = true :=
+          (by decide : ∀ j : Fin 32, (0x0a020000#32).getLsbD j.val = true → (0x0e020000#32).getLsbD j.val = true) ⟨i, hi⟩ h1
+        rw [h2, Bool.and_true] at hb
+        rw [hb, h1]; simp
+    have hsubA : z - 0x0a020000#32 = z ^^^ 0x0a020000#32 := by
+      have hadd : (z ^^^ 0x0a020000#32) + 0x0a020000#32 = z := by
+        apply BitVec.eq_of_getLsbD_eq; intro i hi
+        rw [BitVec.getLsbD_add hi, carry_zero_of_and_zero _ _ hdisjA i (by omega),
+            Bool.xor_false, BitVec.getLsbD_xor, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
+      bv_omega
+    have h26 : (z ^^^ 0x0a020000#32) &&& 0x04000000#32 = 0#32 := by
+      apply BitVec.eq_of_getLsbD_eq; intro i hi
+      have hb := congrArg (fun u => u.getLsbD i) hz
+      simp only [BitVec.getLsbD_and, BitVec.getLsbD_xor, BitVec.getLsbD_zero] at hb ⊢
+      cases h1 : (0x04000000#32).getLsbD i
+      · simp
+      · have h2 : (0x0e020000#32).getLsbD i = true ∧ (0x0a020000#32).getLsbD i = false :=
+          (by decide : ∀ j : Fin 32, (0x04000000#32).getLsbD j.val = true →
+            (0x0e020000#32).getLsbD j.val = true ∧ (0x0a020000#32).getLsbD j.val = false) ⟨i, hi⟩ h1
+        rw [h2.1, h2.2, Bool.and_true] at hb
+        rw [hb, h2.2]; simp
+    have hadd2 : (z ^^^ 0x0a020000#32) + 0x04000000#32 = (z ^^^ 0x0a020000#32) ^^^ 0x04000000#32 := by
+      apply BitVec.eq_of_getLsbD_eq; intro i hi
+      rw [BitVec.getLsbD_add hi, carry_zero_of_and_zero _ _ h26 i (by omega),
+          Bool.xor_false, ← BitVec.getLsbD_xor]
+    have hsplit : z - 0x06020000#32 = (z - 0x0a020000#32) + 0x04000000#32 := by
+      have hc : (0x06020000#32 : BitVec 32) = 0x0a020000#32 - 0x04000000#32 := by decide
+      rw [hc]; bv_omega
+    rw [hsplit, hsubA, hadd2]
+    have hxor : (0x0a020000#32 : BitVec 32) ^^^ 0x04000000#32 = 0x0e020000#32 := by decide
+    rw [BitVec.xor_assoc, hxor]
+  · intro z ⟨h0, h2⟩
+    have b0 := congrArg (fun u => u.getLsbD 26) h0
+    have b2 := congrArg (fun u => u.getLsbD 26) h2
+    simp only [BitVec.getLsbD_and] at b0 b2
+    have c0 : (0x06020000#32).getLsbD 26 = true := by decide
+    have c2m : (0x0e020000#32).getLsbD 26 = true := by decide
+    have c2v : (0x0a020000#32).getLsbD 26 = false := by decide
+    rw [c0, Bool.and_true] at b0; rw [c2m, c2v, Bool.and_true] at b2
+    rw [b0] at b2; exact Bool.noConfusion b2
+  · intro z ⟨h2, h3⟩
+    have b2 := congrArg (fun u => u.getLsbD 26) h2
+    have b3 := congrArg (fun u => u.getLsbD 26) h3
+    simp only [BitVec.getLsbD_and] at b2 b3
+    have c2m : (0x0e020000#32).getLsbD 26 = true := by decide
+    have c2v : (0x0a020000#32).getLsbD 26 = false := by decide
+    have c3m : (0x06060000#32).getLsbD 26 = true := by decide
+    have c3v : (0x06040000#32).getLsbD 26 = true := by decide
+    rw [c2m, c2v, Bool.and_true] at b2; rw [c3m, c3v, Bool.and_true] at b3
+    rw [b2] at b3; exact Bool.noConfusion b3
+
 #print axioms sha256_r39_k31_naf5_concrete_steps18_38_full_schedule_witness
 #print axioms sha256_r39_k31_max_zero_a17_concrete_steps18_38_witness
+#print axioms sha256_r39_k31_naf5_three_z_borrow_fibers_exact_and_disjoint
 
 end HashFrontier.Sha2

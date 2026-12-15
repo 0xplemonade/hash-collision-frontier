@@ -62,6 +62,13 @@ EOF
 else
   echo "  SKIP (cc not installed)"
 fi
+if command -v g++ >/dev/null 2>&1; then
+  TMPCPP="$(mktemp /tmp/sha3_a4_kv_test_XXXXXX)"
+  g++ -O3 -Wall -Wextra -std=c++20 -fopenmp "$ROOT/tools/sha3_a4_kv_sweeper.cpp" -o "$TMPCPP"
+  "$TMPCPP" --hw 2 | grep -q 'killed=20000/20000'
+  rm -f "$TMPCPP"
+  echo "  tools/sha3_a4_kv_sweeper.cpp: CLEAN COMPILE & 1.28M hw=2 PASS!"
+fi
 
 echo "=== 4. Validating JSON datasets ==="
 python3 - "$ROOT" << 'PYEOF'

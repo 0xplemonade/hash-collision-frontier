@@ -39,8 +39,11 @@ for m in "${mods[@]}" Spec Frontier; do
     exit 1
   fi
   if [[ $m == Frontier ]]; then
-    test "$out" = "'HashFrontier.D1.cover' depends on axioms: [propext, Classical.choice, Quot.sound]" || { echo "$out" >&2; exit 1; }
-    echo "$out"
+    diff -u - <(printf '%s\n' "$out") <<'AXIOMS'
+'HashFrontier.D1.cover' depends on axioms: [propext, Classical.choice, Quot.sound]
+'HashFrontier.D2.cover' depends on axioms: [propext, Quot.sound]
+AXIOMS
+    printf '\n%s\n' "$out"
   else
     echo OK
   fi

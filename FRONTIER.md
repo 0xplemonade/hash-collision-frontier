@@ -4,23 +4,23 @@
 
 | Target | Strongest admitted exclusion | Still open |
 |---|---|---|
-| SHA-256, 39 or 40 steps | [D1: checkpoint patterns](proofs/Frontier.lean) · structural | Endpoints alone |
+| SHA-256, 39 or 40 steps | [D2: partial checkpoint records](proofs/Frontier.lean) · structural | Which remaining patterns occur? |
 | BLAKE3, 3 rounds | No qualifying cover yet | Ordinary collision cost |
 | SHA3-256, 6 rounds | No qualifying cover yet | Ordinary collision cost |
 
-### D1 · [preregistration](DEFENSE.md) → strict gain
+### D2 · [preregistered](DEFENSE.md) → strict gain over D1
 
-For **any two distinct 512-bit blocks**, mark where their full working states agree. State 0 is the common input. In any 24 consecutive observations:
+**What can a reviewer conclude from a partial record?** Compare any two distinct 512-bit blocks at the same steps. A match means equality of the entire working state. State 0 is the common input. Mark each checkpoint **match**, **different** or **unknown**.
 
-```text
-position   0  1  2  3  4  5  6  7
-           8  9 10 11 12 13 14 15
-          16 17 18 19 20 21 22 23
-```
+1. Fill every interval between known matches at most eight steps apart with matches. One pass suffices.
+2. Reject if this contradicts a known difference, or if the filled record matches at *i*, *i+8* and *i+16* for any *i* (D1).
+3. Otherwise stop: assigning all remaining unknowns to **different** satisfies both rules. This is an abstract completion, not evidence that any messages realize it.
 
-**Every column must contain a mismatch.** Previously our test rejected 17 consecutive matches. Now even matches at just 0, 8 and 16 suffice. Each eight-step interval between matching states forces eight matching schedule words. Sixteen in sequence determine the block. The proof works at any offset and word width.
+For example, two matches with a difference between them are inconsistent at distance **8**. At distance **9**, those observations alone pass. Matching endpoints of a long computation still tell us too little. The archived 24-step raw compression example checks this distinction.
 
-Exclusions rise from **576** (128 starting at zero, 64 per later first start) to **11,012,415 of 16,777,216** possible written patterns: seven of eight settings remain per column. This counts descriptions, not messages, probabilities or independent events. The other patterns may also be impossible. Tightness is open. A shorter 24-step raw compression collision checks against the same trace; it illustrates why matching endpoints alone differ from matching checkpoints. No padding or reachability claim for that example.
+**Why this works.** Matching endpoints up to eight steps apart force identical schedule words in between, hence identical intervening states. Sixteen consecutive identical words determine the entire block. Lean proves the trace implication, completeness for these two rules only, and strict inclusion on D1’s original 24-checkpoint domain. `match, different, match` followed by differences separates D2 from D1.
+
+**Independent count.** Of 16,777,216 complete 24-position patterns, D1 leaves 5,764,801; D2 leaves **3,787**. These count descriptions, not probabilities or attacks. Surviving runs of matches have length at most 16, with at least eight differences between runs. For zero through three runs the counts are 1, 264, 3,060 and 462. For two or three runs, reserve eight differences per gap, then distribute the remaining positions among positive runs and nonnegative gaps and margins: `C(32−7r, 2r)`. These counts were also checked by exhaustive enumeration outside Lean.
 
 ### Send us one cover
 
@@ -28,4 +28,4 @@ Exclusions rise from **576** (128 starting at zero, 64 per later first start) to
 2. State the restrictions, bound and units. Compare concrete pairs, trail feasibility, single-trail weight and component properties separately unless a checked implication connects them. A trail weight is not a work factor.
 3. Prove `Gain`: exclude the claimed cases, include all prior exclusions on that track, and exhibit a new case. Combine incomparable results by union; retain both when neither subsumes the other. State coverage, a relevant control, and what escapes. A timeout proves nothing.
 
-[Register](DEFENSE.md) before testing. Run `./verify_all.sh --board` on the reviewed checkout with Lean 4.34.1. Inspect `D1.cover` and its axioms. Known-answer tests check implementation consistency. A DRAT proof needs a checked link from the stated cases to its formula. Review unfamiliar submissions in isolation. Board gains are relative to this archive, not priority claims.
+[Register](DEFENSE.md) before testing. Run `./verify_all.sh --board` on the reviewed checkout with Lean 4.34.1. Inspect `D2.cover` and its axioms. Known-answer tests check implementation consistency. A DRAT proof needs a checked link from the stated cases to its formula. Review unfamiliar submissions in isolation. Board gains are relative to this archive, not priority claims.

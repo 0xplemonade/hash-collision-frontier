@@ -202,3 +202,138 @@ private def agrees (i : Nat) := decide (Spec.trace (raw M1_24) i = Spec.trace (r
 
 #print axioms cover
 end HashFrontier.D2
+
+namespace HashFrontier.D3
+open Spec Blake3
+
+-- A reading observes either, both or neither member of an XOR pair.
+abbrev Reading := Option Bool × Option Bool
+abbrev Record (I : Type) := I → Reading
+abbrev Bits (I : Type) := I → Bool × Bool
+variable {I : Type}
+
+def accepts (r : Reading) (x : Bool × Bool) :=
+  (r.1.getD x.1 == x.1) && (r.2.getD x.2 == x.2)
+def clash (d : Bool) : Reading → Bool
+  | (some a, some b) => (a ^^ b) != d
+  | _ => false
+def conflict (d : I → Bool) (r : Record I) := ∃ i, clash (d i) (r i) = true
+abbrev Free (r : Record I) := { i // r i = (none, none) }
+def fits (r : Record I) (x : Bits I) := ∀ i, accepts (r i) (x i) = true
+def folded (x : Bits I) (i : I) := (x i).1 ^^ (x i).2
+
+private def pick (r : Reading) (d u : Bool) :=
+  let a := r.1.getD (r.2.elim u (· ^^ d))
+  (a, a ^^ d)
+
+private theorem cell (r : Reading) : ∀ d a b u : Bool,
+    (accepts r (a,b) = true ∧ (a ^^ b) = d ∧ (r = (none,none) → a = u)) ↔
+    (clash d r = false ∧ (a,b) = pick r d u) := by
+  rcases r with ⟨_ | (_ | _), _ | (_ | _)⟩ <;> decide
+
+/-- One completion per assignment to the untouched pairs, or none on conflict. -/
+def Exact (d : I → Bool) (r : Record I) :=
+  ∀ u : Free r → Bool, ∃ chosen : Bits I, ∀ x : Bits I,
+    (fits r x ∧ folded x = d ∧ ∀ i : Free r, (x i.val).1 = u i) ↔
+    (¬ conflict d r ∧ x = chosen)
+
+private theorem exactFold (d : I → Bool) (r : Record I) : Exact d r := by
+  intro u
+  let v (i : I) := if h : r i = (none,none) then u ⟨i,h⟩ else false
+  refine ⟨fun i => pick (r i) (d i) (v i), fun x => ?_⟩
+  constructor
+  · rintro ⟨obs,out,pins⟩
+    have each (i : I) := (cell (r i) (d i) (x i).1 (x i).2 (v i)).mp
+      ⟨obs i, congrFun out i, fun h => by simpa [v,h] using pins ⟨i,h⟩⟩
+    exact ⟨fun ⟨i,h⟩ => Bool.false_ne_true ((each i).1.symm.trans h),
+           funext fun i => (each i).2⟩
+  · rintro ⟨ok,rfl⟩
+    have each (i : I) := (cell (r i) (d i) (pick (r i) (d i) (v i)).1
+      (pick (r i) (d i) (v i)).2 (v i)).mpr ⟨Bool.eq_false_iff.mpr (fun h => ok ⟨i,h⟩), rfl⟩
+    exact ⟨fun i => (each i).1, funext fun i => (each i).2.1,
+      fun i => by simpa [v,i.property] using (each i.val).2.2 i.property⟩
+
+-- Check the wire encoding rather than assuming digest equality gives word equality.
+private theorem bytes {xs ys : List UInt8} (len : xs.length = ys.length) (a b : Nat)
+    (h : xs.foldl (fun n x => n*256+x.toNat) a = ys.foldl (fun n x => n*256+x.toNat) b) :
+    a = b ∧ xs = ys := by
+  induction xs generalizing ys a b with
+  | nil => cases ys <;> simp_all
+  | cons x xs ih =>
+    cases ys with
+    | nil => simp at len
+    | cons y ys =>
+      obtain ⟨e,t⟩ := ih (Nat.succ.inj len) (a*256+x.toNat) (b*256+y.toNat) h
+      have := x.toNat_lt; have := y.toNat_lt
+      have xy : x = y := UInt8.toNat_inj.mp (by omega)
+      exact ⟨by omega, by rw [xy,t]⟩
+
+private theorem word {x y : UInt32} (h : le 4 x.toNat = le 4 y.toNat) : x = y := by
+  change [UInt8.ofNat x.toNat, UInt8.ofNat (x.toNat >>> 8), UInt8.ofNat (x.toNat >>> 16), UInt8.ofNat (x.toNat >>> 24)] =
+    [UInt8.ofNat y.toNat, UInt8.ofNat (y.toNat >>> 8), UInt8.ofNat (y.toNat >>> 16), UInt8.ofNat (y.toNat >>> 24)] at h
+  simp only [List.cons.injEq, ← UInt8.toNat_inj, UInt8.toNat_ofNat', Nat.shiftRight_eq_div_pow] at h
+  have := x.toNat_lt; have := y.toNat_lt
+  apply UInt32.toNat_inj.mp; omega
+
+private theorem wireEq {f g : Fin 8 → UInt32} (h : wire f = wire g) : f = g := by
+  let emit (x : UInt32) := le 4 x.toNat
+  have decode {n} (x y : Fin n → UInt32)
+      (e : (List.ofFn x).flatMap emit = (List.ofFn y).flatMap emit) : x = y := by
+    induction n with
+    | zero => exact funext fun i => Fin.elim0 i
+    | succ n ih =>
+      simp only [List.ofFn_succ, List.flatMap_cons] at e
+      obtain ⟨a,b⟩ := List.append_inj e (by simp [emit,le])
+      funext i; cases i using Fin.cases with
+      | zero => exact word a
+      | succ i => exact congrFun (ih _ _ b) i
+  apply decode
+  exact (bytes (by simp [le]) 0 0 h).2
+
+abbrev Pos := Fin 8 × Fin 32
+def state (v : St16) (i : Pos) :=
+  let w := lanes v i.1
+  (w.1.toBitVec.getLsbD i.2.val, w.2.toBitVec.getLsbD i.2.val)
+def delta (x y : St16) (i : Pos) :=
+  ((state x i).1 ^^ (state y i).1, (state x i).2 ^^ (state y i).2)
+
+def observed (r : Record Pos) := ∃ x y, x ≠ y ∧ H3 x = H3 y ∧
+  fits r (delta (blakeState 3 x) (blakeState 3 y))
+def excluded := conflict (fun _ : Pos => false)
+def old (r : Record Pos) := ∃ w : Fin 8,
+  ((∀ b, (r (w,b)).1 = some false) ∧ ∃ b, (r (w,b)).2 = some true) ∨
+  ((∀ b, (r (w,b)).2 = some false) ∧ ∃ b, (r (w,b)).1 = some true)
+
+/-- W1 for arbitrary bit-pair observations; sound for actual one-block H3. -/
+theorem cover : (∀ (J : Type) (d : J → Bool) (r : Record J), Exact d r) ∧
+    (∀ x y, wire (foldWords x) = wire (foldWords y) ↔ folded (delta x y) = fun _ => false) ∧
+    Gain observed old excluded := by
+  have link (x y : St16) : wire (foldWords x) = wire (foldWords y) ↔
+      folded (delta x y) = fun _ => false := by
+    have parity : ∀ a b c d : Bool, (a ^^ b) = (c ^^ d) ↔ ((a ^^ c) ^^ (b ^^ d)) = false := by decide
+    have bit (i : Pos) : (foldWords x i.1).toBitVec.getLsbD i.2.val =
+        (foldWords y i.1).toBitVec.getLsbD i.2.val ↔ folded (delta x y) i = false := by
+      simp only [foldWords, UInt32.toBitVec_xor, BitVec.getLsbD_xor]
+      exact parity _ _ _ _
+    constructor
+    · intro h; funext i; apply (bit i).mp; rw [wireEq h]
+    · intro h; apply congrArg wire; funext w
+      apply UInt32.eq_of_toBitVec_eq; apply BitVec.eq_of_getLsbD_eq
+      intro b hb; exact (bit (w,⟨b,hb⟩)).mpr (congrFun h _)
+  refine ⟨fun _ => exactFold, link, ?_, ?_, ?_⟩
+  · rintro r ⟨i,bad⟩ ⟨x,y,_,eq,h⟩
+    let v := delta (blakeState 3 x) (blakeState 3 y) i
+    have same := (link (blakeState 3 x) (blakeState 3 y)).mp eq
+    have ok := (cell (r i) false v.1 v.2 v.1).mp ⟨h i, congrFun same i, fun _ => rfl⟩
+    exact Bool.false_ne_true (ok.1.symm.trans bad)
+  · rintro r ⟨w,(⟨z,b,h⟩ | ⟨z,b,h⟩)⟩
+    · have e : r (w,b) = (some false,some true) := Prod.ext (z b) h
+      exact ⟨(w,b), by rw [e]; rfl⟩
+    · have e : r (w,b) = (some true,some false) := Prod.ext h (z b)
+      exact ⟨(w,b), by rw [e]; rfl⟩
+  · let r : Record Pos := fun i => if i = (0,0) then (some true,some false) else (none,none)
+    refine ⟨r, ⟨(0,0),rfl⟩, ?_⟩
+    rintro ⟨w,(⟨z,_⟩ | ⟨z,_⟩)⟩ <;> have := z 1 <;> simp [r] at this
+
+#print axioms cover
+end HashFrontier.D3

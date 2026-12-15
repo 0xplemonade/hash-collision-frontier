@@ -42,6 +42,7 @@ for m in "${mods[@]}" Spec Frontier; do
     diff -u - <(printf '%s\n' "$out") <<'AXIOMS'
 'HashFrontier.D1.cover' depends on axioms: [propext, Classical.choice, Quot.sound]
 'HashFrontier.D2.cover' depends on axioms: [propext, Quot.sound]
+'HashFrontier.D3.cover' depends on axioms: [propext, Classical.choice, Quot.sound]
 AXIOMS
     printf '\n%s\n' "$out"
   else

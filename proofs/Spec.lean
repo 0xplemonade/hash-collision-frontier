@@ -17,13 +17,21 @@ abbrev Msg (limit : Nat) := { m : List UInt8 // m.length ≤ limit }
 def be (m : List UInt8) := m.foldl (fun a b => a*256 + b.toNat) 0
 def le (n v : Nat) := (List.range n).map fun i => UInt8.ofNat (v >>> (8*i))
 
-def blake (r : Nat) (m : Msg 64) :=
+def blakeState (r : Nat) (m : Msg 64) : St16 :=
   let w i := UInt32.ofNat (be (((m.val ++ List.replicate 64 0).drop (4*i)).take 4 |>.reverse))
   let block : St16 := ⟨w 0,w 1,w 2,w 3,w 4,w 5,w 6,w 7,w 8,w 9,w 10,w 11,w 12,w 13,w 14,w 15⟩
   let init := {dlSA with v14 := UInt32.ofNat m.val.length}
-  let v := ((List.range r).foldl (fun (s,b) _ => (b3Round s b, b3Perm b)) (init,block)).1
-  be ([v.v0 ^^^ v.v8,v.v1 ^^^ v.v9,v.v2 ^^^ v.v10,v.v3 ^^^ v.v11,
-       v.v4 ^^^ v.v12,v.v5 ^^^ v.v13,v.v6 ^^^ v.v14,v.v7 ^^^ v.v15].flatMap fun a => le 4 a.toNat)
+  ((List.range r).foldl (fun (s,b) _ => (b3Round s b, b3Perm b)) (init,block)).1
+
+def lanes (v : St16) : Fin 8 → UInt32 × UInt32
+  | 0 => (v.v0,v.v8)  | 1 => (v.v1,v.v9)
+  | 2 => (v.v2,v.v10) | 3 => (v.v3,v.v11)
+  | 4 => (v.v4,v.v12) | 5 => (v.v5,v.v13)
+  | 6 => (v.v6,v.v14) | 7 => (v.v7,v.v15)
+
+def foldWords (v : St16) (i : Fin 8) := (lanes v i).1 ^^^ (lanes v i).2
+def wire (f : Fin 8 → UInt32) := be ((List.ofFn f).flatMap fun a => le 4 a.toNat)
+def blake (r : Nat) (m : Msg 64) := wire (foldWords (blakeState r m))
 
 def sponge (r : Nat) (m : Msg 135) :=
   let bytes := m.val ++ (if m.val.length = 135 then [0x86] else

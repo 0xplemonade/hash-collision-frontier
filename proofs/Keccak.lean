@@ -2811,9 +2811,160 @@ set_option maxHeartbeats 8000000 in
 theorem keccak_f1600_hw3_b4_exact_floor_3r_sha3_256_ddt_witness : hw3B4_verify = true := by
   decide
 
+-- ============================================================================
+-- PART 13 (WAVE 153/154): UNIVERSAL SYMBOLIC ROTATION-ASYMMETRY `(K, V)` SOUNDNESS
+-- AND EXACT `25 / 128` DIGEST + `183 / 800` STATE DETERMINISTIC HALF-LANE SYMMETRY
+-- ON `6`-ROUND `SHA3-256` FROM ANY `100%`-SYMMETRIC `A_3` (`2^{800}` STATES!)
+-- ============================================================================
+private theorem bool_kv_xor_pair (a b k v c1 c2 : Bool)
+    (h : ((xor (xor a b) k) && !v) = false) :
+    ((xor (xor (xor a c1) (xor b c2)) (xor k ((xor c1 c2) && !v))) && !v) = false := by
+  cases a <;> cases b <;> cases k <;> cases v <;> cases c1 <;> cases c2 <;> simp_all
+
+private theorem laneKV_xor_pair_consts {w : Nat} {a b k v : BitVec w} (c1 c2 : BitVec w)
+    (h : laneKV a b k v) : laneKV (a ^^^ c1) (b ^^^ c2) (k ^^^ ((c1 ^^^ c2) &&& ~~~v)) v := by
+  unfold laneKV at h ⊢
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  have eh := congrArg (fun x => x.getLsbD i) h
+  simp only [BitVec.getLsbD_and, BitVec.getLsbD_xor, BitVec.getLsbD_not, BitVec.getLsbD_zero,
+             hi, decide_true, Bool.true_and] at eh ⊢
+  exact bool_kv_xor_pair _ _ _ _ _ _ eh
+
+def rotState {w : Nat} (k : Nat) (A : Fin 5 → Fin 5 → BitVec w) : Fin 5 → Fin 5 → BitVec w :=
+  fun x y => BitVec.rotateLeft (A x y) k
+
+private theorem rot_keccakRoundBV_eq {w : Nat} (k : Nat)
+    (rho : Fin 5 → Fin 5 → Nat) (invPiX invPiY : Fin 5 → Fin 5 → Fin 5)
+    (A : Fin 5 → Fin 5 → BitVec w) (rc : BitVec w) (x y : Fin 5) :
+    rotState k (keccakRoundBV rho invPiX invPiY A rc) x y =
+      keccakRoundBV rho invPiX invPiY (rotState k A) (BitVec.rotateLeft rc k) x y := by
+  have hL : ∀ u v : Fin 5,
+      BitVec.rotateLeft (keccakLinearBV rho invPiX invPiY A u v) k =
+        keccakLinearBV rho invPiX invPiY (rotState k A) u v := by
+    intro u v
+    dsimp only [rotState, keccakLinearBV]
+    rw [rot_comm (r := rho (invPiX u v) (invPiY u v)) (s := k)]
+    congr 1
+    rw [rot_xor, rot_xor, rot_comm (r := 1) (s := k)]
+    simp only [rot_xor]
+  dsimp only [rotState, keccakRoundBV]
+  change BitVec.rotateLeft (if x.val == 0 && y.val == 0 then
+    (keccakLinearBV rho invPiX invPiY A x y ^^^
+      (~~~keccakLinearBV rho invPiX invPiY A ⟨(x.val + 1) % 5, Nat.mod_lt _ (by decide)⟩ y &&&
+          keccakLinearBV rho invPiX invPiY A ⟨(x.val + 2) % 5, Nat.mod_lt _ (by decide)⟩ y)) ^^^ rc
+    else
+    keccakLinearBV rho invPiX invPiY A x y ^^^
+      (~~~keccakLinearBV rho invPiX invPiY A ⟨(x.val + 1) % 5, Nat.mod_lt _ (by decide)⟩ y &&&
+          keccakLinearBV rho invPiX invPiY A ⟨(x.val + 2) % 5, Nat.mod_lt _ (by decide)⟩ y)) k =
+    if x.val == 0 && y.val == 0 then
+      (keccakLinearBV rho invPiX invPiY (rotState k A) x y ^^^
+        (~~~keccakLinearBV rho invPiX invPiY (rotState k A) ⟨(x.val + 1) % 5, Nat.mod_lt _ (by decide)⟩ y &&&
+            keccakLinearBV rho invPiX invPiY (rotState k A) ⟨(x.val + 2) % 5, Nat.mod_lt _ (by decide)⟩ y)) ^^^
+        BitVec.rotateLeft rc k
+    else
+      keccakLinearBV rho invPiX invPiY (rotState k A) x y ^^^
+        (~~~keccakLinearBV rho invPiX invPiY (rotState k A) ⟨(x.val + 1) % 5, Nat.mod_lt _ (by decide)⟩ y &&&
+            keccakLinearBV rho invPiX invPiY (rotState k A) ⟨(x.val + 2) % 5, Nat.mod_lt _ (by decide)⟩ y)
+  split
+  · rw [rot_xor, rot_xor, rot_and, rot_not, hL, hL, hL]
+  · rw [rot_xor, rot_and, rot_not, hL, hL, hL]
+
+def keccakKVRotStep {w : Nat} (rho : Fin 5 → Fin 5 → Nat) (invPiX invPiY : Fin 5 → Fin 5 → Fin 5)
+    (K V : Fin 5 → Fin 5 → BitVec w) (rc : BitVec w) (k : Nat) :
+    (Fin 5 → Fin 5 → BitVec w) × (Fin 5 → Fin 5 → BitVec w) :=
+  let (K', V') := keccakKVStep rho invPiX invPiY K V
+  let rcAsym := rc ^^^ BitVec.rotateLeft rc k
+  (fun x y => if x.val == 0 && y.val == 0 then K' x y ^^^ (rcAsym &&& ~~~(V' x y)) else K' x y, V')
+
+/-- Universal all-width rotation-asymmetry `(K, V)` soundness: for ANY lane width `w`, ANY shift `k`,
+    ANY `rho, pi, rc`, and ANY state `A` whose rotation asymmetry `A ⊕ rotl(A, k)` lies in `(K, V)`,
+    one full Keccak round `ι(rc) ∘ χ ∘ π ∘ ρ ∘ θ` maps `A' ⊕ rotl(A', k)` into `keccakKVRotStep K V rc k`. -/
+theorem keccak_round_kv_rot_asym_sound {w : Nat}
+    (rho : Fin 5 → Fin 5 → Nat) (invPiX invPiY : Fin 5 → Fin 5 → Fin 5)
+    (A K V : Fin 5 → Fin 5 → BitVec w) (rc : BitVec w) (k : Nat)
+    (h : respectsKV A (rotState k A) K V) :
+    let A' := keccakRoundBV rho invPiX invPiY A rc
+    let kv := keccakKVRotStep rho invPiX invPiY K V rc k
+    respectsKV A' (rotState k A') kv.1 kv.2 := by
+  have hB := keccak_linear_kv_sound rho invPiX invPiY A (rotState k A) K V h
+  dsimp only [respectsKV]
+  intro x y
+  rw [rot_keccakRoundBV_eq]
+  dsimp only [keccakKVRotStep, keccakKVStep, keccakRoundBV, keccakLinearBV, respectsKV] at hB ⊢
+  have hchi := laneKV_chi (hB x y)
+    (hB ⟨(x.val + 1) % 5, Nat.mod_lt _ (by decide)⟩ y)
+    (hB ⟨(x.val + 2) % 5, Nat.mod_lt _ (by decide)⟩ y)
+  split
+  · exact laneKV_xor_pair_consts rc (BitVec.rotateLeft rc k) hchi
+  · exact hchi
+
+def dA4_rc3_asym : Fin 5 → Fin 5 → BitVec 64
+  | ⟨0,_⟩, ⟨0,_⟩ => 0x0000800000008000#64
+  | _, _ => 0#64
+
+def kvSymA4ToA6 : (Fin 5 → Fin 5 → BitVec 64) × (Fin 5 → Fin 5 → BitVec 64) :=
+  let s5 := keccakKVRotStep rhoTable invPiX5 invPiY5 dA4_rc3_asym zeroStateBV 0x000000000000808b#64 32
+  keccakKVRotStep rhoTable invPiX5 invPiY5 s5.1 s5.2 0x0000000080000001#64 32
+
+def popLow32 (x : BitVec 64) : Nat :=
+  (List.range 32).foldl (fun acc i => if x.getLsbD i then acc + 1 else acc) 0
+
+def detSymDig128 (K V : Fin 5 → Fin 5 → BitVec 64) : Nat :=
+  popLow32 (~~~V 0 0 &&& ~~~K 0 0) + popLow32 (~~~V 1 0 &&& ~~~K 1 0) +
+  popLow32 (~~~V 2 0 &&& ~~~K 2 0) + popLow32 (~~~V 3 0 &&& ~~~K 3 0)
+
+def detAntiDig128 (K V : Fin 5 → Fin 5 → BitVec 64) : Nat :=
+  popLow32 (~~~V 0 0 &&& K 0 0) + popLow32 (~~~V 1 0 &&& K 1 0) +
+  popLow32 (~~~V 2 0 &&& K 2 0) + popLow32 (~~~V 3 0 &&& K 3 0)
+
+def detSymState800 (V : Fin 5 → Fin 5 → BitVec 64) : Nat :=
+  (List.finRange 5).foldl (fun acc x =>
+    (List.finRange 5).foldl (fun a2 y => a2 + popLow32 (~~~V x y)) acc) 0
+
+/-- **WAVE 153/154 SYMBOLIC `6`-ROUND `SHA3-256` HALF-LANE SYMMETRY THEOREM (`2^{800}` STATES!):**
+    For EVERY `100%` half-lane-symmetric `Keccak-f[1600]` state `A_3` (`∀ x y, rotl(A_3[x,y], 32) = A_3[x,y]`),
+    after `3` full FIPS 202 rounds `R_3 → R_4 → R_5` (`RC[3..5]`), the `6`-round output state `A_6`
+    ALWAYS respects `kvSymA4ToA6`, proving deterministically across ALL `2^{800}` states:
+      - **EXACTLY `20` deterministic symmetric (`bit_lo = bit_hi`) + `5` deterministic anti-symmetric
+        (`bit_lo ≠ bit_hi`) = `25 / 128` `SHA3-256` digest half-lane bits**, AND
+      - **EXACTLY `183 / 800` deterministic full-state half-lane bits** (driven by `RC[3]`'s unique weight-`1` asymmetry!). -/
+theorem keccak_f1600_sym_a3_6r_sha3_256_25_det_digest_and_183_state_bits
+    (A3 : Fin 5 → Fin 5 → BitVec 64)
+    (hsym : ∀ x y : Fin 5, BitVec.rotateLeft (A3 x y) 32 = A3 x y) :
+    let A4 := keccakRoundBV rhoTable invPiX5 invPiY5 A3 0x8000000080008000#64
+    let A5 := keccakRoundBV rhoTable invPiX5 invPiY5 A4 0x000000000000808b#64
+    let A6 := keccakRoundBV rhoTable invPiX5 invPiY5 A5 0x0000000080000001#64
+    respectsKV A6 (rotState 32 A6) kvSymA4ToA6.1 kvSymA4ToA6.2 ∧
+    detSymDig128 kvSymA4ToA6.1 kvSymA4ToA6.2 = 20 ∧
+    detAntiDig128 kvSymA4ToA6.1 kvSymA4ToA6.2 = 5 ∧
+    detSymState800 kvSymA4ToA6.2 = 183 := by
+  have h0 : respectsKV A3 (rotState 32 A3) zeroStateBV zeroStateBV := by
+    intro x y
+    simp only [laneKV, rotState, hsym x y, zeroStateBV, BitVec.xor_self, BitVec.zero_and]
+  have h4 := keccak_round_kv_rot_asym_sound rhoTable invPiX5 invPiY5 A3 zeroStateBV zeroStateBV 0x8000000080008000#64 32 h0
+  have h4eq : ∀ x y : Fin 5,
+      (keccakKVRotStep rhoTable invPiX5 invPiY5 zeroStateBV zeroStateBV 0x8000000080008000#64 32).1 x y = dA4_rc3_asym x y ∧
+      (keccakKVRotStep rhoTable invPiX5 invPiY5 zeroStateBV zeroStateBV 0x8000000080008000#64 32).2 x y = zeroStateBV x y := by
+    decide
+  have h4' : respectsKV (keccakRoundBV rhoTable invPiX5 invPiY5 A3 0x8000000080008000#64)
+                        (rotState 32 (keccakRoundBV rhoTable invPiX5 invPiY5 A3 0x8000000080008000#64))
+                        dA4_rc3_asym zeroStateBV := by
+    intro x y
+    have := h4 x y
+    rw [(h4eq x y).1, (h4eq x y).2] at this
+    exact this
+  have h5 := keccak_round_kv_rot_asym_sound rhoTable invPiX5 invPiY5 _ _ _ 0x000000000000808b#64 32 h4'
+  have h6 := keccak_round_kv_rot_asym_sound rhoTable invPiX5 invPiY5 _ _ _ 0x0000000080000001#64 32 h5
+  refine ⟨h6, ?_, ?_, ?_⟩
+  · decide
+  · decide
+  · decide
+
 #print axioms keccak_kv_row0_kills_2r_sha3_256_collision
 #print axioms keccak_f1600_all_155_1col_and_250_z0_2bit_a4_2r_sha3_256_concrete_impossible
 #print axioms keccak_f1600_hw3_b4_exact_floor_3r_sha3_256_ddt_witness
+#print axioms keccak_f1600_sym_a3_6r_sha3_256_25_det_digest_and_183_state_bits
 
 #print axioms sha3_256_chi5_valid_row0_patterns
 #print axioms sha3_256_valid_nonzero_requires_L4

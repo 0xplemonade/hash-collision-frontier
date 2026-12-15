@@ -17,7 +17,9 @@ Two modes useful for SHA3-256-r6 (and general Keccak-f[25w]) collision cryptanal
      - K = 1, 2: proves UNSAT (`drat-trim s VERIFIED` across all 1,280,800 states!)
      - K = 4:    causal SAT witness in ~0.8 s!
 """
-import argparse, itertools, os, shutil, subprocess, tempfile, time
+import argparse, itertools
+
+from _sat_core import CNF, add_solver_args, solve_and_certify
 
 def _make_rho():
     r = [[0]*5 for _ in range(5)]
@@ -47,47 +49,6 @@ assert VALID_ROW0_DIG0 == {0, 16, 20, 21, 24, 26, 28, 29, 30, 31}
 W_DX = [0 if dx == 0 else (5 - max(DDT[dx]).bit_length() + 1) for dx in range(32)]
 ROW0_W = [None if dx not in VALID_ROW0_DIG0 else (0 if dx == 0 else (5 - (DDT[dx][0] + DDT[dx][16]).bit_length() + 1)) for dx in range(32)]
 
-def find_bin(explicit, names):
-    cands = ([explicit] if explicit else []) + [shutil.which(n) for n in names] + [f"/home/devon/arx-sat-bin/{n}" for n in names]
-    for c in cands:
-        if c and os.path.isfile(c) and os.access(c, os.X_OK): return c
-    return None
-
-class CNF:
-    def __init__(self): self.nv = 0; self.cl = []
-    def new(self): self.nv += 1; return self.nv
-    def add(self, c): self.cl.append(c)
-    def xor2(self, a, b):
-        o = self.new()
-        self.cl.extend([[-o,a,b],[-o,-a,-b],[o,-a,b],[o,a,-b]])
-        return o
-    def xor_list(self, xs):
-        cur = xs[0]
-        for v in xs[1:]: cur = self.xor2(cur, v)
-        return cur
-    def and2(self, a, b):
-        o = self.new()
-        self.cl.extend([[-o, a], [-o, b], [o, -a, -b]])
-        return o
-    def at_most_k(self, xs, k):
-        # Sinz sequential counter: sum(xs) <= k
-        n = len(xs)
-        if k >= n: return
-        if k == 0:
-            for v in xs: self.add([-v])
-            return
-        s = [[self.new() for _ in range(k)] for _ in range(n - 1)]
-        self.add([-xs[0], s[0][0]])
-        for j in range(1, k): self.add([-s[0][j]])
-        for i in range(1, n - 1):
-            self.add([-xs[i], s[i][0]])
-            self.add([-s[i-1][0], s[i][0]])
-            for j in range(1, k):
-                self.add([-xs[i], -s[i-1][j-1], s[i][j]])
-                self.add([-s[i-1][j], s[i][j]])
-            self.add([-xs[i], -s[i-1][k-1]])
-        self.add([-xs[n-1], -s[n-2][k-1]])
-
 def encode_chi5_ddt_witness(cnf, dx, dy):
     """Exact W=inf chi_5 DDT compatibility using 5 witness bits x[0..4]:
        dy[i] = dx[i] ^ dx[i+2] ^ (dx[i+1]&dx[i+2]) ^ (dx[i+1]&x[i+2]) ^ (dx[i+2]&x[i+1])."""
@@ -95,15 +56,13 @@ def encode_chi5_ddt_witness(cnf, dx, dy):
     for i in range(5):
         d0, d1, d2 = dx[i], dx[(i+1)%5], dx[(i+2)%5]
         x1, x2 = x[(i+1)%5], x[(i+2)%5]
-        t1 = cnf.and2(d1, d2); t2 = cnf.and2(d1, x2); t3 = cnf.and2(d2, x1)
-        out = cnf.xor_list([d0, d2, t1, t2, t3])
-        # Constrain out == dy[i]
-        cnf.add([-out, dy[i]]); cnf.add([out, -dy[i]])
+        out = cnf.xor_list([d0, d2, cnf.and2(d1, d2), cnf.and2(d1, x2), cnf.and2(d2, x1)])
+        cnf.eq_vec([out], [dy[i]])
 
 def encode_linear_layer(cnf, A):
     C = [[cnf.xor_list([A[x][y][z] for y in range(5)]) for z in range(64)] for x in range(5)]
     D = [[cnf.xor2(C[(x-1)%5][z], C[(x+1)%5][(z-1)%64]) for z in range(64)] for x in range(5)]
-    B = [[[0]*64 for _ in range(5)] for _ in range(5)]
+    B = [[[cnf.F]*64 for _ in range(5)] for _ in range(5)]
     for x in range(5):
         for y in range(5):
             bx, by = y, (2*x + 3*y) % 5; r = RHO[x][y]
@@ -112,11 +71,10 @@ def encode_linear_layer(cnf, A):
 
 def audit_3r_w_inf(max_hw, solver=None, drat_out=None, drat_trim=None, tlim=120):
     cnf = CNF()
-    # ΔB_4 (1600 vars) -> chi_3 -> ΔA_4 -> L -> ΔB_5 -> chi_4 -> ΔA_5 -> L -> ΔB_6[row0] in VALID_ROW0_DIG0!
     B4 = [[[cnf.new() for _ in range(64)] for _ in range(5)] for _ in range(5)]
     A4 = [[[cnf.new() for _ in range(64)] for _ in range(5)] for _ in range(5)]
     flat_b4 = [B4[x][y][z] for x in range(5) for y in range(5) for z in range(64)]
-    cnf.add(flat_b4) # nonzero ΔB_4
+    cnf.add(flat_b4)  # nonzero ΔB_4
     cnf.at_most_k(flat_b4, max_hw)
     for y in range(5):
         for z in range(64):
@@ -127,33 +85,13 @@ def audit_3r_w_inf(max_hw, solver=None, drat_out=None, drat_trim=None, tlim=120)
         for z in range(64):
             encode_chi5_ddt_witness(cnf, [B5[x][y][z] for x in range(5)], [A5[x][y][z] for x in range(5)])
     B6 = encode_linear_layer(cnf, A5)
-    # Row 0 of B6 must be in VALID_ROW0_DIG0 (10/32 patterns): forbid the 22 invalid 5-bit patterns!
     for z in range(64):
         row = [B6[x][0][z] for x in range(5)]
         for pat in range(32):
             if pat not in VALID_ROW0_DIG0:
                 cnf.add([(-row[x] if ((pat >> x) & 1) else row[x]) for x in range(5)])
-
-    sol = find_bin(solver, ["kissat", "cadical"])
-    if not sol: raise FileNotFoundError("SAT solver not found; pass --solver PATH")
-    with tempfile.NamedTemporaryFile("w", suffix=".cnf", delete=False) as f:
-        fn = f.name
-        f.write(f"p cnf {cnf.nv} {len(cnf.cl)}\n")
-        for c in cnf.cl: f.write(" ".join(map(str, c)) + " 0\n")
-    t0 = time.time()
-    cmd = [sol, f"--time={tlim}", fn] + ([drat_out] if drat_out else [])
-    res = subprocess.run(cmd, capture_output=True, text=True)
-    dt = time.time() - t0
-    status = "SAT" if res.returncode == 10 else ("UNSAT" if res.returncode == 20 else f"RC={res.returncode}")
-    print(f"[AUDIT W=inf] hw(ΔB_4) <= {max_hw} ({cnf.nv} vars, {len(cnf.cl)} cls): {status} in {dt:.2f}s")
-    if status == "UNSAT" and drat_out:
-        dt_bin = find_bin(drat_trim, ["drat-trim"])
-        if dt_bin:
-            vr = subprocess.run([dt_bin, fn, drat_out], capture_output=True, text=True)
-            ver = "s VERIFIED" in vr.stdout
-            print(f"  [drat-trim] {'s VERIFIED!' if ver else 'FAILED!'}")
-    os.unlink(fn)
-    return status
+    return solve_and_certify(cnf, f"AUDIT W=inf hw(ΔB_4) <= {max_hw}",
+                             solver=solver, drat_out=drat_out, drat_trim=drat_trim, tlim=tlim)
 
 def encode_chi5_weight(cnf, dx, dy):
     """Exact chi_5 DDT + differential weight unary bits (weight in {0,2,3,4})."""
@@ -227,25 +165,8 @@ def audit_2col_orbit(spec, max_w=224, solver=None, drat_out=None, drat_trim=None
         wlits.extend(encode_row0_weight(cnf, dxv))
     if max_w >= 0:
         cnf.at_most_k(wlits, max_w - w3)
-    sol = find_bin(solver, ["kissat", "cadical"])
-    if not sol: raise FileNotFoundError("SAT solver not found; pass --solver PATH")
-    with tempfile.NamedTemporaryFile("w", suffix=".cnf", delete=False) as f:
-        fn = f.name
-        f.write(f"p cnf {cnf.nv} {len(cnf.cl)}\n")
-        for c in cnf.cl: f.write(" ".join(map(str, c)) + " 0\n")
-    t0 = time.time()
-    cmd = [sol, f"--time={tlim}", fn] + ([drat_out] if drat_out else [])
-    res = subprocess.run(cmd, capture_output=True, text=True)
-    dt = time.time() - t0
-    status = "SAT" if res.returncode == 10 else ("UNSAT" if res.returncode == 20 else f"RC={res.returncode}")
-    print(f"[AUDIT ORBIT {spec}] W_3={w3}, W_3+W_4+W_5 <= {max_w} ({cnf.nv} vars, {len(cnf.cl)} cls): {status} in {dt:.2f}s")
-    if status == "UNSAT" and drat_out:
-        dt_bin = find_bin(drat_trim, ["drat-trim"])
-        if dt_bin:
-            vr = subprocess.run([dt_bin, fn, drat_out], capture_output=True, text=True)
-            print(f"  [drat-trim] {'s VERIFIED!' if 's VERIFIED' in vr.stdout else 'FAILED!'}")
-    os.unlink(fn)
-    return status
+    return solve_and_certify(cnf, f"AUDIT ORBIT {spec} W_3={w3} W_3+W_4+W_5<={max_w}",
+                             solver=solver, drat_out=drat_out, drat_trim=drat_trim, tlim=tlim)
 
 def get_8bit_ker45_w16_cycle(target_idx):
     """Return canonical 8-bit 4-column RHO-cycle `A4` at index `target_idx` (e.g. 3,5,7,10,15,26,27,28)."""
@@ -297,24 +218,44 @@ def audit_ker45_pullback(cyc_idx, max_hw_a3=128, solver=None, drat_out=None, dra
                 else: cnf.add([-lhs, rhs]); cnf.add([lhs, -rhs])
     flat_a3 = [A3[x][y][z] for x in range(5) for y in range(5) for z in range(64)]
     cnf.at_most_k(flat_a3, max_hw_a3)
-    sol = find_bin(solver, ["kissat", "cadical"])
-    if not sol: raise FileNotFoundError("SAT solver not found; pass --solver PATH")
-    with tempfile.NamedTemporaryFile("w", suffix=".cnf", delete=False) as f:
-        fn = f.name; f.write(f"p cnf {cnf.nv} {len(cnf.cl)}\n")
-        for c in cnf.cl: f.write(" ".join(map(str, c)) + " 0\n")
-    t0 = time.time()
-    cmd = [sol, f"--time={tlim}", fn] + ([drat_out] if drat_out else [])
-    res = subprocess.run(cmd, capture_output=True, text=True)
-    dt = time.time() - t0
-    status = "SAT" if res.returncode == 10 else ("UNSAT" if res.returncode == 20 else f"RC={res.returncode}")
-    print(f"[KER45 PULLBACK cyc8#{cyc_idx}] hw(ΔA_3) <= {max_hw_a3} ({cnf.nv} vars, {len(cnf.cl)} cls): {status} in {dt:.2f}s")
-    if status == "UNSAT" and drat_out:
-        dt_bin = find_bin(drat_trim, ["drat-trim"])
-        if dt_bin:
-            vr = subprocess.run([dt_bin, fn, drat_out], capture_output=True, text=True)
-            print(f"  [drat-trim] {'s VERIFIED!' if 's VERIFIED' in vr.stdout else 'FAILED!'}")
-    os.unlink(fn)
-    return status
+    return solve_and_certify(cnf, f"KER45 PULLBACK cyc8#{cyc_idx} hw(ΔA_3)<={max_hw_a3}",
+                             solver=solver, drat_out=drat_out, drat_trim=drat_trim, tlim=tlim)
+
+def audit_a4_orbit(spec, solver=None, drat_out=None, drat_trim=None, tlim=60):
+    """Certify 2-round W=inf SHA3-256 impossibility from any ΔA_4 in ker(theta_4) bit list `x,y,z;x,y,z;...`."""
+    pts = [tuple(map(int, p.split(","))) for p in spec.split(";")]
+    B4_val = [[0]*5 for _ in range(5)]
+    for x, y, z in pts:
+        B4_val[y][(2*x + 3*y) % 5] ^= (1 << ((z + RHO[x][y]) % 64))
+    cnf = CNF()
+    A5 = [[[cnf.F]*64 for _ in range(5)] for _ in range(5)]
+    for y in range(5):
+        for z in range(64):
+            dx = sum((((B4_val[x][y] >> z) & 1) << x) for x in range(5))
+            if dx == 0: continue
+            dyv = [cnf.new() for _ in range(5)]
+            for x in range(5): A5[x][y][z] = dyv[x]
+            for dy in range(32):
+                if DDT[dx][dy] == 0:
+                    cnf.add([(-dyv[x] if ((dy >> x) & 1) else dyv[x]) for x in range(5)])
+    B5 = encode_linear_layer(cnf, A5)
+    for z in range(64):
+        row = [B5[x][0][z] for x in range(5)]
+        if all(v == cnf.F for v in row): continue
+        for pat in range(32):
+            if pat not in VALID_ROW0_DIG0:
+                lits = []
+                skip = False
+                for x in range(5):
+                    bit = (pat >> x) & 1; v = row[x]
+                    if v == cnf.F:
+                        if bit: skip = True; break
+                    elif v == cnf.T:
+                        if not bit: skip = True; break
+                    else: lits.append(-v if bit else v)
+                if not skip: cnf.add(lits)
+    return solve_and_certify(cnf, f"AUDIT A4 ORBIT ({len(pts)} bits) 2r W=inf",
+                             solver=solver, drat_out=drat_out, drat_trim=drat_trim, tlim=tlim)
 
 def run_census(w=64):
     seen = set(); cycles = []
@@ -362,11 +303,9 @@ def main():
     ap.add_argument("--audit-orbit", default=None, help="2-col 4-bit ker(theta) ΔA_3 orbit x1,y1a,y1b,x2,y2a,y2b,dz")
     ap.add_argument("--max-w", type=int, default=224, help="Max W_3+W_4+W_5 for --audit-orbit (-1 for W=inf)")
     ap.add_argument("--audit-ker45-pullback", type=int, default=None, help="8-bit ker45_w16 cycle index (e.g. 3,5,7,10,15,26,27,28)")
+    ap.add_argument("--audit-a4-orbit", default=None, help="ΔA_4 in ker(theta_4) bit list `x,y,z;x,y,z;...` for 2r W=inf check")
     ap.add_argument("--max-hw", type=int, default=128, help="Max hw(ΔA_3) for --audit-ker45-pullback")
-    ap.add_argument("--solver", default=None)
-    ap.add_argument("--drat-out", default=None)
-    ap.add_argument("--drat-trim", default=None)
-    ap.add_argument("--tlim", type=int, default=120)
+    add_solver_args(ap, default_tlim=120)
     args = ap.parse_args()
     if args.self_test: self_test()
     if args.census: run_census(args.width)
@@ -374,6 +313,8 @@ def main():
     if args.audit_orbit: audit_2col_orbit(args.audit_orbit, args.max_w, args.solver, args.drat_out, args.drat_trim, args.tlim)
     if args.audit_ker45_pullback is not None:
         audit_ker45_pullback(args.audit_ker45_pullback, args.max_hw, args.solver, args.drat_out, args.drat_trim, args.tlim)
+    if args.audit_a4_orbit:
+        audit_a4_orbit(args.audit_a4_orbit, args.solver, args.drat_out, args.drat_trim, args.tlim)
 
 if __name__ == "__main__":
     main()

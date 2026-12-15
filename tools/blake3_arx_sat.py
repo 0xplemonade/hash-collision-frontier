@@ -20,7 +20,9 @@ Verified milestones reproduced by this tool:
   - BLAKE3-r3 `{10,13}` real fixed-IV full collision: W = inf UNSAT [drat-trim 0.01s]
   - BLAKE3-r3 & BLAKE2s-r3 R2_Col-MSB real fixed-IV (`--free-r0`): W(R1+R2) <= 128 UNSAT [drat-trim ~9s]!
 """
-import argparse, math, os, shutil, subprocess, tempfile, time
+import argparse, math, os
+
+from _sat_core import CNF, add_solver_args, solve_and_certify
 
 B3_PERM = [2, 6, 3, 10, 7, 0, 4, 13, 1, 11, 12, 5, 9, 14, 15, 8]
 B2S_SIGMA = [
@@ -61,82 +63,33 @@ def round_sched(cipher, r):
         return idx
     return B2S_SIGMA[r % len(B2S_SIGMA)]
 
-class CNF:
-    def __init__(self): self.nv = 1; self.cl = [[1]]; self.T = 1; self.F = -1
-    def new(self): self.nv += 1; return self.nv
-    def add(self, c): self.cl.append(c)
-    def vec(self, w=32): return [self.new() for _ in range(w)]
-    def zero_vec(self, w=32): return [self.F] * w
-    def xor2(self, a, b):
-        if a == self.F: return b
-        if b == self.F: return a
-        if a == self.T: return -b
-        if b == self.T: return -a
-        if a == b: return self.F
-        if a == -b: return self.T
-        o = self.new(); self.cl.extend([[-o,a,b],[-o,-a,-b],[o,-a,b],[o,a,-b]]); return o
-    def xor_vec(self, A, B): return [self.xor2(a, b) for a, b in zip(A, B)]
-    def ror_vec(self, A, r): return A[r:] + A[:r]
-    def eq_vec(self, A, B):
-        for a, b in zip(A, B):
-            if a == b: continue
-            if a == self.F: self.add([-b])
-            elif b == self.F: self.add([-a])
-            else: self.add([-a, b]); self.add([a, -b])
-    def add_xdp(self, A, B, collect_w=True):
-        """Exact Lipmaa-Moriai xdp^+ modular addition differential (A, B -> C) + weight bits."""
-        w = len(A)
-        if all(x == self.F for x in A): return B, []
-        if all(x == self.F for x in B): return A, []
-        C = self.vec(w)
-        # Bit 0: A[0] ^ B[0] == C[0]
-        x0 = self.xor2(A[0], B[0])
-        self.add([-x0, C[0]]); self.add([x0, -C[0]])
-        wvars = []
-        for i in range(1, w):
-            # eq_{i-1} = (A[i-1] == B[i-1] == C[i-1]): if true, then A[i]^B[i]^C[i] == A[i-1]!
-            # Else (not all equal), bit i is free and incurs 1 weight bit!
-            a0, b0, c0 = A[i-1], B[i-1], C[i-1]
-            a1, b1, c1 = A[i], B[i], C[i]
-            # 8 impossible triples when a0==b0==c0: forbid (a0=0,b0=0,c0=0, a1^b1^c1=1) & (a0=1,b0=1,c0=1, a1^b1^c1=0)
-            for s1 in (0, 1):
-                for s2 in (0, 1):
-                    for s3 in (0, 1):
-                        par = s1 ^ s2 ^ s3
-                        if par == 1:
-                            self.add([a0, b0, c0, (-a1 if s1 else a1), (-b1 if s2 else b1), (-c1 if s3 else c1)])
-                        else:
-                            self.add([-a0, -b0, -c0, (-a1 if s1 else a1), (-b1 if s2 else b1), (-c1 if s3 else c1)])
-            if collect_w:
-                wi = self.new()
-                # wi = 1 iff NOT (a0 == b0 == c0)  <->  wi >= (a0 ^ b0) or (b0 ^ c0)
-                self.add([wi, -a0, b0]); self.add([wi, a0, -b0])
-                self.add([wi, -b0, c0]); self.add([wi, b0, -c0])
-                self.add([-wi, a0, b0, c0]); self.add([-wi, -a0, -b0, -c0])
-                wvars.append(wi)
-        return C, wvars
-    def at_most_k(self, xs, k):
-        n = len(xs)
-        if k < 0 or k >= n: return
-        if k == 0:
-            for v in xs: self.add([-v])
-            return
-        s = [[self.new() for _ in range(k)] for _ in range(n - 1)]
-        self.add([-xs[0], s[0][0]])
-        for j in range(1, k): self.add([-s[0][j]])
-        for i in range(1, n - 1):
-            self.add([-xs[i], s[i][0]]); self.add([-s[i-1][0], s[i][0]])
-            for j in range(1, k):
-                self.add([-xs[i], -s[i-1][j-1], s[i][j]])
-                self.add([-s[i-1][j], s[i][j]])
-            self.add([-xs[i], -s[i-1][k-1]])
-        self.add([-xs[n-1], -s[n-2][k-1]])
-
-def find_bin(explicit, names):
-    cands = ([explicit] if explicit else []) + [shutil.which(n) for n in names] + [f"/home/devon/arx-sat-bin/{n}" for n in names]
-    for c in cands:
-        if c and os.path.isfile(c) and os.access(c, os.X_OK): return c
-    return None
+def add_xdp(cnf, A, B, collect_w=True):
+    """Exact Lipmaa-Moriai xdp^+ modular addition differential (A, B -> C) + weight bits."""
+    w = len(A)
+    if all(x == cnf.F for x in A): return B, []
+    if all(x == cnf.F for x in B): return A, []
+    C = cnf.vec(w)
+    x0 = cnf.xor2(A[0], B[0])
+    cnf.add([-x0, C[0]]); cnf.add([x0, -C[0]])
+    wvars = []
+    for i in range(1, w):
+        a0, b0, c0 = A[i-1], B[i-1], C[i-1]
+        a1, b1, c1 = A[i], B[i], C[i]
+        for s1 in (0, 1):
+            for s2 in (0, 1):
+                for s3 in (0, 1):
+                    par = s1 ^ s2 ^ s3
+                    if par == 1:
+                        cnf.add([a0, b0, c0, (-a1 if s1 else a1), (-b1 if s2 else b1), (-c1 if s3 else c1)])
+                    else:
+                        cnf.add([-a0, -b0, -c0, (-a1 if s1 else a1), (-b1 if s2 else b1), (-c1 if s3 else c1)])
+        if collect_w:
+            wi = cnf.new()
+            cnf.add([wi, -a0, b0]); cnf.add([wi, a0, -b0])
+            cnf.add([wi, -b0, c0]); cnf.add([wi, b0, -c0])
+            cnf.add([-wi, a0, b0, c0]); cnf.add([-wi, -a0, -b0, -c0])
+            wvars.append(wi)
+    return C, wvars
 
 def run_sat(cipher, hr, iv_mode, target, active_words, msb_only, free_r0, max_w,
             solver=None, drat_out=None, drat_trim=None, tlim=120):
@@ -151,7 +104,7 @@ def run_sat(cipher, hr, iv_mode, target, active_words, msb_only, free_r0, max_w,
             v = cnf.new(); nz_lits.append(v); M.append([cnf.F]*31 + [v])
         else:
             vec = cnf.vec(); nz_lits.extend(vec); M.append(vec)
-    cnf.add(nz_lits) # nonzero message difference
+    cnf.add(nz_lits)  # nonzero message difference
 
     all_w = []
     for h in range(hr):
@@ -161,42 +114,26 @@ def run_sat(cipher, hr, iv_mode, target, active_words, msb_only, free_r0, max_w,
         cw = (not free_r0) or (h >= 2)
         for a, b, c, d, mi, mj in groups:
             mx, my = M[sch[mi]], M[sch[mj]]
-            t, w1 = cnf.add_xdp(st[a], st[b], cw); all_w.extend(w1)
-            st[a], w2 = cnf.add_xdp(t, mx, cw); all_w.extend(w2)
+            t, w1 = add_xdp(cnf, st[a], st[b], cw); all_w.extend(w1)
+            st[a], w2 = add_xdp(cnf, t, mx, cw); all_w.extend(w2)
             st[d] = cnf.ror_vec(cnf.xor_vec(st[d], st[a]), B3_ROTS[0])
-            st[c], w3 = cnf.add_xdp(st[c], st[d], cw); all_w.extend(w3)
+            st[c], w3 = add_xdp(cnf, st[c], st[d], cw); all_w.extend(w3)
             st[b] = cnf.ror_vec(cnf.xor_vec(st[b], st[c]), B3_ROTS[1])
-            t2, w4 = cnf.add_xdp(st[a], st[b], cw); all_w.extend(w4)
-            st[a], w5 = cnf.add_xdp(t2, my, cw); all_w.extend(w5)
+            t2, w4 = add_xdp(cnf, st[a], st[b], cw); all_w.extend(w4)
+            st[a], w5 = add_xdp(cnf, t2, my, cw); all_w.extend(w5)
             st[d] = cnf.ror_vec(cnf.xor_vec(st[d], st[a]), B3_ROTS[2])
-            st[c], w6 = cnf.add_xdp(st[c], st[d], cw); all_w.extend(w6)
+            st[c], w6 = add_xdp(cnf, st[c], st[d], cw); all_w.extend(w6)
             st[b] = cnf.ror_vec(cnf.xor_vec(st[b], st[c]), B3_ROTS[3])
 
     if target == "full":
         for i in range(16): cnf.eq_vec(st[i], cnf.zero_vec())
-    else: # 256-bit folded output v[i] ^ v[i+8] == 0
+    else:  # 256-bit folded output v[i] ^ v[i+8] == 0
         for i in range(8): cnf.eq_vec(st[i], st[i+8])
 
     if max_w >= 0: cnf.at_most_k(all_w, max_w)
-    sol = find_bin(solver, ["kissat", "cadical"])
-    if not sol: raise FileNotFoundError("SAT solver not found; pass --solver PATH")
-    with tempfile.NamedTemporaryFile("w", suffix=".cnf", delete=False) as f:
-        fn = f.name; f.write(f"p cnf {cnf.nv} {len(cnf.cl)}\n")
-        for c in cnf.cl: f.write(" ".join(map(str, c)) + " 0\n")
-    t0 = time.time()
-    cmd = [sol, f"--time={tlim}", fn] + ([drat_out] if drat_out else [])
-    res = subprocess.run(cmd, capture_output=True, text=True)
-    dt = time.time() - t0
-    status = "SAT" if res.returncode == 10 else ("UNSAT" if res.returncode == 20 else f"RC={res.returncode}")
     wtag = "W=inf" if max_w < 0 else f"W<={max_w}"
-    print(f"[{cipher.upper()} HR={hr} iv={iv_mode} tgt={target} {wtag}] {status} in {dt:.2f}s ({cnf.nv} vars, {len(cnf.cl)} cls)")
-    if status == "UNSAT" and drat_out:
-        dt_bin = find_bin(drat_trim, ["drat-trim"])
-        if dt_bin:
-            vr = subprocess.run([dt_bin, fn, drat_out], capture_output=True, text=True)
-            print(f"  [drat-trim] {'s VERIFIED!' if 's VERIFIED' in vr.stdout else 'FAILED!'}")
-    os.unlink(fn)
-    return status
+    return solve_and_certify(cnf, f"{cipher.upper()} HR={hr} iv={iv_mode} tgt={target} {wtag}",
+                             solver=solver, drat_out=drat_out, drat_trim=drat_trim, tlim=tlim)
 
 def self_test():
     # 1. Official BLAKE3(""), RFC 7693 BLAKE2s(""), & RFC 7693 BLAKE2b("") KAT checks!
@@ -245,83 +182,62 @@ def self_test():
                 else: assert ok and cnt[c] == (256 >> w)
     print("[SELF-TEST PASS] Official BLAKE3('') + RFC 7693 BLAKE2b('') KATs + 4,096/4,096 exact Lipmaa-Moriai xdp^+ verified!")
 
-def run_concrete_g_audit(mode, delta, max_hw, solver=None, drat_out=None, drat_trim=None, tlim=60):
-    """Exact bit-level concrete-pair SAT & drat-trim certifier for BLAKE3 G-function barriers:
-      - mode='g-fold-floor': tests whether G(a,b,c,d,mx,my) vs G(a,b,c,d,mx+delta,my) can have
-        folded XOR weight hw((a'^c')^(a^c)) + hw((b'^d')^(b^d)) <= max_hw!
-        (Proves MSB delta=0x80000000 has exact floor hw=4 [hw<=3 drat-trim UNSAT], vs non-MSB +1 hw=0 SAT!)
-      - mode='double-zero-c3c7': tests whether G(a,b,c,d,mx,my) vs G(a,b,c,d,mx+delta,my) admits
-        simultaneous Δa = Δb = 0 (Δc3 = Δc7 = 0 in R1_Col G_3)!
-        (Proves d=1 SAT vs d in {2,4,8,16,32} ALL drat-trim UNSAT!)"""
+def _g_cnf(cnf, aa, bb, cc, dd, x, y):
+    aa = cnf.add_mod(cnf.add_mod(aa, bb), x); dd = cnf.ror_vec(cnf.xor_vec(dd, aa), 16)
+    cc = cnf.add_mod(cc, dd);                 bb = cnf.ror_vec(cnf.xor_vec(bb, cc), 12)
+    aa = cnf.add_mod(cnf.add_mod(aa, bb), y); dd = cnf.ror_vec(cnf.xor_vec(dd, aa), 8)
+    cc = cnf.add_mod(cc, dd);                 bb = cnf.ror_vec(cnf.xor_vec(bb, cc), 7)
+    return aa, bb, cc, dd
+
+def run_concrete_g_audit(mode, delta, max_hw, dc3=-0x00100001, dc11=0x00100001,
+                         solver=None, drat_out=None, drat_trim=None, tlim=60):
+    """Exact bit-level concrete-pair SAT & drat-trim certifier for BLAKE3 single-G & joint G5xG7 barriers:
+      - `g-fold-floor`: single-G folded XOR weight <= max_hw under mx -> mx + delta
+      - `double-zero-c3c7` / `double-zero-c3c11` / `double-zero-c7c15`: exact 2-word zeroing on G_3
+      - `g-out-floor`: single-G full 128-bit output Hamming weight <= max_hw
+      - `g5g7-2r-floor`: joint R1_Diag G_5(c1,c6,c11,c12; m12,m5) x G_7(c3,c4,c9,c14; m15,m8) folded
+        2.0r floor with Δc11=dc11, Δc3=dc3, Δm5=-delta (for Δc7=Δc15=0 channel; certifies 47v63B hw=0 UNSAT!)."""
     cnf = CNF()
+    if mode == "g5g7-2r-floor":
+        c1,c6,c11,c12,m12,m5 = [cnf.vec(32) for _ in range(6)]
+        c3,c4,c9,c14,m15,m8  = [cnf.vec(32) for _ in range(6)]
+        g5_a = _g_cnf(cnf, c1, c6, c11, c12, m12, m5)
+        g5_b = _g_cnf(cnf, c1, c6, cnf.add_const(c11, dc11 & 0xFFFFFFFF), c12, m12, cnf.add_const(m5, (-delta) & 0xFFFFFFFF))
+        g7_a = _g_cnf(cnf, c3, c4, c9, c14, m15, m8)
+        g7_b = _g_cnf(cnf, cnf.add_const(c3, dc3 & 0xFFFFFFFF), c4, c9, c14, m15, m8)
+        # Folded 2.0r output diffs from G_5 (words 1,6,11,12 -> folds 1^9, 6^14, 3^11, 4^12) & G_7 (words 3,4,9,14)!
+        # Exact shared folds: (a5^c7)=1^9, (b5^d7)=6^14, (a7^c5)=3^11, (b7^d5)=4^12 -> all 4 output words {1,3,4,6}!
+        folds = []
+        for x1, x2, y1, y2 in [
+            (g5_a[0], g7_a[2], g5_b[0], g7_b[2]),  # out[1] = v1 ^ v9
+            (g7_a[0], g5_a[2], g7_b[0], g5_b[2]),  # out[3] = v3 ^ v11
+            (g7_a[1], g5_a[3], g7_b[1], g5_b[3]),  # out[4] = v4 ^ v12
+            (g5_a[1], g7_a[3], g5_b[1], g7_b[3]),  # out[6] = v6 ^ v14
+        ]:
+            folds.extend(cnf.xor_vec(cnf.xor_vec(x1, x2), cnf.xor_vec(y1, y2)))
+        cnf.at_most_k(folds, max_hw)
+        return solve_and_certify(cnf, f"BLAKE3 g5g7-2r-floor d={delta} dc3={dc3:#x} dc11={dc11:#x} hw<={max_hw}",
+                                 solver=solver, drat_out=drat_out, drat_trim=drat_trim, tlim=tlim)
+
     a, b, c, d, mx, my = [cnf.vec(32) for _ in range(6)]
-    const_w = lambda v: [cnf.T if ((v >> i) & 1) else cnf.F for i in range(32)]
-    def and2(u, v):
-        if u == cnf.F or v == cnf.F: return cnf.F
-        if u == cnf.T: return v
-        if v == cnf.T: return u
-        if u == v: return u
-        if u == -v: return cnf.F
-        o = cnf.new(); cnf.cl.extend([[-o, u], [-o, v], [o, -u, -v]]); return o
-    def add_w(A, B):
-        S, cy = [], cnf.F
-        for i in range(32):
-            x = cnf.xor2(A[i], B[i]); S.append(cnf.xor2(x, cy))
-            if i < 31: cy = -and2(-and2(A[i], B[i]), -and2(cy, x))
-        return S
-    def ror_w(A, r): return A[r:] + A[:r]
-    def g_cnf(aa, bb, cc, dd, x, y):
-        aa = add_w(add_w(aa, bb), x); dd = ror_w([cnf.xor2(dd[i], aa[i]) for i in range(32)], 16)
-        cc = add_w(cc, dd);           bb = ror_w([cnf.xor2(bb[i], cc[i]) for i in range(32)], 12)
-        aa = add_w(add_w(aa, bb), y); dd = ror_w([cnf.xor2(dd[i], aa[i]) for i in range(32)], 8)
-        cc = add_w(cc, dd);           bb = ror_w([cnf.xor2(bb[i], cc[i]) for i in range(32)], 7)
-        return aa, bb, cc, dd
-    o1 = g_cnf(a, b, c, d, mx, my)
-    o2 = g_cnf(a, b, c, d, add_w(mx, const_w(delta & 0xFFFFFFFF)), my)
+    o1 = _g_cnf(cnf, a, b, c, d, mx, my)
+    o2 = _g_cnf(cnf, a, b, c, d, cnf.add_const(mx, delta & 0xFFFFFFFF), my)
     if mode == "g-fold-floor":
-        f1 = [cnf.xor2(cnf.xor2(o1[0][i], o1[2][i]), cnf.xor2(o2[0][i], o2[2][i])) for i in range(32)]
-        f2 = [cnf.xor2(cnf.xor2(o1[1][i], o1[3][i]), cnf.xor2(o2[1][i], o2[3][i])) for i in range(32)]
-        cnf.at_most_k([l for l in (f1 + f2) if l != cnf.F], max_hw)
+        f1 = cnf.xor_vec(cnf.xor_vec(o1[0], o1[2]), cnf.xor_vec(o2[0], o2[2]))
+        f2 = cnf.xor_vec(cnf.xor_vec(o1[1], o1[3]), cnf.xor_vec(o2[1], o2[3]))
+        cnf.at_most_k(f1 + f2, max_hw)
     elif mode == "double-zero-c3c7":
-        for i in range(32):
-            cnf.cl.extend([[-o1[0][i], o2[0][i]], [o1[0][i], -o2[0][i]]])
-            cnf.cl.extend([[-o1[1][i], o2[1][i]], [o1[1][i], -o2[1][i]]])
+        cnf.eq_vec(o1[0], o2[0]); cnf.eq_vec(o1[1], o2[1])
     elif mode == "double-zero-c3c11":
-        for i in range(32):
-            cnf.cl.extend([[-o1[0][i], o2[0][i]], [o1[0][i], -o2[0][i]]])
-            cnf.cl.extend([[-o1[2][i], o2[2][i]], [o1[2][i], -o2[2][i]]])
-        if max_hw < 64:
-            db = [cnf.xor2(o1[1][i], o2[1][i]) for i in range(32)]
-            dd = [cnf.xor2(o1[3][i], o2[3][i]) for i in range(32)]
-            cnf.at_most_k([l for l in (db + dd) if l != cnf.F], max_hw)
+        cnf.eq_vec(o1[0], o2[0]); cnf.eq_vec(o1[2], o2[2])
+        if max_hw < 64: cnf.at_most_k(cnf.xor_vec(o1[1], o2[1]) + cnf.xor_vec(o1[3], o2[3]), max_hw)
     elif mode == "double-zero-c7c15":
-        for i in range(32):
-            cnf.cl.extend([[-o1[1][i], o2[1][i]], [o1[1][i], -o2[1][i]]])
-            cnf.cl.extend([[-o1[3][i], o2[3][i]], [o1[3][i], -o2[3][i]]])
-        if max_hw < 64:
-            da = [cnf.xor2(o1[0][i], o2[0][i]) for i in range(32)]
-            dc = [cnf.xor2(o1[2][i], o2[2][i]) for i in range(32)]
-            cnf.at_most_k([l for l in (da + dc) if l != cnf.F], max_hw)
+        cnf.eq_vec(o1[1], o2[1]); cnf.eq_vec(o1[3], o2[3])
+        if max_hw < 64: cnf.at_most_k(cnf.xor_vec(o1[0], o2[0]) + cnf.xor_vec(o1[2], o2[2]), max_hw)
     elif mode == "g-out-floor":
-        diffs = [cnf.xor2(o1[j][i], o2[j][i]) for j in range(4) for i in range(32)]
-        cnf.at_most_k([l for l in diffs if l != cnf.F], max_hw)
-    sb = find_bin(solver, ["kissat", "cadical"])
-    if not sb: raise SystemExit("Need kissat or cadical in PATH")
-    with tempfile.NamedTemporaryFile("w", suffix=".cnf", delete=False) as tf:
-        fn = tf.name; tf.write(f"p cnf {cnf.nv} {len(cnf.cl)}\n")
-        for cl in cnf.cl: tf.write(" ".join(map(str, cl)) + " 0\n")
-    cmd = [sb, "-q", f"--time={tlim}", fn] if "kissat" in os.path.basename(sb) else [sb, fn]
-    if drat_out: cmd.append(drat_out)
-    t0 = time.time(); res = subprocess.run(cmd, capture_output=True, text=True); dt = time.time() - t0
-    status = "SAT" if res.returncode == 10 else ("UNSAT" if res.returncode == 20 else f"RC={res.returncode}")
-    print(f"[BLAKE3 {mode} delta=0x{delta:08x} hw<={max_hw}] {status} in {dt:.2f}s ({cnf.nv} vars, {len(cnf.cl)} cls)")
-    if status == "UNSAT" and drat_out:
-        dt_bin = find_bin(drat_trim, ["drat-trim"])
-        if dt_bin:
-            vr = subprocess.run([dt_bin, fn, drat_out], capture_output=True, text=True)
-            print(f"  [drat-trim] {'s VERIFIED!' if 's VERIFIED' in vr.stdout else 'FAILED!'}")
-    os.unlink(fn)
-    return status
+        cnf.at_most_k([l for j in range(4) for l in cnf.xor_vec(o1[j], o2[j])], max_hw)
+    return solve_and_certify(cnf, f"BLAKE3 {mode} delta=0x{delta:08x} hw<={max_hw}",
+                             solver=solver, drat_out=drat_out, drat_trim=drat_trim, tlim=tlim)
 
 def main():
     ap = argparse.ArgumentParser(description="Exact Lipmaa-Moriai xdp^+ & Concrete-Pair G-Barrier SAT Solver + drat-trim Certifier for BLAKE3 & BLAKE2s")
@@ -334,18 +250,17 @@ def main():
     ap.add_argument("--msb-only", action="store_true")
     ap.add_argument("--free-r0", action="store_true")
     ap.add_argument("--max-w", type=int, default=None, help="Weight cap (-1 for W=inf)")
-    ap.add_argument("--g-audit", choices=["g-fold-floor", "double-zero-c3c7", "double-zero-c3c11", "double-zero-c7c15", "g-out-floor"], default=None,
-                    help="Exact concrete-pair single-G barrier audit (drat-trim certifiable!)")
-    ap.add_argument("--delta", default="0x80000000", help="Modular Δmx for --g-audit (e.g. 0x80000000 or 1 or 2)")
-    ap.add_argument("--max-hw", type=int, default=3, help="Folded Hamming-weight cap for --g-audit g-fold-floor")
-    ap.add_argument("--solver", default=None)
-    ap.add_argument("--drat-out", default=None)
-    ap.add_argument("--drat-trim", default=None)
-    ap.add_argument("--tlim", type=int, default=120)
+    ap.add_argument("--g-audit", choices=["g-fold-floor", "double-zero-c3c7", "double-zero-c3c11", "double-zero-c7c15", "g-out-floor", "g5g7-2r-floor"],
+                    default=None, help="Exact concrete-pair single-G or joint G5xG7 barrier audit (drat-trim certifiable!)")
+    ap.add_argument("--delta", default="0x80000000", help="Modular Δmx (or Δlen for g5g7-2r-floor, e.g. 16)")
+    ap.add_argument("--dc3", default="-0x00100001", help="Modular Δc3 for g5g7-2r-floor (default: -0x00100001)")
+    ap.add_argument("--dc11", default="0x00100001", help="Modular Δc11 for g5g7-2r-floor (default: +0x00100001)")
+    ap.add_argument("--max-hw", type=int, default=3, help="Hamming-weight cap for --g-audit")
+    add_solver_args(ap, default_tlim=120)
     args = ap.parse_args()
     if args.self_test: self_test()
     if args.g_audit:
-        run_concrete_g_audit(args.g_audit, int(args.delta, 0), args.max_hw,
+        run_concrete_g_audit(args.g_audit, int(args.delta, 0), args.max_hw, int(args.dc3, 0), int(args.dc11, 0),
                              args.solver, args.drat_out, args.drat_trim, args.tlim)
     if args.max_w is not None:
         aw = set(map(int, args.active_words.split(","))) if args.active_words else None

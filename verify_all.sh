@@ -11,6 +11,7 @@ if [[ -z "$LEAN" ]]; then
 fi
 
 echo "=== 1. Verifying Lean 4 proofs (5 target-aligned modules, zero sorry, zero native_decide) ==="
+TOT_THM=0
 for f in "$ROOT"/proofs/*.lean; do
   name="$(basename "$f")"
   if grep -qE '^\s*(sorry|admit)\b|by\s+(sorry|admit|native_decide)\b' "$f"; then
@@ -25,12 +26,16 @@ for f in "$ROOT"/proofs/*.lean; do
     exit 1
   fi
   nthm="$(echo "$out" | grep -cE 'depends on axioms:|does not depend on any axioms' || true)"
+  TOT_THM=$((TOT_THM + nthm))
   echo "OK ($nthm checked theorems)"
 done
+echo "  TOTAL: $TOT_THM checked Lean 4 theorems (0 sorry, 0 native_decide)"
 
 echo "=== 2. Running tool KAT, truth-table, & solver self-tests ==="
+python3 "$ROOT/tools/_sat_core.py"
 python3 "$ROOT/tools/blake3_arx_sat.py" --self-test
 python3 "$ROOT/tools/sha2_naf_schedule_sat.py" --self-test
+python3 "$ROOT/tools/sha2_tail_auditor.py" --self-test
 python3 "$ROOT/tools/sha2_domino_solver.py" --self-test
 python3 "$ROOT/tools/sha3_w_inf_auditor.py" --self-test
 python3 "$ROOT/tools/sha3_bilinear_connector.py" --self-test
@@ -71,9 +76,11 @@ if [[ "$WITH_SAT" -eq 1 ]]; then
   python3 "$ROOT/tools/blake3_arx_sat.py" --cipher blake3 --half-rounds 5 --iv fixed --target full --active-words 10,13 --msb-only --max-w -1 --drat-out /tmp/v_b3.drat
   python3 "$ROOT/tools/blake3_arx_sat.py" --g-audit g-fold-floor --delta 0x80000000 --max-hw 3 --drat-out /tmp/v_b3_g.drat
   python3 "$ROOT/tools/sha2_naf_schedule_sat.py" --arch sha256 --rounds 39 --quiet-start 16 --quiet-len 13 --max-naf 2 --drat-out /tmp/v_s256.drat
+  python3 "$ROOT/tools/sha2_tail_auditor.py" --verify-preset k31-naf5 --check-t10-17
   python3 "$ROOT/tools/sha3_w_inf_auditor.py" --audit-hw 1 --drat-out /tmp/v_s3.drat
+  python3 "$ROOT/tools/sha3_w_inf_auditor.py" --audit-a4-orbit "0,0,0;0,1,0" --drat-out /tmp/v_s3_a4.drat
   python3 "$ROOT/tools/sha3_bilinear_connector.py" --profile sha3-256 --mode 3r --max-ddt2 42 --verify-live 64
-  rm -f /tmp/v_b3.drat /tmp/v_b3_g.drat /tmp/v_s256.drat /tmp/v_s3.drat
+  rm -f /tmp/v_b3.drat /tmp/v_b3_g.drat /tmp/v_s256.drat /tmp/v_s3.drat /tmp/v_s3_a4.drat
 fi
 
 echo "ALL CHECKS PASSED!"

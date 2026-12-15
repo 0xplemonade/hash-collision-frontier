@@ -24,7 +24,9 @@ Usage:
   python3 tools/sha2_naf_schedule_sat.py --gf2-phase-transition
   python3 tools/sha2_naf_schedule_sat.py --arch sha256 --rounds 40 --quiet-start 19 --quiet-len 12 --require-last-nz --max-naf 3 --drat-out /tmp/r40.drat
 """
-import argparse, hashlib, math, os, shutil, subprocess, tempfile, time
+import argparse, hashlib, math
+
+from _sat_core import CNF, add_solver_args, read_vec, solve_and_certify
 
 def _primes(n):
     ps = []; x = 2
@@ -105,67 +107,10 @@ def min_naf_weight(delta, w):
         dp = ndp
     return min(dp.values())
 
-class CNF:
-    def __init__(self): self.nv = 0; self.cl = []
-    def new(self): self.nv += 1; return self.nv
-    def add(self, c): self.cl.append(c)
-    def vec(self, w): return [self.new() for _ in range(w)]
-    def xor2(self, a, b):
-        o = self.new(); self.cl.extend([[-o,a,b],[-o,-a,-b],[o,-a,b],[o,a,-b]]); return o
-    def xor3(self, a, b, c): return self.xor2(self.xor2(a, b), c)
-    def maj3(self, a, b, c):
-        o = self.new()
-        self.cl.extend([[-o,a,b],[-o,a,c],[-o,b,c],[o,-a,-b],[o,-a,-c],[o,-b,-c]])
-        return o
-    def and2(self, a, b):
-        o = self.new(); self.cl.extend([[-o,a],[-o,b],[o,-a,-b]]); return o
-    def add_mod(self, X, Y):
-        w = len(X); S = [0]*w; c = 0
-        for i in range(w):
-            if i == 0:
-                S[0] = self.xor2(X[0], Y[0]); c = self.and2(X[0], Y[0])
-            else:
-                S[i] = self.xor3(X[i], Y[i], c)
-                if i + 1 < w: c = self.maj3(X[i], Y[i], c)
-        return S
-    def eq_vec(self, A, B):
-        for a, b in zip(A, B): self.add([-a, b]); self.add([a, -b])
-    def neq_vec(self, A, B):
-        self.add([self.xor2(a, b) for a, b in zip(A, B)])
-    def sigma_lin(self, X, r1, r2, sh):
-        w = len(X); out = [0]*w
-        for i in range(w):
-            a = X[(i + r1) % w]; b = X[(i + r2) % w]
-            out[i] = self.xor3(a, b, X[i + sh]) if (i + sh < w) else self.xor2(a, b)
-        return out
-    def naf_diff(self, W, Wp):
-        """Encode W' + N == W + P (mod 2^w) with P & N == 0; return signed-bit vars (P + N)."""
-        w = len(W); P = self.vec(w); N = self.vec(w)
-        for p, n in zip(P, N): self.add([-p, -n])
-        self.eq_vec(self.add_mod(Wp, N), self.add_mod(W, P))
-        return P + N
-    def at_most_k(self, xs, k):
-        n = len(xs)
-        if k >= n: return
-        if k == 0:
-            for v in xs: self.add([-v])
-            return
-        s = [[self.new() for _ in range(k)] for _ in range(n - 1)]
-        self.add([-xs[0], s[0][0]])
-        for j in range(1, k): self.add([-s[0][j]])
-        for i in range(1, n - 1):
-            self.add([-xs[i], s[i][0]]); self.add([-s[i-1][0], s[i][0]])
-            for j in range(1, k):
-                self.add([-xs[i], -s[i-1][j-1], s[i][j]])
-                self.add([-s[i-1][j], s[i][j]])
-            self.add([-xs[i], -s[i-1][k-1]])
-        self.add([-xs[n-1], -s[n-2][k-1]])
-
-def find_bin(explicit, names):
-    cands = ([explicit] if explicit else []) + [shutil.which(n) for n in names] + [f"/home/devon/arx-sat-bin/{n}" for n in names]
-    for c in cands:
-        if c and os.path.isfile(c) and os.access(c, os.X_OK): return c
-    return None
+def sigma_lin(cnf, X, r1, r2, sh):
+    w = len(X)
+    return [cnf.xor3(X[(i + r1) % w], X[(i + r2) % w], X[i + sh]) if (i + sh < w)
+            else cnf.xor2(X[(i + r1) % w], X[(i + r2) % w]) for i in range(w)]
 
 def solve_schedule(arch, nr, qs, ql, max_naf, solver=None, drat_out=None, drat_trim=None, tlim=120, require_last_nz=False):
     p = sha2_params(arch); w = p["w"]
@@ -173,48 +118,27 @@ def solve_schedule(arch, nr, qs, ql, max_naf, solver=None, drat_out=None, drat_t
     W = [cnf.vec(w) for _ in range(nr)]
     Wp = [cnf.vec(w) for _ in range(nr)]
     for t in range(16, nr):
-        s1_a = cnf.sigma_lin(W[t-2],  *p["s1"]); s0_a = cnf.sigma_lin(W[t-15],  *p["s0"])
-        s1_b = cnf.sigma_lin(Wp[t-2], *p["s1"]); s0_b = cnf.sigma_lin(Wp[t-15], *p["s0"])
+        s1_a = sigma_lin(cnf, W[t-2],  *p["s1"]); s0_a = sigma_lin(cnf, W[t-15],  *p["s0"])
+        s1_b = sigma_lin(cnf, Wp[t-2], *p["s1"]); s0_b = sigma_lin(cnf, Wp[t-15], *p["s0"])
         cnf.eq_vec(W[t],  cnf.add_mod(cnf.add_mod(s1_a, W[t-7]),  cnf.add_mod(s0_a, W[t-16])))
         cnf.eq_vec(Wp[t], cnf.add_mod(cnf.add_mod(s1_b, Wp[t-7]), cnf.add_mod(s0_b, Wp[t-16])))
-    # Quiet zone W[qs .. qs+ql-1] == W'[qs .. qs+ql-1]
     for t in range(qs, qs + ql): cnf.eq_vec(W[t], Wp[t])
-    # Non-triviality: W[qs+ql] != W'[qs+ql]
     if qs + ql < nr: cnf.neq_vec(W[qs + ql], Wp[qs + ql])
     else: cnf.neq_vec(W[0], Wp[0])
-    # Optional mandatory ΔW[nr-1] != 0 (required to close a 9-step local collision by step nr-1!)
     if require_last_nz: cnf.neq_vec(W[nr - 1], Wp[nr - 1])
-    # NAF bound on expanded tail t in [qs+ql .. nr-1]
     naf_vars = []
     for t in range(qs + ql, nr): naf_vars.extend(cnf.naf_diff(W[t], Wp[t]))
     cnf.at_most_k(naf_vars, max_naf)
-
-    sol = find_bin(solver, ["kissat", "cadical"])
-    if not sol: raise FileNotFoundError("SAT solver not found; pass --solver PATH")
-    with tempfile.NamedTemporaryFile("w", suffix=".cnf", delete=False) as f:
-        fn = f.name; f.write(f"p cnf {cnf.nv} {len(cnf.cl)}\n")
-        for c in cnf.cl: f.write(" ".join(map(str, c)) + " 0\n")
-    t0 = time.time()
-    cmd = [sol, f"--time={tlim}", fn] + ([drat_out] if drat_out else [])
-    res = subprocess.run(cmd, capture_output=True, text=True)
-    dt = time.time() - t0
-    status = "SAT" if res.returncode == 10 else ("UNSAT" if res.returncode == 20 else f"RC={res.returncode}")
     tag = " wLast!=0" if require_last_nz else ""
-    print(f"[{arch.upper()} r={nr} s={qs} q={ql}{tag} NAF_tail<={max_naf}] {status} in {dt:.2f}s ({cnf.nv} vars, {len(cnf.cl)} cls)")
-    if status == "SAT":
-        vals = {int(x) for ln in res.stdout.splitlines() if ln.startswith("v ") for x in ln.split()[1:] if int(x) > 0}
-        def rd(V): return sum((1 << i) for i, v in enumerate(V) if v in vals)
-        Wa = [rd(W[t]) for t in range(nr)]; Wb = [rd(Wp[t]) for t in range(nr)]
+    status, vals, _ = solve_and_certify(
+        cnf, f"{arch.upper()} r={nr} s={qs} q={ql}{tag} NAF_tail<={max_naf}",
+        solver=solver, drat_out=drat_out, drat_trim=drat_trim, tlim=tlim, return_model=True)
+    if status == "SAT" and vals is not None:
+        Wa = [read_vec(W[t], vals) for t in range(nr)]; Wb = [read_vec(Wp[t], vals) for t in range(nr)]
         mask = (1 << w) - 1
         nz = [(t, (Wb[t] - Wa[t]) & mask, min_naf_weight(Wb[t] - Wa[t], w)) for t in range(16, nr) if Wa[t] != Wb[t]]
         print(f"  Concrete verified schedule: {len(nz)}/{nr-16} nonzero expanded words, tail NAF={sum(x[2] for x in nz if x[0] >= qs+ql)}")
         for t, d, nw in nz: print(f"    t={t:2d}: delta=0x{d:0{w//4}x} (NAF={nw})")
-    elif status == "UNSAT" and drat_out:
-        dt_bin = find_bin(drat_trim, ["drat-trim"])
-        if dt_bin:
-            vr = subprocess.run([dt_bin, fn, drat_out], capture_output=True, text=True)
-            print(f"  [drat-trim] {'s VERIFIED!' if 's VERIFIED' in vr.stdout else 'FAILED!'}")
-    os.unlink(fn)
     return status
 
 def gf2_phase_transition_audit(verbose=True):
@@ -383,28 +307,8 @@ def solve_r39_signed_tail(w_start, max_act, solver_bin=None, drat_out=None, drat
             for p, n in W:
                 v = c.new(); c.cl.extend([[-p, v], [-n, v], [-v, p, n]]); w_vars.append(v)
     c.at_most_k(w_vars, max_act)
-    solver = solver_bin or shutil.which("kissat") or shutil.which("cadical")
-    if not solver:
-        raise SystemExit("No SAT solver found in PATH (install kissat or cadical, or pass --solver).")
-    with tempfile.NamedTemporaryFile("w", suffix=".cnf", delete=False) as f:
-        fn = f.name; f.write(f"p cnf {c.nv} {len(c.cl)}\n")
-        for cl in c.cl: f.write(" ".join(map(str, cl)) + " 0\n")
-    cmd = [solver, "-q"]
-    if "kissat" in os.path.basename(solver): cmd.append(f"--time={tlim}")
-    cmd.append(fn)
-    if drat_out: cmd.append(drat_out)
-    t0 = time.time()
-    p = subprocess.run(cmd, capture_output=True, text=True)
-    dt = time.time() - t0
-    status = "SAT" if p.returncode == 10 else ("UNSAT" if p.returncode == 20 else f"RC={p.returncode}")
-    print(f"[SHA256-r39 b=31 signed tail[{w_start}..26] <= {max_act}] {status} in {dt:.2f}s ({c.nv} vars, {len(c.cl)} cls)")
-    if status == "UNSAT" and drat_out:
-        dt_bin = drat_trim or shutil.which("drat-trim")
-        if dt_bin:
-            vr = subprocess.run([dt_bin, fn, drat_out], capture_output=True, text=True)
-            print(f"  [drat-trim] {'s VERIFIED!' if 's VERIFIED' in vr.stdout else 'FAILED!'}")
-    os.unlink(fn)
-    return status
+    return solve_and_certify(c, f"SHA256-r39 b=31 signed tail[{w_start}..26] <= {max_act}",
+                             solver=solver_bin, drat_out=drat_out, drat_trim=drat_trim, tlim=tlim)
 
 def solve_r40_L9_bit(bit_b, solver_bin=None, drat_out=None, drat_trim=None, tlim=60):
     """Concrete-pair 9-step SHA256-r40 tail (Steps 31..39, ΔS[30]==0 -> ΔS[39]==0) coupled to the
@@ -413,27 +317,8 @@ def solve_r40_L9_bit(bit_b, solver_bin=None, drat_out=None, drat_trim=None, tlim
     c = CNF()
     W1 = {t: c.vec(32) for t in range(31, 40)}
     W2 = {t: c.vec(32) for t in range(31, 40)}
-    z0 = c.new(); c.cl.append([-z0])
-    ror_v = lambda v, r: v[r:] + v[:r]
-    def xor3(a, b_, d): return [c.xor2(c.xor2(a[j], b_[j]), d[j]) for j in range(32)]
-    def s1v(x): return xor3(ror_v(x, 17), ror_v(x, 19), x[10:] + [z0]*10)
-    def add_const(x, val):
-        cv = [c.new() for _ in range(32)]
-        for j in range(32): c.cl.append([cv[j] if ((val >> j) & 1) else -cv[j]])
-        return c.add_mod(x, cv)
-    def ch_v(x, y, z):
-        out = c.vec(32)
-        for j in range(32):
-            a, b_, d, o = x[j], y[j], z[j], out[j]
-            c.cl.extend([[-a,-b_,o],[-a,b_,-o],[a,-d,o],[a,d,-o]])
-        return out
-    def maj_v(x, y, z):
-        out = c.vec(32)
-        for j in range(32):
-            a, b_, d, o = x[j], y[j], z[j], out[j]
-            c.cl.extend([[-a,-b_,o],[-a,-d,o],[-b_,-d,o],[a,b_,-o],[a,d,-o],[b_,d,-o]])
-        return out
-    c.eq_vec(W2[31], add_const(W1[31], 1 << bit_b))
+    s1v = lambda x: sigma_lin(c, x, 17, 19, 10)
+    c.eq_vec(W2[31], c.add_const(W1[31], 1 << bit_b))
     for t in (34, 35, 36, 37):
         c.eq_vec(c.add_mod(W2[t], s1v(W1[t-2])), c.add_mod(W1[t], s1v(W2[t-2])))
     c.eq_vec(c.add_mod(c.add_mod(W2[38], s1v(W1[36])), W1[31]), c.add_mod(c.add_mod(W1[38], s1v(W2[36])), W2[31]))
@@ -444,36 +329,13 @@ def solve_r40_L9_bit(bit_b, solver_bin=None, drat_out=None, drat_trim=None, tlim
     for t in range(31, 40):
         kt = K256[t]
         for Vx, Vy, Wt in [(Ax, Ex, W1[t]), (Ay, Ey, W2[t])]:
-            S1e = xor3(ror_v(Vy[t-1],6), ror_v(Vy[t-1],11), ror_v(Vy[t-1],25))
-            CHe = ch_v(Vy[t-1], Vy[t-2], Vy[t-3])
-            T1 = c.add_mod(c.add_mod(Vy[t-4], S1e), c.add_mod(CHe, add_const(Wt, kt)))
-            S0a = xor3(ror_v(Vx[t-1],2), ror_v(Vx[t-1],13), ror_v(Vx[t-1],22))
-            MJa = maj_v(Vx[t-1], Vx[t-2], Vx[t-3])
-            T2 = c.add_mod(S0a, MJa)
-            c.eq_vec(Vx[t], c.add_mod(T1, T2))
-            c.eq_vec(Vy[t], c.add_mod(Vx[t-4], T1))
-    solver = solver_bin or shutil.which("kissat") or shutil.which("cadical")
-    if not solver:
-        raise SystemExit("No SAT solver found in PATH (install kissat or cadical, or pass --solver).")
-    with tempfile.NamedTemporaryFile("w", suffix=".cnf", delete=False) as f:
-        fn = f.name; f.write(f"p cnf {c.nv} {len(c.cl)}\n")
-        for cl in c.cl: f.write(" ".join(map(str, cl)) + " 0\n")
-    cmd = [solver, "-q"]
-    if "kissat" in os.path.basename(solver): cmd.append(f"--time={tlim}")
-    cmd.append(fn)
-    if drat_out: cmd.append(drat_out)
-    t0 = time.time()
-    p = subprocess.run(cmd, capture_output=True, text=True)
-    dt = time.time() - t0
-    status = "SAT" if p.returncode == 10 else ("UNSAT" if p.returncode == 20 else f"RC={p.returncode}")
-    print(f"[SHA256-r40 general L=9 Steps 31..39 dW[31]=+2^{bit_b}] {status} in {dt:.2f}s ({c.nv} vars, {len(c.cl)} cls)")
-    if status == "UNSAT" and drat_out:
-        dt_bin = drat_trim or shutil.which("drat-trim")
-        if dt_bin:
-            vr = subprocess.run([dt_bin, fn, drat_out], capture_output=True, text=True)
-            print(f"  [drat-trim] {'s VERIFIED!' if 's VERIFIED' in vr.stdout else 'FAILED!'}")
-    os.unlink(fn)
-    return status
+            S1e = c.xor3_vec(c.ror_vec(Vy[t-1],6), c.ror_vec(Vy[t-1],11), c.ror_vec(Vy[t-1],25))
+            T1 = c.add_mod(c.add_mod(Vy[t-4], S1e), c.add_mod(c.ch_vec(Vy[t-1], Vy[t-2], Vy[t-3]), c.add_const(Wt, kt)))
+            S0a = c.xor3_vec(c.ror_vec(Vx[t-1],2), c.ror_vec(Vx[t-1],13), c.ror_vec(Vx[t-1],22))
+            T2 = c.add_mod(S0a, c.maj_vec(Vx[t-1], Vx[t-2], Vx[t-3]))
+            c.eq_vec(Vx[t], c.add_mod(T1, T2)); c.eq_vec(Vy[t], c.add_mod(Vx[t-4], T1))
+    return solve_and_certify(c, f"SHA256-r40 general L=9 Steps 31..39 dW[31]=+2^{bit_b}",
+                             solver=solver_bin, drat_out=drat_out, drat_trim=drat_trim, tlim=tlim)
 
 def self_test():
     assert sha2_hash_ref(b"abc", "sha256") == hashlib.sha256(b"abc").digest()
@@ -499,10 +361,7 @@ def main():
     ap.add_argument("--signed-tail-opt", type=int, default=None, help="SHA256-r39 b=31 signed-bit tail start step (e.g. 15 or 16)")
     ap.add_argument("--max-act", type=int, default=None, help="Max active signed bits on [signed-tail-opt..26]")
     ap.add_argument("--r40-L9-bit", type=int, default=None, help="SHA256-r40 general L=9 Steps 31..39 bit position b (dW[31]=+2^b)")
-    ap.add_argument("--solver", default=None)
-    ap.add_argument("--drat-out", default=None)
-    ap.add_argument("--drat-trim", default=None)
-    ap.add_argument("--tlim", type=int, default=120)
+    add_solver_args(ap, default_tlim=120)
     args = ap.parse_args()
     if args.self_test: self_test()
     if args.gf2_phase_transition: gf2_phase_transition_audit(verbose=True)

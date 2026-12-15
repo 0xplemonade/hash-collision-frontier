@@ -263,6 +263,32 @@
       "hw_22": 10,
       "matching_bits_22": 502,
       "lean4_theorem": "HashFrontier.Sha2.sha512_21step_full_and_22step_502bit_nearcol"
+    },
+    "sha256_r39_k31_naf5_tail_record": {
+      "carrier_name": "K_31-NAF5",
+      "delta_e17_hex": "0x00f7b7ff",
+      "e17_hex": "0x00084801",
+      "f17_hex": "0x01000000",
+      "hw_e17_xor_f17": 5,
+      "hw_e16_xor_f16": 2,
+      "row20_multiplicity": 112,
+      "exact_zero_mc_xyz_Y0_Z0": 18014398515152572,
+      "exact_r18_20_log2": -42.0,
+      "exact_r18_25_log2": -56.0,
+      "exact_best_r18_38_log2": -67.771181,
+      "exact_mean_r18_38_log2": -68.610906,
+      "gain_bits_over_36carrier_kp": 6.54617,
+      "gain_bits_mean_over_kp": 8.182995,
+      "steps_10_17_sat_sec": 0.049,
+      "lean4_theorems": [
+        "HashFrontier.Sha2.sha256_r39_k31_naf5_concrete_steps18_38_full_schedule_witness",
+        "HashFrontier.Sha2.sha256_r39_k31_max_zero_a17_concrete_steps18_38_witness"
+      ]
+    },
+    "sha256_r40_L9_top_bit_wall": {
+      "quiet_zone_constraint": "q >= 13 (W[18..30]==0) -> 6 s_1 recurrences on W[31..39]",
+      "unsat_bits_drat_trim": [23, 24, 25, 26, 27, 28, 29, 30, 31],
+      "lean4_theorem": "HashFrontier.Sha2DoubleClaw.sha2_all_width_r40_q13_tail_6_recurrences"
     }
   },
   "lean4_modules": [

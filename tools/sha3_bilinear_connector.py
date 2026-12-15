@@ -23,7 +23,9 @@ Usage:
   python3 tools/sha3_bilinear_connector.py --profile sha3-256 --export-h /tmp/subspace.h
   python3 tools/sha3_bilinear_connector.py --target "2,0,0;2,4,0;3,0,34;3,3,34;4,3,47;4,4,47" --verify-live 2048
 """
-import argparse, hashlib, math, os, random, shutil, subprocess, sys, tempfile, time
+import argparse, hashlib, math, os, random, sys, time
+
+from _sat_core import CNF, solve_and_certify
 
 # Derive FIPS 202 RHO offsets & LFSR round constants programmatically (zero magic tables!)
 def _make_rho():
@@ -113,60 +115,6 @@ def b1_ctrl_a1_bits(bx, by, bz):
         bits.append(((ax-1)%5, yy, az)); bits.append(((ax+1)%5, yy, (az-1)%64))
     return bits
 
-class CNF:
-    def __init__(self): self.nv = 1; self.cl = [[1]]; self.T = 1; self.F = -1
-    def new(self): self.nv += 1; return self.nv
-    def xor2(self, a, b):
-        if a == self.F: return b
-        if b == self.F: return a
-        if a == self.T: return -b
-        if b == self.T: return -a
-        if a == b: return self.F
-        if a == -b: return self.T
-        o = self.new()
-        self.cl.extend([[-o,a,b],[-o,-a,-b],[o,-a,b],[o,a,-b]])
-        return o
-    def xor_list(self, xs):
-        cur = self.F
-        for v in xs: cur = self.xor2(cur, v)
-        return cur
-    def and2(self, a, b):
-        if a == self.F or b == self.F: return self.F
-        if a == self.T: return b
-        if b == self.T: return a
-        if a == b: return a
-        if a == -b: return self.F
-        o = self.new()
-        self.cl.extend([[-o, a], [-o, b], [o, -a, -b]])
-        return o
-    def eq_const(self, lit, val):
-        if lit == self.F: assert val == 0; return
-        if lit == self.T: assert val == 1; return
-        self.cl.append([lit if val else -lit])
-    def at_most(self, lits, k):
-        n = len(lits)
-        if k >= n: return
-        if k == 0:
-            for l in lits: self.cl.append([-l])
-            return
-        s = [[self.new() for _ in range(k)] for _ in range(n - 1)]
-        self.cl.append([-lits[0], s[0][0]])
-        for j in range(1, k): self.cl.append([-s[0][j]])
-        for i in range(1, n - 1):
-            self.cl.append([-lits[i], s[i][0]])
-            self.cl.append([-s[i-1][0], s[i][0]])
-            for j in range(1, k):
-                self.cl.append([-lits[i], -s[i-1][j-1], s[i][j]])
-                self.cl.append([-s[i-1][j], s[i][j]])
-            self.cl.append([-lits[i], -s[i-1][k-1]])
-        self.cl.append([-lits[n-1], -s[n-2][k-1]])
-
-def find_solver(explicit=None):
-    for cand in [explicit, shutil.which("kissat"), "/home/devon/arx-sat-bin/kissat",
-                 shutil.which("cadical"), "/home/devon/arx-sat-bin/cadical"]:
-        if cand and os.path.isfile(cand) and os.access(cand, os.X_OK): return cand
-    raise FileNotFoundError("No SAT solver (kissat/cadical) found; pass --solver PATH")
-
 def _chi5(v):
     out = 0
     for i in range(5):
@@ -253,7 +201,7 @@ def build_2r_subspace(target_pts, profile="sha3-256", seed=5, tlim=30, solver=No
                 x1, x2 = xvs[(i+1)%5], xvs[(i+2)%5]
                 cnf.eq_const(cnf.xor_list([d0, d2, cnf.and2(d1, d2), cnf.and2(d1, x2), cnf.and2(d2, x1)]), (dy >> i) & 1)
     if max_ddt2 is not None:
-        cnf.at_most(ddt2_inds, max_ddt2)
+        cnf.at_most_k(ddt2_inds, max_ddt2)
 
     a1_cache = {}
     def get_a1(ax, ay, az):
@@ -268,18 +216,11 @@ def build_2r_subspace(target_pts, profile="sha3-256", seed=5, tlim=30, solver=No
         cnf.eq_const(cnf.xor_list([get_a1(*p) for p in b1_ctrl_a1_bits((bx-1)%5, by, bz)]), 1)
         cnf.eq_const(cnf.xor_list([get_a1(*p) for p in b1_ctrl_a1_bits((bx+1)%5, by, bz)]), 0)
 
-    sol_bin = find_solver(solver)
-    t0 = time.time()
-    with tempfile.NamedTemporaryFile("w", suffix=".cnf", delete=False) as f:
-        fn = f.name; f.write(f"p cnf {cnf.nv} {len(cnf.cl)}\n")
-        for c in cnf.cl: f.write(" ".join(map(str, c)) + " 0\n")
-    args = [sol_bin, f"--seed={seed}", f"--time={tlim}", fn] if "kissat" in os.path.basename(sol_bin) else [sol_bin, fn]
-    res = subprocess.run(args, capture_output=True, text=True)
-    os.unlink(fn)
-    if res.returncode != 10:
-        raise RuntimeError(f"SAT solver returned {res.returncode} in {time.time()-t0:.2f}s (try another --seed)")
-    t_sat = time.time() - t0
-    vals = {int(t) for ln in res.stdout.splitlines() if ln.startswith("v ") for t in ln.split()[1:] if int(t) > 0}
+    status, vals, t_sat = solve_and_certify(
+        cnf, f"SHA3 bilinear connector ({profile})", solver=solver, tlim=tlim,
+        seed=seed, return_model=True, quiet=True)
+    if status != "SAT" or vals is None:
+        raise RuntimeError(f"SAT solver returned {status} in {t_sat:.2f}s (try another --seed)")
     m_bits = 0; dm_bits = 0
     for x, y, z, v in m_list:
         if v in vals: m_bits |= 1 << ((y*5 + x)*64 + z)

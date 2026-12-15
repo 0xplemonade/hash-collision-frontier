@@ -1,0 +1,66 @@
+# Cryptanalyst's Tools Reference
+
+Zero-dependency standalone Python `3.10+` solvers, certifiers, and an OpenMP C sweeper backing every bound and witness in [`../GUIDE.md`](../GUIDE.md) and [`../datasets/drat_receipts.tsv`](../datasets/drat_receipts.tsv).
+
+All four SAT/UNSAT tools share one constant-folding bit-vector CNF builder and `drat-trim` runner ([`_sat_core.py`](_sat_core.py)), so every certifier accepts the same `--solver`, `--drat-out`, `--drat-trim`, and `--tlim` flags.
+
+---
+
+## 1. Tool Chooser
+
+| I want to... | Tool | Example Command |
+|---|---|---|
+| Prove `BLAKE3` / `BLAKE2s` `xdp^+` differential lower bounds (`W <= K` or `W = inf`) | [`blake3_arx_sat.py`](blake3_arx_sat.py) | `python3 tools/blake3_arx_sat.py --cipher blake3 --half-rounds 6 --iv fixed --target folded --active-words 13 --msb-only --free-r0 --max-w 128 --drat-out /tmp/b3.drat` |
+| Certify concrete-pair `BLAKE3` single-`G` or joint `G_5 × G_7` folded-collision floors | [`blake3_arx_sat.py`](blake3_arx_sat.py) | `python3 tools/blake3_arx_sat.py --g-audit g5g7-2r-floor --delta 16 --dc3 -0x00100001 --dc11 0x00100001 --max-hw 0 --drat-out /tmp/g5g7.drat` |
+| Prove concrete-pair signed-modular NAF schedule optima (`SHA-256` & `SHA-512`) or `SHA256-r40` `L = 9` tail walls | [`sha2_naf_schedule_sat.py`](sha2_naf_schedule_sat.py) | `python3 tools/sha2_naf_schedule_sat.py --r40-L9-bit 31 --drat-out /tmp/r40_b31.drat` |
+| Optimize `SHA256-r39` Row-20 `ΔE17` tails (`K_31-NAF5`, `2^{-67.771}`), verify on real FIPS 180-4 `SHA-256`, & test `Steps 10..17` SAT | [`sha2_tail_auditor.py`](sha2_tail_auditor.py) | `python3 tools/sha2_tail_auditor.py --spectrum && python3 tools/sha2_tail_auditor.py --verify-preset k31-naf5 --check-t10-17` |
+| Solve `s0(w + dW) - s0(w) == rhs`, peel `4` steps off a `SHA-2` digest, or run `SHA-256`/`SHA-512` domino distinguishers | [`sha2_domino_solver.py`](sha2_domino_solver.py) | `python3 tools/sha2_domino_solver.py --solve-s0 0xba5421f9 0xfd77ff00` |
+| Certify `W = inf` `3r` `SHA3-256` obstructions (`hw(ΔB_4) <= 2`, `2`-col `ΔA_3` orbits, `ΔA_4 ∈ ker(θ_4)`, `ker45` pullbacks) | [`sha3_w_inf_auditor.py`](sha3_w_inf_auditor.py) | `python3 tools/sha3_w_inf_auditor.py --audit-ker45-pullback 26 --max-hw 256 --drat-out /tmp/k45.drat` |
+| Build a `2r` or `3r`-locked `SHA3-256` / `TurboSHAKE128` affine collision subspace & export `subspace.h` | [`sha3_bilinear_connector.py`](sha3_bilinear_connector.py) | `python3 tools/sha3_bilinear_connector.py --profile sha3-256 --mode 3r --max-ddt2 42 --export-h /tmp/sub.h --verify-live 256` |
+| Sweep an exported Keccak affine subspace in parallel with OpenMP Gray-code enumeration | [`sha3_sweeper.c`](sha3_sweeper.c) | `cc -O3 -fopenmp -DSUBSPACE_HEADER="\"/tmp/sub.h\"" tools/sha3_sweeper.c -o /tmp/sweep -lm && /tmp/sweep` |
+
+Run every self-test (official KATs, exact truth tables, and witness checks — zero SAT solver required):
+```bash
+python3 tools/_sat_core.py
+for t in blake3_arx_sat sha2_naf_schedule_sat sha2_tail_auditor sha2_domino_solver sha3_w_inf_auditor sha3_bilinear_connector; do
+  python3 "tools/${t}.py" --self-test
+done
+```
+
+---
+
+## 2. Shared Architecture ([`_sat_core.py`](_sat_core.py))
+
+Every SAT-backed tool imports `CNF`, `add_solver_args`, and `solve_and_certify` from `_sat_core.py`:
+
+- **Constant-folding `CNF`:** Variable `1` is pinned `TRUE` (`T = 1`, `F = -1`). Every gate (`xor2`, `xor3`, `xor_list`, `and2`, `maj3`, `ch3`, `add_mod`, `add_const`, `eq_vec`, `neq_vec`, `naf_diff`, Sinz sequential `at_most_k`) propagates constants eagerly, shrinking CNFs dramatically on sparse differences.
+- **Unified `solve_and_certify(...)`:** Emits DIMACS to a temp file, auto-detects `kissat` or `cadical`, runs with `--time=TLIM`, and — whenever `--drat-out FILE` is given and `UNSAT` is returned — automatically invokes `drat-trim` and raises an error unless `s VERIFIED` is printed.
+- **Adding a new audit mode (< 30 lines):** Instantiate `cnf = CNF()`, wire bit vectors using `add_mod`/`xor_vec`/`ror_vec`/`at_most_k`, call `solve_and_certify(cnf, label, ...)`, and record the exact verified command in `datasets/drat_receipts.tsv`.
+
+---
+
+## 3. Core Cryptanalytic Recipes
+
+### A. Concrete-Pair vs Differential-Model SAT
+Linearized differential models (`xdp^+` for ARX, `DDT` for Keccak `χ_5`) are sound over-approximations: an `UNSAT` proof rules out every concrete pair, while a `SAT` trail can still be an impossible differential ghost (e.g., `BLAKE3` `TRUE FREE-CV` `3.0r` `m[13] = 0x80000000` has `W_xdp = 12` yet is concrete-pair `UNSAT`).
+- Use differential SAT (`blake3_arx_sat.py --max-w`, `sha3_w_inf_auditor.py`) to **prove broad impossibility walls** across millions of trails.
+- Use concrete-pair SAT (`blake3_arx_sat.py --g-audit`, `sha2_naf_schedule_sat.py`, `sha2_tail_auditor.py --check-t10-17`) to **certify exact bit-level floors and synthesize real colliding inputs**.
+
+### B. `SHA256-r39` Online-Tail Spectrum Optimization (`sha2_tail_auditor.py`)
+1. Run `--spectrum` to enumerate all `15,360` Row-20 reachable `D = F17 - E17` values disjoint from `Y` and rank them by `log2(Row20_mult) - 2 · NAF(D)`. On `(Y_0, Z_0) = (0x00100040, 0x06020000)`, this immediately singles out **`D = 0x00f7b7ff`** (`mult = 112`, `NAF = 5`, `E17 = 0x00084801, F17 = 0x01000000`).
+2. Pair `D` with minimal-Hamming-weight `(E16, F16)` solving Row 19 (`E16 = 0x00002000, F16 = 0x00000200`, `hw = 2`) and `(E15, F15)` solving Row 18.
+3. Verify empirically on unmodified FIPS 180-4 `SHA-256` (`--verify-preset k31-naf5 --check-t10-17`): confirms `Rows 18..20 ≈ 2^{-42}`, `Steps 21..25 ≈ 2^{-14}`, synthesizes a concrete `21`-round (`Steps 18..38`) collision witness, and checks `Steps 10..17` SAT reachability (`0.05 s`).
+
+### C. `Keccak` `3r`-Locked Bilinear Connector + OpenMP Sweeper
+1. Run `sha3_bilinear_connector.py --profile sha3-256 --mode 3r --max-ddt2 42 --export-h /tmp/subspace.h` (or `--profile turboshake128 --ddt4`). Using `Chi5DerivativeLinearization.lean` (`hw(dx) >= 2` fibers linearize `χ_5` on all `5/5` bits), it outputs a `~112`-D (`2r`) or `~31..98`-D (`3r`) affine message subspace holding `ΔA_2` or `ΔA_3` with probability `1.000`.
+2. Compile `sha3_sweeper.c` against `/tmp/subspace.h` (`-O3 -fopenmp`); when `HAS_DA3_L` is defined, the sweeper runs only Rounds `3..R-1` (`2×` throughput, `>55M` pairs/s on 64 cores).
+
+---
+
+## 4. Causal-Control & Verification Checklist
+
+Follow these four rules before publishing any new bound or record:
+1. **Pair every `UNSAT` bound with a causal `SAT` control:** Relax the bound by `1` step/bit (or drop the schedule coupling) and verify the solver returns `SAT` with a decoded concrete witness (`sha2_naf_schedule_sat.py` prints and verifies decoded schedules automatically).
+2. **Verify every `UNSAT` proof independently:** Always pass `--drat-out FILE` and confirm `[drat-trim] s VERIFIED!` before citing a bound.
+3. **Never strided-sample sorted arrays:** Exact `Row 18..20` sums over sorted `xs` arrays show periodic correlation across `(x & Z)` bins under `i += stride`; use either `stride = 1` exact enumeration or unbiased random sampling (`rng.getrandbits(32)`).
+4. **Always test witnesses on unmodified primitives:** Every tool's `--self-test` anchors its reference primitive directly against `hashlib` / FIPS 180-4 / FIPS 202 / RFC 7693 / official BLAKE3 KATs derived from integer prime roots with zero verbatim magic tables.

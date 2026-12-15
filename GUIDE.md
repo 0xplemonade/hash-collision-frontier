@@ -1,6 +1,6 @@
 # Cryptanalyst's Field Guide: Frontier Scorecard, Proved Dead Ends, & Open Escape Hatches
 
-This guide is built for a cryptanalyst who wants **the current state of the art without reading historical notes**: what is machine-proved impossible, the exact hypothesis each proof requires, our strongest concrete witnesses, and the highest-leverage open attack vectors. Every negative claim is backed by a zero-`sorry`, zero-`native_decide` **Lean `4.34.1`** theorem in `proofs/` or a reproducible **`drat-trim`** (`s VERIFIED`) command in `datasets/drat_receipts.tsv`.
+This guide is built for a cryptanalyst who wants **the current state of the art without reading historical notes**: what is machine-proved impossible, the exact hypothesis each proof requires, our strongest concrete witnesses, and the highest-leverage open attack vectors. This historical guide mixes models and evidence levels. Use the [defensive board](FRONTIER.md) for audited scope. Timeouts leave questions open, and solver certificates alone concern encoded formulas.
 
 ---
 

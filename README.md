@@ -2,13 +2,13 @@
 
 A compact, zero-cruft cryptanalyst's toolkit for four open reduced-round **full ordinary collision** targets (`hw = 0`, real fixed IV): **`BLAKE3-r3`**, **`SHA256-r39`**, **`SHA256-r40`**, and **`SHA3-256-r6`** (plus their `64`-bit `SHA-512`, `BLAKE2`, and `TurboSHAKE128` generalizations).
 
-Every file is organized by target — zero historical stepping stones, zero duplicated definitions, zero external Lean packages, and zero trust required:
+**[Defensive Pareto board](FRONTIER.md)** · What can you rule out now that you couldn't before? Check the cover with `./verify_all.sh --board` (Lean 4.34.1 only).
 
 - **Start here:** **[`GUIDE.md`](GUIDE.md)** opens with a 1-screen **Frontier Scorecard** (live public HashSmash full-ordinary-collision targets, proved dead ends, verified records grouped strictly by attack class, open attack vectors, and exact commands to run).
 - **Tools reference:** **[`tools/README.md`](tools/README.md)** gives a 1-table Tool Chooser, the shared `_sat_core.py` architecture, core recipes, and our causal-control checklist.
-- **Machine-checked proofs (`proofs/`):** `5` target-aligned Lean `4.34.1` modules (**`110`** `#print axioms` headline theorems, `0 sorry`, `0 native_decide`).
+- **Machine-checked proofs (`proofs/`):** shared [spec](proofs/Spec.lean), [cover](proofs/Frontier.lean) and supporting modules.
 - **Standalone tools (`tools/`):** `1` shared CNF/DRAT core (`_sat_core.py`) + `6` zero-dependency Python solvers/certifiers + `2` OpenMP C/C++ sweepers (`sha3_sweeper.c`, `sha3_a4_kv_sweeper.cpp`).
-- **Verified data (`datasets/`):** machine-readable bounds, witnesses, and **`169`** reproducible `drat-trim` (`s VERIFIED`) receipts (**`110` Lean `4.34.1` theorems + `169` `drat-trim` receipts!**).
+- **Verified data (`datasets/`):** machine-readable bounds, witnesses, and a historical log of solver runs.
 - **Companion papers & portal:** [13-Family SLINCS-Sufficiency Frontier (`W1`–`W3`)](https://devonjonte.github.io/blincs-paper/slincs-sufficiency.html) · [Symmetric Frontier Combined Paper (PDF)](https://devonjonte.github.io/blincs-paper/SYMMETRIC_FRONTIER_CRYPTO.pdf) · [`BLINCS_WHITEBOX.pdf`](https://devonjonte.github.io/blincs-paper/BLINCS_WHITEBOX.pdf).
 
 ---
@@ -16,7 +16,7 @@ Every file is organized by target — zero historical stepping stones, zero dupl
 ## Quick Verification
 
 ```bash
-./verify_all.sh              # Compiles all 5 Lean 4.34.1 proof modules (110 checked theorems, 0 sorry)
+./verify_all.sh              # Checks all Lean modules including the board
                              # + runs KAT, truth-table, & witness self-tests on all 7 Python modules + C/C++ sweepers
 ./verify_all.sh --with-sat   # Also replays live drat-trim UNSAT certificates + K_31-NAF5 real-SHA256 check
                              # + 3r-locked 4r SHA3-256 collisions (requires kissat/cadical & optional drat-trim)

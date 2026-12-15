@@ -93,6 +93,10 @@ def add_xdp(cnf, A, B, collect_w=True):
 
 def run_sat(cipher, hr, iv_mode, target, active_words, msb_only, free_r0, max_w,
             solver=None, drat_out=None, drat_trim=None, tlim=120):
+    if iv_mode not in ("fixed", "free"):
+        raise ValueError(f"iv_mode must be 'fixed' or 'free', got {iv_mode!r}")
+    if target not in ("full", "folded"):
+        raise ValueError(f"target must be 'full' or 'folded', got {target!r}")
     cnf = CNF()
     st = [cnf.zero_vec() if iv_mode == "fixed" else cnf.vec() for _ in range(16)]
     M = []

@@ -8,7 +8,7 @@ Every file is organized by target — zero historical stepping stones, zero dupl
 - **Tools reference:** **[`tools/README.md`](tools/README.md)** gives a 1-table Tool Chooser, the shared `_sat_core.py` architecture, core recipes, and our causal-control checklist.
 - **Machine-checked proofs (`proofs/`):** `5` target-aligned Lean `4.34.1` modules (**`110`** `#print axioms` headline theorems, `0 sorry`, `0 native_decide`).
 - **Standalone tools (`tools/`):** `1` shared CNF/DRAT core (`_sat_core.py`) + `6` zero-dependency Python solvers/certifiers + `2` OpenMP C/C++ sweepers (`sha3_sweeper.c`, `sha3_a4_kv_sweeper.cpp`).
-- **Verified data (`datasets/`):** machine-readable bounds, witnesses, and **`155`** reproducible `drat-trim` (`s VERIFIED`) receipts (**Sesquicentennial:** `110` Lean `4.34.1` theorems + `155` `drat-trim` receipts!).
+- **Verified data (`datasets/`):** machine-readable bounds, witnesses, and **`169`** reproducible `drat-trim` (`s VERIFIED`) receipts (**`110` Lean `4.34.1` theorems + `169` `drat-trim` receipts!**).
 - **Companion papers & portal:** [13-Family SLINCS-Sufficiency Frontier (`W1`–`W3`)](https://devonjonte.github.io/blincs-paper/slincs-sufficiency.html) · [Symmetric Frontier Combined Paper (PDF)](https://devonjonte.github.io/blincs-paper/SYMMETRIC_FRONTIER_CRYPTO.pdf) · [`BLINCS_WHITEBOX.pdf`](https://devonjonte.github.io/blincs-paper/BLINCS_WHITEBOX.pdf).
 
 ---
@@ -41,7 +41,7 @@ Every file is organized by target — zero historical stepping stones, zero dupl
 | [`tools/sha2_domino_solver.py`](tools/sha2_domino_solver.py) | Exact `GF(2)`-carry-intersection `S0Solver32`, `W`-free 4-step digest peeler, & `SHA-256`/`SHA-512` witness + distinguisher runner |
 | [`tools/sha3_bilinear_connector.py`](tools/sha3_bilinear_connector.py) + [`tools/sha3_sweeper.c`](tools/sha3_sweeper.c) | `2r` & `3r`-locked (`--ddt4` / `--max-ddt2 K`) Keccak bilinear-radical connector + OpenMP Gray-code sweeper (`HAS_DA3_L` fast path) |
 | [`tools/sha3_w_inf_auditor.py`](tools/sha3_w_inf_auditor.py) + [`tools/sha3_a4_kv_sweeper.cpp`](tools/sha3_a4_kv_sweeper.cpp) | Weight-independent (`W = ∞`) `3r`/`2r` Keccak SAT auditor (`--audit-hw`, `--audit-orbit`, `--audit-ker45-pullback`, `--audit-a4-orbit`, `--audit-a4-hw2`) + `drat-trim` certifier + **quarter-trillion-state (`272.73B`) `hw(ΔA_4) ≤ 4` C++20 OpenMP `(K, V)` sweeper** |
-| [`datasets/`](datasets/) | Verified JSON bounds/witnesses + **`155`** reproducible `drat-trim` receipts (`drat_receipts.tsv`) |
+| [`datasets/`](datasets/) | Verified JSON bounds/witnesses + **`169`** reproducible `drat-trim` receipts (`drat_receipts.tsv`) |
 
 ## Requirements
 - **Lean proofs:** Lean `4.34.1` (zero external packages / zero `mathlib`).

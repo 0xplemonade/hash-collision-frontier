@@ -350,6 +350,38 @@ def audit_a4_hw2_kv():
     print(f"[A4 (K,V) CONCRETE AUDIT] 1-col={k_1col}/155 (9,920 states) | hw(ΔA_4)<=2: 20,025/20,025 orbits (1,280,800/1,280,800 states = 100.0000%) KILLED!")
     return k_1col, k_sc, k_dc
 
+def audit_a4_zwin(z_win, max_hw, solver=None, drat_out=None, drat_trim=None, tlim=60):
+    """Exact 2-round W=inf SHA3-256 DDT SAT over ALL ΔA_4 states with 1 <= hw(ΔA_4) <= max_hw
+       contained in slices z in [0..z_win-1] (wlog >=1 bit at z=0 by z-rotation symmetry)."""
+    c = CNF()
+    A4 = [[[c.new() if z < z_win else c.F for z in range(64)] for _ in range(5)] for _ in range(5)]
+    A5 = [[[c.new() for _ in range(64)] for _ in range(5)] for _ in range(5)]
+    c.add([A4[x][y][0] for x in range(5) for y in range(5)])
+    c.at_most_k([A4[x][y][z] for x in range(5) for y in range(5) for z in range(z_win)], max_hw)
+    C4 = [[c.xor_list([A4[x][y][z] for y in range(5)]) for z in range(64)] for x in range(5)]
+    D4 = [[c.xor2(C4[(x-1)%5][z], C4[(x+1)%5][(z-1)%64]) for z in range(64)] for x in range(5)]
+    B5 = [[[0]*64 for _ in range(5)] for _ in range(5)]
+    for x in range(5):
+        for y in range(5):
+            bx, by, r = y, (2*x + 3*y) % 5, RHO[x][y]
+            for z in range(64): B5[bx][by][(z + r) % 64] = c.xor2(A4[x][y][z], D4[x][z])
+    for y in range(5):
+        for z in range(64):
+            X = [c.new() for _ in range(5)]
+            for x in range(5):
+                x1, x2 = X[(x+1)%5], X[(x+2)%5]
+                dx0, dx1, dx2 = B5[x][y][z], B5[(x+1)%5][y][z], B5[(x+2)%5][y][z]
+                rhs = c.xor_list([dx0, c.and2(-x1, dx2), c.and2(dx1, x2), c.and2(dx1, dx2)])
+                c.add([-A5[x][y][z], rhs]); c.add([A5[x][y][z], -rhs])
+    C5 = [[c.xor_list([A5[x][y][z] for y in range(5)]) for z in range(64)] for x in range(5)]
+    D5 = [[c.xor2(C5[(x-1)%5][z], C5[(x+1)%5][(z-1)%64]) for z in range(64)] for x in range(5)]
+    forb = [p for p in range(32) if p not in VALID_ROW0_DIG0]
+    for z in range(64):
+        r0 = [c.xor2(A5[x][x][(z - RHO[x][x]) % 64], D5[x][(z - RHO[x][x]) % 64]) for x in range(5)]
+        for p in forb: c.add([(-r0[x] if ((p >> x) & 1) else r0[x]) for x in range(5)])
+    return solve_and_certify(c, f"SHA3-256 2r W=inf hw(ΔA_4)<={max_hw} z_win={z_win}",
+                             solver=solver, drat_out=drat_out, drat_trim=drat_trim, tlim=tlim)
+
 def self_test():
     # Verify chi5 witness encoding truth table over all 32x32 pairs & census counts + 1.28M (K,V) hw(ΔA_4)<=2 wall!
     assert len(VALID_ROW0_DIG0) == 10
@@ -371,8 +403,9 @@ def main():
     ap.add_argument("--audit-ker45-pullback", type=int, default=None, help="8-bit ker45_w16 cycle index (e.g. 3,5,7,10,15,26,27,28)")
     ap.add_argument("--audit-a4-orbit", default=None, help="ΔA_4 bit list `x,y,z;...` for 2r W=inf check")
     ap.add_argument("--audit-a4-pullback", default=None, help="ΔA_4 bit list `x,y,z;...` for chi_3^-1 pullback hw(ΔA_3)<=max-hw")
+    ap.add_argument("--audit-a4-zwin", type=int, default=None, help="Exhaustive 2r W=inf SHA3-256 audit over ALL hw(ΔA_4)<=max-hw in z in [0..ZW-1]")
     ap.add_argument("--audit-a4-hw2", action="store_true", help="Verify all 1,280,800 hw(ΔA_4)<=2 + 155 1-col concrete states via (K,V)")
-    ap.add_argument("--max-hw", type=int, default=128, help="Max hw(ΔA_3) for --audit-ker45-pullback / --audit-a4-pullback")
+    ap.add_argument("--max-hw", type=int, default=128, help="Max hw for --audit-ker45-pullback / --audit-a4-pullback / --audit-a4-zwin")
     add_solver_args(ap, default_tlim=120)
     args = ap.parse_args()
     if args.self_test: self_test()
@@ -386,6 +419,8 @@ def main():
         audit_a4_orbit(args.audit_a4_orbit, args.solver, args.drat_out, args.drat_trim, args.tlim)
     if args.audit_a4_pullback:
         audit_a4_pullback(args.audit_a4_pullback, args.max_hw, args.solver, args.drat_out, args.drat_trim, args.tlim)
+    if args.audit_a4_zwin is not None:
+        audit_a4_zwin(args.audit_a4_zwin, args.max_hw, args.solver, args.drat_out, args.drat_trim, args.tlim)
 
 if __name__ == "__main__":
     main()

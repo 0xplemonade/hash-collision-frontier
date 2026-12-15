@@ -2,6 +2,14 @@
 
 Register before working on a result. Commit the target, model, baseline, scope, tests and stopping rule. Record the outcome separately on [the board](FRONTIER.md), including failures. A registration is a prediction, never evidence.
 
+## Cycle 51 · D5 · baseline `43a1bee`
+
+**TICK: public score-policy comparability.** Fetch fresh static public HashSmash pages or routes (no script execution) for all four targets with strict thresholds: SHA-256/39 <85, SHA-256/40 <128, SHA3-256/6 <103, BLAKE3/3 <128. Audit exact scoring-policy rules (cost units, memory factor, validity and evaluation IDs), deduplicate by `(submissionId, evaluationId)`, compare cross-policy rows only by submission ID and candidate digest (never by remote timestamps), and separate active v3, historical ledgers, unlisted tracks and unavailable data without pooling incompatible policies. No search or credit for third-party records.
+
+**TOCK: SHA3-256 final-round Row-0 `χ` poset and shared encoding.** Unify the checked byte/word encoding laws shared by D3, D4 and D5 into one reusable module (`proofs/Encoding.lean`) while leaving `proofs/Spec.lean` unchanged. For one-block SHA3-256 (`Spec.H6`, and any positive round count), tie the final round's pre-`χ` Row-0 bits (the `ρ`-rotated main diagonal of `θ` on the penultimate state) and unreturned lane `(4,0)` to serialized digest equality. Baseline: D4 plus `χ` bijectivity alone (`ΔB[0..4] = 0 ↔ ΔA[4] = 0` at each slice). Predict that partial observations of `(ΔB[0..4][z], ΔA[4][z])` are consistent with zero digest difference iff they respect the monotone poset `ΔB[0] ≤ ΔB[2] ≤ ΔB[4] = ΔA[4]` and `ΔB[1] ≤ ΔB[3] ≤ ΔB[4] = ΔA[4]` (10 of 64 complete 6-bit slice pairs), forcing unused rate lane `(4,0)` to differ whenever any main-diagonal bit of `θ(A_5)` differs.
+
+**Gate.** Require `Spec.Gain` over the derived bijectivity baseline (including a witness where `ΔB[4] = 1` already holds, such as `ΔB[0] = 1, ΔB[2] = 0`), completeness for the single-row `χ` step, unchanged D1–D4 covers, `./verify_all.sh --board`, `leanchecker` replay under Lean 4.34.1, independent Python verification of all 729 partial records, 32-state realization counts and real SHA3-256 vectors, plus rejected planted faults. Stop with a Lean cover or record the exact gap. No claim about message reachability or collision cost.
+
 ## Cycle 50 · D4 · baseline `732bb4c`
 
 **TICK: public records only.** Compare the HashSmash board's full fixed-IV 256-bit collision scores with strict thresholds: SHA-256/39 <85, SHA-256/40 <128, SHA3-256/6 <103, BLAKE3/3 <128. Record target identity, score convention, record identifiers and evidence level. Distinguish estimates, baselines, ties and unavailable data. No new search or credit for third-party records.

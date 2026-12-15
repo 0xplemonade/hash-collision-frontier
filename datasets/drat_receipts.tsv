@@ -45,6 +45,15 @@ SHA256-r40	L9_q13_dW31_b28	UNSAT	s VERIFIED	4.56	python3 tools/sha2_naf_schedule
 SHA256-r40	L9_q13_dW31_b29	UNSAT	s VERIFIED	3.60	python3 tools/sha2_naf_schedule_sat.py --r40-L9-bit 29 --drat-out /tmp/r40_L9_b29.drat
 SHA256-r40	L9_q13_dW31_b30	UNSAT	s VERIFIED	6.62	python3 tools/sha2_naf_schedule_sat.py --r40-L9-bit 30 --drat-out /tmp/r40_L9_b30.drat
 SHA256-r40	L9_q13_dW31_b31	UNSAT	s VERIFIED	6.36	python3 tools/sha2_naf_schedule_sat.py --r40-L9-bit 31 --drat-out /tmp/r40_L9_b31.drat
+SHA256-r40	L10_q13_sparse_dW30_b23	UNSAT	s VERIFIED	13.01	python3 tools/sha2_naf_schedule_sat.py --r40-L10-sparse-bit 23 --drat-out /tmp/r40_L10_b23.drat
+SHA256-r40	L10_q13_sparse_dW30_b24	UNSAT	s VERIFIED	7.10	python3 tools/sha2_naf_schedule_sat.py --r40-L10-sparse-bit 24 --drat-out /tmp/r40_L10_b24.drat
+SHA256-r40	L10_q13_sparse_dW30_b25	UNSAT	s VERIFIED	5.18	python3 tools/sha2_naf_schedule_sat.py --r40-L10-sparse-bit 25 --drat-out /tmp/r40_L10_b25.drat
+SHA256-r40	L10_q13_sparse_dW30_b26	UNSAT	s VERIFIED	3.16	python3 tools/sha2_naf_schedule_sat.py --r40-L10-sparse-bit 26 --drat-out /tmp/r40_L10_b26.drat
+SHA256-r40	L10_q13_sparse_dW30_b27	UNSAT	s VERIFIED	4.98	python3 tools/sha2_naf_schedule_sat.py --r40-L10-sparse-bit 27 --drat-out /tmp/r40_L10_b27.drat
+SHA256-r40	L10_q13_sparse_dW30_b28	UNSAT	s VERIFIED	4.36	python3 tools/sha2_naf_schedule_sat.py --r40-L10-sparse-bit 28 --drat-out /tmp/r40_L10_b28.drat
+SHA256-r40	L10_q13_sparse_dW30_b29	UNSAT	s VERIFIED	4.32	python3 tools/sha2_naf_schedule_sat.py --r40-L10-sparse-bit 29 --drat-out /tmp/r40_L10_b29.drat
+SHA256-r40	L10_q13_sparse_dW30_b30	UNSAT	s VERIFIED	6.92	python3 tools/sha2_naf_schedule_sat.py --r40-L10-sparse-bit 30 --drat-out /tmp/r40_L10_b30.drat
+SHA256-r40	L10_q13_sparse_dW30_b31	UNSAT	s VERIFIED	6.01	python3 tools/sha2_naf_schedule_sat.py --r40-L10-sparse-bit 31 --drat-out /tmp/r40_L10_b31.drat
 SHA256-r39	b31_signed_tail16_act16	UNSAT	s VERIFIED	6.96	python3 tools/sha2_naf_schedule_sat.py --signed-tail-opt 16 --max-act 16 --drat-out /tmp/r39_b31_w16_16.drat
 SHA256-r39	b31_signed_tail15_act22	UNSAT	s VERIFIED	9.45	python3 tools/sha2_naf_schedule_sat.py --signed-tail-opt 15 --max-act 22 --drat-out /tmp/r39_b31_w15_22.drat
 SHA3-256-r6	hw1_B4_W_inf	UNSAT	s VERIFIED	0.04	python3 tools/sha3_w_inf_auditor.py --audit-hw 1 --drat-out /tmp/s3_hw1.drat

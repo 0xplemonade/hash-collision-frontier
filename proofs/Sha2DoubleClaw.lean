@@ -637,6 +637,56 @@ theorem sha2_all_width_r40_q13_tail_6_recurrences {w : Nat}
     rw [hW, hW']; simp only [sha2Expand1]
     rw [hq 24 (by omega) (by omega), hq 23 (by omega) (by omega), bv_sub_cancel_common_pair]
 
+/-- **WAVE 151/152 ALL-WIDTH `SHA256-r40` `L = 10` (`q ≥ 13`, `W[17..29] = W'[17..29]`) SPARSE TAIL LAW:**
+    For ANY bit width `w` and ANY two expanded SHA-2 message schedules `W, W'` equal across the
+    `13`-step quiet zone `17 ≤ t ≤ 29` with sparse reignition `W 31 = W' 31`, `W 32 = W' 32`,
+    all `7` expanded steps `33..39` are uniquely forced to the 3-word sparse tail:
+      - `W t = W' t` for ALL `t ∈ {33, 34, 35, 36, 38}` (`5` forced zero differences!),
+      - `W' 37 - W 37 = W' 30 - W 30`,
+      - `W' 39 - W 39 = s1 (W' 37) - s1 (W 37)`.
+    Backing our `9 / 9` `drat-trim` receipts refuting `ΔW[30] = +2^b` (`b ∈ {23..31}`) on `L = 10`! -/
+theorem sha2_all_width_r40_q13_L10_sparse_tail_forced_3word_law {w : Nat}
+    (s0 s1 : BitVec w → BitVec w) (W W' : Nat → BitVec w)
+    (hq : ∀ t, 17 ≤ t → t ≤ 29 → W t = W' t)
+    (h31 : W 31 = W' 31) (h32 : W 32 = W' 32)
+    (hexp : ∀ t, 33 ≤ t → t ≤ 39 →
+      W t = sha2Expand1 s0 s1 W t ∧ W' t = sha2Expand1 s0 s1 W' t) :
+    W 33 = W' 33 ∧ W 34 = W' 34 ∧ W 35 = W' 35 ∧ W 36 = W' 36 ∧
+    W' 37 - W 37 = W' 30 - W 30 ∧
+    W 38 = W' 38 ∧
+    W' 39 - W 39 = s1 (W' 37) - s1 (W 37) := by
+  have h33 : W 33 = W' 33 := by
+    obtain ⟨hW, hW'⟩ := hexp 33 (by omega) (by omega)
+    rw [hW, hW']; simp only [sha2Expand1]
+    rw [h31, hq 26 (by omega) (by omega), hq 18 (by omega) (by omega), hq 17 (by omega) (by omega)]
+  have h34 : W 34 = W' 34 := by
+    obtain ⟨hW, hW'⟩ := hexp 34 (by omega) (by omega)
+    rw [hW, hW']; simp only [sha2Expand1]
+    rw [h32, hq 27 (by omega) (by omega), hq 19 (by omega) (by omega), hq 18 (by omega) (by omega)]
+  have h35 : W 35 = W' 35 := by
+    obtain ⟨hW, hW'⟩ := hexp 35 (by omega) (by omega)
+    rw [hW, hW']; simp only [sha2Expand1]
+    rw [h33, hq 28 (by omega) (by omega), hq 20 (by omega) (by omega), hq 19 (by omega) (by omega)]
+  have h36 : W 36 = W' 36 := by
+    obtain ⟨hW, hW'⟩ := hexp 36 (by omega) (by omega)
+    rw [hW, hW']; simp only [sha2Expand1]
+    rw [h34, hq 29 (by omega) (by omega), hq 21 (by omega) (by omega), hq 20 (by omega) (by omega)]
+  have h37 : W' 37 - W 37 = W' 30 - W 30 := by
+    obtain ⟨hW, hW'⟩ := hexp 37 (by omega) (by omega)
+    rw [hW, hW']; simp only [sha2Expand1]
+    rw [h35, hq 22 (by omega) (by omega), hq 21 (by omega) (by omega),
+        bv_sub_cancel_common_pair, BitVec.sub_self, BitVec.zero_add]
+  have h38 : W 38 = W' 38 := by
+    obtain ⟨hW, hW'⟩ := hexp 38 (by omega) (by omega)
+    rw [hW, hW']; simp only [sha2Expand1]
+    rw [h36, h31, hq 23 (by omega) (by omega), hq 22 (by omega) (by omega)]
+  have h39 : W' 39 - W 39 = s1 (W' 37) - s1 (W 37) := by
+    obtain ⟨hW, hW'⟩ := hexp 39 (by omega) (by omega)
+    rw [hW, hW']; simp only [sha2Expand1]
+    rw [h32, hq 24 (by omega) (by omega), hq 23 (by omega) (by omega),
+        bv_sub_cancel_common_pair, BitVec.sub_self, BitVec.add_zero]
+  exact ⟨h33, h34, h35, h36, h37, h38, h39⟩
+
 #print axioms ch_neutral_third_arg_mod_sub
 #print axioms sha2_all_width_9step_std_iv_connect
 #print axioms doubleClawFullW_preserves_diffs
@@ -644,5 +694,6 @@ theorem sha2_all_width_r40_q13_tail_6_recurrences {w : Nat}
 #print axioms sha2_r40_q15_s17_tail_lc_impossible
 #print axioms sha2_double_claw_preserves_dw16_dw17
 #print axioms sha2_all_width_r40_q13_tail_6_recurrences
+#print axioms sha2_all_width_r40_q13_L10_sparse_tail_forced_3word_law
 
 end Sha2DoubleClaw

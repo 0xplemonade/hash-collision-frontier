@@ -337,6 +337,34 @@ def solve_r40_L9_bit(bit_b, solver_bin=None, drat_out=None, drat_trim=None, tlim
     return solve_and_certify(c, f"SHA256-r40 general L=9 Steps 31..39 dW[31]=+2^{bit_b}",
                              solver=solver_bin, drat_out=drat_out, drat_trim=drat_trim, tlim=tlim)
 
+def solve_r40_L10_sparse_bit(bit_b, solver_bin=None, drat_out=None, drat_trim=None, tlim=60):
+    """Concrete-pair 10-step SHA256-r40 sparse tail (Steps 30..39, q>=13 W[17..29]==0, ΔW[31..32]==0 ->
+       7 forced s_1 recurrences on W[33..39], proved in Sha2DoubleClaw.lean), with ΔW[30] = +2^bit_b."""
+    _, K256 = _sha2_consts(32)
+    c = CNF()
+    W1 = {t: c.vec(32) for t in range(30, 40)}; W2 = {t: c.vec(32) for t in range(30, 40)}
+    s1v = lambda x: sigma_lin(c, x, 17, 19, 10)
+    c.eq_vec(W2[30], c.add_const(W1[30], 1 << bit_b))
+    c.eq_vec(W1[31], W2[31]); c.eq_vec(W1[32], W2[32])
+    for t in (33, 34, 35, 36):
+        c.eq_vec(c.add_mod(W2[t], s1v(W1[t-2])), c.add_mod(W1[t], s1v(W2[t-2])))
+    for t in (37, 38, 39):
+        c.eq_vec(c.add_mod(c.add_mod(W2[t], s1v(W1[t-2])), W1[t-7]),
+                 c.add_mod(c.add_mod(W1[t], s1v(W2[t-2])), W2[t-7]))
+    Ax = {t: c.vec(32) for t in range(26, 40)}; Ex = {t: c.vec(32) for t in range(26, 40)}
+    Ay = {t: (c.vec(32) if 30 <= t <= 35 else Ax[t]) for t in range(26, 40)}
+    Ey = {t: (c.vec(32) if 30 <= t <= 35 else Ex[t]) for t in range(26, 40)}
+    for t in range(30, 40):
+        kt = K256[t]
+        for Vx, Vy, Wt in [(Ax, Ex, W1[t]), (Ay, Ey, W2[t])]:
+            S1e = c.xor3_vec(c.ror_vec(Vy[t-1],6), c.ror_vec(Vy[t-1],11), c.ror_vec(Vy[t-1],25))
+            T1 = c.add_mod(c.add_mod(Vy[t-4], S1e), c.add_mod(c.ch_vec(Vy[t-1], Vy[t-2], Vy[t-3]), c.add_const(Wt, kt)))
+            S0a = c.xor3_vec(c.ror_vec(Vx[t-1],2), c.ror_vec(Vx[t-1],13), c.ror_vec(Vx[t-1],22))
+            T2 = c.add_mod(S0a, c.maj_vec(Vx[t-1], Vx[t-2], Vx[t-3]))
+            c.eq_vec(Vx[t], c.add_mod(T1, T2)); c.eq_vec(Vy[t], c.add_mod(Vx[t-4], T1))
+    return solve_and_certify(c, f"SHA256-r40 q>=13 L=10 sparse Steps 30..39 dW[30]=+2^{bit_b}",
+                             solver=solver_bin, drat_out=drat_out, drat_trim=drat_trim, tlim=tlim)
+
 def self_test():
     assert sha2_hash_ref(b"abc", "sha256") == hashlib.sha256(b"abc").digest()
     assert sha2_hash_ref(b"abc", "sha512") == hashlib.sha512(b"abc").digest()
@@ -361,6 +389,7 @@ def main():
     ap.add_argument("--signed-tail-opt", type=int, default=None, help="SHA256-r39 b=31 signed-bit tail start step (e.g. 15 or 16)")
     ap.add_argument("--max-act", type=int, default=None, help="Max active signed bits on [signed-tail-opt..26]")
     ap.add_argument("--r40-L9-bit", type=int, default=None, help="SHA256-r40 general L=9 Steps 31..39 bit position b (dW[31]=+2^b)")
+    ap.add_argument("--r40-L10-sparse-bit", type=int, default=None, help="SHA256-r40 q>=13 L=10 sparse Steps 30..39 bit position b (dW[30]=+2^b)")
     add_solver_args(ap, default_tlim=120)
     args = ap.parse_args()
     if args.self_test: self_test()
@@ -369,6 +398,8 @@ def main():
         solve_r39_signed_tail(args.signed_tail_opt, args.max_act, args.solver, args.drat_out, args.drat_trim, args.tlim)
     if args.r40_L9_bit is not None:
         solve_r40_L9_bit(args.r40_L9_bit, args.solver, args.drat_out, args.drat_trim, args.tlim)
+    if args.r40_L10_sparse_bit is not None:
+        solve_r40_L10_sparse_bit(args.r40_L10_sparse_bit, args.solver, args.drat_out, args.drat_trim, args.tlim)
     if args.max_naf is not None:
         solve_schedule(args.arch, args.rounds, args.quiet_start, args.quiet_len,
                        args.max_naf, args.solver, args.drat_out, args.drat_trim, args.tlim,

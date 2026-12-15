@@ -2760,8 +2760,60 @@ theorem keccak_f1600_all_155_1col_and_250_z0_2bit_a4_2r_sha3_256_concrete_imposs
     rw [row0FastKills2r_eq] at hk
     exact keccak_kv_row0_kills_2r_sha3_256_collision rhoTable invPiX5 invPiY5 A4 B4 (dA4_2pt x1 y1 x2 y2 ⟨0, by decide⟩) rc4 rc5 hdiff z hz hk
 
+-- Exact 8-bit ΔA_4 = chi_3([(1,1,0),(4,1,30),(4,4,24)]) with dy = [18, 28, 28]:
+private def hw3B4_A4_exact (x y : Nat) : UInt64 :=
+  (if y == 1 && (x == 1 || x == 4) then (1 : UInt64) else 0) ^^^
+  (if y == 1 && (x == 2 || x == 3 || x == 4) then ((1 : UInt64) <<< 30) else 0) ^^^
+  (if y == 4 && (x == 2 || x == 3 || x == 4) then ((1 : UInt64) <<< 24) else 0)
+
+private def hw3B4_A5 (x y : Nat) : UInt64 :=
+  match y, x with
+  | 0, 0 => 0x0000100041000423 | 0, 1 => 0x0018500000000830 | 0, 2 => 0x0018080000000410 | 0, 3 => 0x0018600001400003 | 0, 4 => 0x0000000041000001
+  | 1, 0 => 0x0c30100220100018 | 1, 1 => 0x0000100008101048 | 1, 2 => 0x2000000218600018 | 1, 3 => 0x2010000030401040 | 1, 4 => 0x2030100030600000
+  | 2, 0 => 0x0104003100000040 | 2, 1 => 0x0080003184000040 | 2, 2 => 0x0186044104000000 | 2, 3 => 0x00010441040c0000 | 2, 4 => 0x00010431800c0040
+  | 3, 0 => 0x0208022800000004 | 3, 1 => 0x1000413000008004 | 3, 2 => 0x0200030800808000 | 3, 3 => 0x0008410000c08000 | 3, 4 => 0x0200003000c20004
+  | 4, 0 => 0xc000000020818020 | 4, 1 => 0x0100020000418082 | 4, 2 => 0x80000602080000a2 | 4, 3 => 0x4000060220000082 | 4, 4 => 0x0100000228000000
+  | _, _ => 0
+
+private def chi5DdtPos (dx dy : Nat) : Bool :=
+  (List.range 32).any fun x => (chi5 x ^^^ chi5 (x ^^^ dx)) == dy
+
+private def hw3B4_verify : Bool :=
+  -- 1. chi_3(ΔB_4) -> ΔA_4 valid in DDT (3 bits -> 8 bits: (2->18), (16->28), (16->28)):
+  let ok3 := chi5DdtPos 2 18 && chi5DdtPos 16 28
+  -- 2. Push ΔA_4 through L_4 to ΔB_5 and verify all 320 rows of (ΔB_5, ΔA_5) are valid in chi_4 DDT:
+  let c4 (x : Nat) := hw3B4_A4_exact x 0 ^^^ hw3B4_A4_exact x 1 ^^^ hw3B4_A4_exact x 2 ^^^ hw3B4_A4_exact x 3 ^^^ hw3B4_A4_exact x 4
+  let d4 (x : Nat) := c4 ((x + 4) % 5) ^^^ rol64u (c4 ((x + 1) % 5)) 1
+  let b5 (bx by_ : Nat) :=
+    let ax := (bx + 3 * by_) % 5
+    let ay := bx
+    rol64u (hw3B4_A4_exact ax ay ^^^ d4 ax) (rho ax ay)
+  let ok4 := (List.range 5).all fun y => (List.range 64).all fun z =>
+    let dx := (List.range 5).foldl (fun acc x => acc + (if ((b5 x y >>> z.toUInt64) &&& 1) == 1 then (1 <<< x) else 0)) 0
+    let dy := (List.range 5).foldl (fun acc x => acc + (if ((hw3B4_A5 x y >>> z.toUInt64) &&& 1) == 1 then (1 <<< x) else 0)) 0
+    if dx == 0 then dy == 0 else chi5DdtPos dx dy
+  -- 3. Push ΔA_5 through L_5 Row 0 and verify ALL 64 slices lie in VALID_ROW0_DIG0 (canDigestZeroFast = true)!
+  let c5 (x : Nat) := hw3B4_A5 x 0 ^^^ hw3B4_A5 x 1 ^^^ hw3B4_A5 x 2 ^^^ hw3B4_A5 x 3 ^^^ hw3B4_A5 x 4
+  let d5 (x : Nat) := c5 ((x + 4) % 5) ^^^ rol64u (c5 ((x + 1) % 5)) 1
+  let r0 (x : Nat) := rol64u (hw3B4_A5 x x ^^^ d5 x) (rho x x)
+  let ok5 := (List.range 64).all fun z =>
+    let pat := (List.range 5).foldl (fun acc x => acc + (if ((r0 x >>> z.toUInt64) &&& 1) == 1 then (1 <<< x) else 0)) 0
+    canDigestZeroFast pat
+  ok3 && ok4 && ok5
+
+set_option maxHeartbeats 8000000 in
+/-- WAVE 145/146 EXACT GLOBAL FLOOR WITNESS FOR `3`-ROUND `W = ∞` `SHA3-256` (`hw(ΔB_4) = 3`):
+    Paired with `hw(ΔB_4) ≤ 2 UNSAT [drat-trim 42.20 s]` (`datasets/drat_receipts.tsv`), pins the
+    EXACT global minimum Hamming weight of `ΔB_4` for a `3`-round (`χ_3 → R_4 → R_5`) `SHA3-256`
+    differential trail at `W = ∞` to **`hw(ΔB_4) = 3`**:
+    `ΔB_4 = [(1,1,0), (4,1,30), (4,4,24)]` → `ΔA_4` (`hw = 8`, `dy = [18, 28, 28]`) → `ΔB_5` → `ΔA_5`
+    (all `320` rows DDT-valid) → `L_5(ΔA_5)[row 0]` (all `64/64` slices digest-zero compatible)! -/
+theorem keccak_f1600_hw3_b4_exact_floor_3r_sha3_256_ddt_witness : hw3B4_verify = true := by
+  decide
+
 #print axioms keccak_kv_row0_kills_2r_sha3_256_collision
 #print axioms keccak_f1600_all_155_1col_and_250_z0_2bit_a4_2r_sha3_256_concrete_impossible
+#print axioms keccak_f1600_hw3_b4_exact_floor_3r_sha3_256_ddt_witness
 
 #print axioms sha3_256_chi5_valid_row0_patterns
 #print axioms sha3_256_valid_nonzero_requires_L4

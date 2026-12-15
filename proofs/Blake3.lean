@@ -1317,6 +1317,23 @@ theorem blake3_r1_diag_g5_g7_47v63_hw2_folded_record_witness :
     pop32 d1 + pop32 d3 + pop32 d4 + pop32 d6 = 2 := by
   decide
 
+/-- WAVE 145/146 EXACT GLOBAL FLOOR WITNESS FOR JOINT `R1_Diag G_5 × G_7` `47v63B` (`hw = 1`, `255 / 256`!):
+    Paired with `drat-trim s VERIFIED` `hw = 0 UNSAT` (`datasets/drat_receipts.tsv`), pins the EXACT
+    global folded floor of joint `G_5 × G_7` on the `Δc7 = Δc15 = 0` channel to **`hw = 1`**:
+    `7 / 8` output words (`out[0,1,2,4,5,6,7]`) vanish identically, leaving ONLY `out[3] = 0x00000004`! -/
+theorem blake3_r1_diag_g5_g7_47v63_exact_floor_hw1_witness :
+    let o5a := g4 0xa46324f2 0xaa9dcb22 0x1f93c145 0xf12aa04b 0x80900001 0xa9be4c03
+    let o5b := g4 0xa46324f2 0xaa9dcb22 (0x1f93c145 + 0x00100001) 0xf12aa04b 0x80900001 (0xa9be4c03 - 16)
+    let o7a := g4 0x34beb000 0x1961c7e6 0x8889e314 0xe8d55a2a 0xc5df881a 0x5e419323
+    let o7b := g4 (0x34beb000 - 0x00100001) 0x1961c7e6 0x8889e314 0xe8d55a2a 0xc5df881a 0x5e419323
+    let d1 := (o5a.1 ^^^ o7a.2.2.1) ^^^ (o5b.1 ^^^ o7b.2.2.1)
+    let d3 := (o7a.1 ^^^ o5a.2.2.1) ^^^ (o7b.1 ^^^ o5b.2.2.1)
+    let d4 := (o7a.2.1 ^^^ o5a.2.2.2) ^^^ (o7b.2.1 ^^^ o5b.2.2.2)
+    let d6 := (o5a.2.1 ^^^ o7a.2.2.2) ^^^ (o5b.2.1 ^^^ o7b.2.2.2)
+    d1 = 0 ∧ d3 = 0x00000004 ∧ d4 = 0 ∧ d6 = 0 ∧
+    pop32 d1 + pop32 d3 + pop32 d4 + pop32 d6 = 1 := by
+  decide
+
 #print axioms blake_G_universal_all_width_bitwise_not_annihilation
 #print axioms blake_G_universal_all_width_dbd0_2bit_modular_identity
 #print axioms blake_G_zero_ab_forces_zero_cd
@@ -1338,5 +1355,6 @@ theorem blake3_r1_diag_g5_g7_47v63_hw2_folded_record_witness :
 #print axioms blake2s_and_blake2b_freestart_dbd0_resonance_2p5r_records
 #print axioms blake2_G_zero_carry_exact_14bit_diff
 #print axioms blake3_r1_diag_g5_g7_47v63_hw2_folded_record_witness
+#print axioms blake3_r1_diag_g5_g7_47v63_exact_floor_hw1_witness
 
 end HashFrontier.Blake3

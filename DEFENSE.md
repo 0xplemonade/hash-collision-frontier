@@ -2,6 +2,14 @@
 
 Register before working on a result. Commit the target, model, baseline, scope, tests and stopping rule. Record the outcome separately on [the board](FRONTIER.md), including failures. A registration is a prediction, never evidence.
 
+## Cycle 50 · D4 · baseline `732bb4c`
+
+**TICK: public records only.** Compare the HashSmash board's full fixed-IV 256-bit collision scores with strict thresholds: SHA-256/39 <85, SHA-256/40 <128, SHA3-256/6 <103, BLAKE3/3 <128. Record target identity, score convention, record identifiers and evidence level. Distinguish estimates, baselines, ties and unavailable data. No new search or credit for third-party records.
+
+**TOCK: SHA3-256, one block.** Can distinct valid byte messages ever share a full state at a common checkpoint? Baseline: padding distinguishes the absorbed inputs. Predict that separation persists through any common list of rounds. At six rounds require a checked link to the digest: equal digests must leave a difference in the unreturned lanes. Track full-state equality claims, not a bound on digest collision cost. This tests whether the actual specification inherits a known permutation property.
+
+**Gate.** Require strict inclusion over the input-only rule, the existing 135-byte vector, independent padding/round checks and a rejected fault. Stop with a Lean cover or record the exact gap. No assumption that any abstract state is reachable.
+
 ## D3 · BLAKE3 output fold and W1 · baseline `47d5e85`
 
 **Question.** What does XOR folding alone guarantee for a reviewer given incomplete observations of the final state? Compare partial records of final-state differences for any two distinct one-block messages with equal `H3` digests. Use the elementary word-support test as a derived baseline: a completely unchanged word opposite a provably changed one rules out equality.

@@ -24,7 +24,7 @@ if [[ ${1:-} == --board ]]; then
 else
   mods+=(Keccak Chi5DerivativeLinearization Sha2DoubleClaw)
 fi
-for m in "${mods[@]}" Spec Permutation Frontier; do
+for m in "${mods[@]}" Spec Encoding Permutation Frontier; do
   f="$ROOT/proofs/$m.lean"
   name="$(basename "$f")"
   if grep -qE '^\s*(sorry|admit)\b|by\s+(sorry|admit|native_decide)\b' "$f"; then
@@ -44,6 +44,7 @@ for m in "${mods[@]}" Spec Permutation Frontier; do
 'HashFrontier.D2.cover' depends on axioms: [propext, Quot.sound]
 'HashFrontier.D3.cover' depends on axioms: [propext, Classical.choice, Quot.sound]
 'HashFrontier.D4.cover' depends on axioms: [propext, Classical.choice, Quot.sound]
+'HashFrontier.D5.cover' depends on axioms: [propext, Classical.choice, Quot.sound]
 AXIOMS
     printf '\n%s\n' "$out"
   else

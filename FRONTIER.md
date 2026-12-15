@@ -6,7 +6,49 @@
 |---|---|---|
 | SHA-256, 39 or 40 steps | [D2: partial checkpoint records](proofs/Frontier.lean) · structural | Which remaining patterns occur? |
 | BLAKE3, 3 rounds | [D3: partial final states](proofs/Frontier.lean) · exact for XOR folding | Reachability from messages |
-| SHA3-256, 6 rounds | [D4: full-state equality](proofs/Frontier.lean) · every checkpoint | Ordinary collision cost |
+| SHA3-256, 6 rounds | [D5: final-round Row-0 `χ` poset](proofs/Frontier.lean) · exact for `χ` (extends D4) | Ordinary collision cost |
+
+### D5 · Which Row-0 differences survive the final `χ`? · [preregistered](DEFENSE.md)
+
+D4 left open whether a six-round SHA3-256 collision puts its required difference in the 13 unused rate lanes or the eight capacity lanes. Look one step earlier, at the five 64-bit lanes of Row 0 right before the final `χ` step (`B_6[0..4]`, the `ρ`-rotated main diagonal of `θ` on the five-round state `A_5`), together with the unreturned fifth Row-0 lane after `χ` (`A_6[(4,0)]`).
+
+Whenever two one-block messages share a digest after any positive round count (including `H6`), every bit slice `z` obeys a **six-bit monotone poset**:
+
+- `ΔB[0] ≤ ΔB[2] ≤ ΔB[4] = ΔA[4]`
+- `ΔB[1] ≤ ΔB[3] ≤ ΔB[4] = ΔA[4]`
+
+where `0` means equal bits and `1` means differing bits. Because `ΔB[i] = 1` forces `ΔA[4] = 1`, any difference on the main diagonal of `θ(A_5)` forces the **unused rate lane `(4,0)`** to differ at the rotated bit—it cannot hide solely in the eight capacity lanes. Conversely, if `(4,0)` agrees, all 320 bits of the main diagonal of `θ(A_5)` must match.
+
+| Slice rule (Row 0, `(ΔB[0..4], ΔA[4])`) | Complete pairs surviving (of 64) | Partial records surviving (of 729) |
+|---|---:|---:|
+| D4 + `χ` bijectivity (`ΔB = 0 ↔ ΔA[4] = 0`) | 32 | 517 |
+| Lane-4 rule only (`ΔB[i] → ΔB[4] = ΔA[4]`) | 17 | 372 |
+| **D5 exact `χ` poset** | **10** (1 zero + 9 nonzero) | **304** (425 excluded) |
+
+The baseline is D4 plus `χ` bijectivity alone. A partial record is consistent with single-row `χ` if and only if no observed `1` lies below an observed `0` in the poset. Lean proves soundness on actual `Spec.H6` (and every positive round count), completeness for single-row `χ`, and `Spec.Gain` over the baseline—separated even when `ΔB[4] = ΔA[4] = 1` already holds, by observing `ΔB[0] = 1` and `ΔB[2] = 0` with bits 1 and 3 unknown. Byte and word serialization for D3, D4 and D5 now share one width-parametric checked module ([`proofs/Encoding.lean`](proofs/Encoding.lean)) while `proofs/Spec.lean` stays untouched. Completeness is for the single-row `χ` step; it claims neither reachability from messages nor collision cost.
+
+**Controls.** Independent Python enumeration matched all `64 × 32` five-bit `χ` base rows (exact realization counts: 32 for zero; 8, four 4s and four 2s summing to 32 across the nine nonzero patterns) and all 729 partial records. Two archived 135-byte four-round FIPS 202 SHA3-256 full collisions had `ΔA_4[(4,0)] = 0` and all 64 slices at `(0,0,0,0,0), 0`; a 64-bit Row-0 `χ⁻¹` roundtrip realized all 10 valid patterns; the 135-byte 24-round ramp matched `hashlib.sha3_256`. Lean semantically rejected dropping `0 ≤ 2` from `leq`, claiming a realizable pattern fails `monotone`, and claiming `le 1 0 ≠ le 1 256` without the width bound.
+
+<details>
+<summary>Cycle 51 · public HashSmash score-policy comparability audit (separate from the proofs)</summary>
+
+Fresh static HTTP GET of [Yukon HashSmash](https://www.yukon.org/hashsmash) (no script execution; snapshot SHA-256 `e9123a462acc86c39c66f5817f640000a84d601dbbc00eaa272c4b9cad8ca532`, BLAKE3 `de32bc6b12290b77d36f43d81a3c3da66c699109186d5dee65113b3a967376dc`, 3,215,751 B). Compared with Cycle 50 (`1,149` unique `(submissionId, evaluationId)` rows), two new invalid/unscored rows arrived under active gate v3 (`505ac613`, `7d3dfb99`; `valid: false`, `values: null`) and zero were removed (`1,151` total).
+
+**Zero candidate overlap across active and historical gate policies.** Matching strictly by `candidateKey` (never by remote timestamps) finds 0 shared valid scored candidates among `hashsmash-gate-tm-v3` (`18`, `canonical-complete-hash-equivalents`, `collision-gates-v3`, `mib-floor-log2-v1`, policy SHA-256 `d49d171d`), `hashsmash-gate-tm-v2` (`11`, `collision-gates-v2`, `47e05e27`), and the paired historical cohort of `512/512` identical candidates scored under both `hashsmash-scalar-tm-v1` (`target-compressions`, `collision-frontier-v5`, `65f6bd3e`) and `hashsmash-offline-ledger-basis-v1` (`separateScoreEvidence: true`, `b47cd549`).
+
+| Target & strict test | Policy | Valid n | Below test | Unique min (submitter / sid / eid) | Notes |
+|---|---|---:|---:|---|---|
+| SHA-256/39 `< 85` | Active `gate-tm-v3` | 18 | 0 | `86.319974926945` (`Jbenisek` / `cb7dbbec` / `b9ede571`) | `human: null`, `plausible_not_refuted` |
+| SHA-256/39 `< 85` | Historical `gate-tm-v2` | 11 | 0 | `85.617311313496` (`soispoke` / `94f9cddb` / `2f2e67fd`) | Retained v2 ledger |
+| SHA-256/40 `< 128` | Active `gate-tm-v3` | 0 | — | — | No scored row |
+| SHA-256/40 `< 128` | Historical `scalar-tm-v1` | 32 | 31 | `123.89689` (`soispoke` / `34626b42` / `2db94367`) | Full 64r min is `124.12379` (29/32 `< 128`) |
+| SHA-256/40 `< 128` | Historical `offline-ledger` | 32 | 25 | `127.518298621423` (`sraiw` / `de42b4cc` / `2f2e67fd`) | Full 64r min is `127.683721270178` (27/32 `< 128`) |
+| SHA3-256/6 `< 103` | Registered manifest only | — | — | — | Static GET has no embedded score rows |
+| BLAKE3/3 `< 128` | Unlisted (r1, r2 only) | — | — | — | Static GET has no embedded score rows |
+
+**Why historical `< 128` scores cannot be pooled or read as sub-birthday breaks.** Even full 64-round SHA-256 (`r = 64`) scores below 128 on `29/32` candidates under `scalar-tm-v1` (`min = 124.12379`, `samsmith/d65d81b1`) and `27/32` under `offline-ledger` (`min = 127.683721270178`, `samsmith/d65d81b1`); the 40-round minima sit only `0.227` and `0.165` bits below `r = 64`. Furthermore, `(offline-ledger − scalar-tm-v1)` on identical candidates is non-constant: `+3.644` to `+8.437` bits at `r = 39` (`n = 101`, median `+8.385`), `+3.611` to `+8.242` at `r = 40` (`n = 32`, median `+3.632`, flipping `6/32` across 128), and `+3.548` to `+8.190` at `r = 64` (`n = 32`, median `+3.569`, flipping `2/32`). No ties occurred at any threshold.
+
+</details>
 
 ### D4 · Where must two messages differ? · [preregistered](DEFENSE.md)
 

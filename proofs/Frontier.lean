@@ -1,4 +1,5 @@
 import Spec
+import Encoding
 import Permutation
 namespace HashFrontier.D1
 open Sha2 Spec
@@ -254,43 +255,7 @@ private theorem exactFold (d : I → Bool) (r : Record I) : Exact d r := by
     exact ⟨fun i => (each i).1, funext fun i => (each i).2.1,
       fun i => by simpa [v,i.property] using (each i.val).2.2 i.property⟩
 
--- Check the wire encoding rather than assuming digest equality gives word equality.
-private theorem bytes {xs ys : List UInt8} (len : xs.length = ys.length) (a b : Nat)
-    (h : xs.foldl (fun n x => n*256+x.toNat) a = ys.foldl (fun n x => n*256+x.toNat) b) :
-    a = b ∧ xs = ys := by
-  induction xs generalizing ys a b with
-  | nil => cases ys <;> simp_all
-  | cons x xs ih =>
-    cases ys with
-    | nil => simp at len
-    | cons y ys =>
-      obtain ⟨e,t⟩ := ih (Nat.succ.inj len) (a*256+x.toNat) (b*256+y.toNat) h
-      have := x.toNat_lt; have := y.toNat_lt
-      have xy : x = y := UInt8.toNat_inj.mp (by omega)
-      exact ⟨by omega, by rw [xy,t]⟩
-
-private theorem word {x y : UInt32} (h : le 4 x.toNat = le 4 y.toNat) : x = y := by
-  change [UInt8.ofNat x.toNat, UInt8.ofNat (x.toNat >>> 8), UInt8.ofNat (x.toNat >>> 16), UInt8.ofNat (x.toNat >>> 24)] =
-    [UInt8.ofNat y.toNat, UInt8.ofNat (y.toNat >>> 8), UInt8.ofNat (y.toNat >>> 16), UInt8.ofNat (y.toNat >>> 24)] at h
-  simp only [List.cons.injEq, ← UInt8.toNat_inj, UInt8.toNat_ofNat', Nat.shiftRight_eq_div_pow] at h
-  have := x.toNat_lt; have := y.toNat_lt
-  apply UInt32.toNat_inj.mp; omega
-
-private theorem wireEq {f g : Fin 8 → UInt32} (h : wire f = wire g) : f = g := by
-  let emit (x : UInt32) := le 4 x.toNat
-  have decode {n} (x y : Fin n → UInt32)
-      (e : (List.ofFn x).flatMap emit = (List.ofFn y).flatMap emit) : x = y := by
-    induction n with
-    | zero => exact funext fun i => Fin.elim0 i
-    | succ n ih =>
-      simp only [List.ofFn_succ, List.flatMap_cons] at e
-      obtain ⟨a,b⟩ := List.append_inj e (by simp [emit,le])
-      funext i; cases i using Fin.cases with
-      | zero => exact word a
-      | succ i => exact congrFun (ih _ _ b) i
-  apply decode
-  exact (bytes (by simp [le]) 0 0 h).2
-
+-- Check the wire encoding via the shared width-parametric law in `Encoding`.
 abbrev Pos := Fin 8 × Fin 32
 def state (v : St16) (i : Pos) :=
   let w := lanes v i.1
@@ -317,7 +282,7 @@ theorem cover : (∀ (J : Type) (d : J → Bool) (r : Record J), Exact d r) ∧
       simp only [foldWords, UInt32.toBitVec_xor, BitVec.getLsbD_xor]
       exact parity _ _ _ _
     constructor
-    · intro h; funext i; apply (bit i).mp; rw [wireEq h]
+    · intro h; funext i; apply (bit i).mp; rw [Encoding.wire_inj h]
     · intro h; apply congrArg wire; funext w
       apply UInt32.eq_of_toBitVec_eq; apply BitVec.eq_of_getLsbD_eq
       intro b hb; exact (bit (w,⟨b,hb⟩)).mpr (congrFun h _)
@@ -363,28 +328,12 @@ private theorem shorter {x y : Msg 135} (lt : x.val.length < y.val.length) :
       List.getElem?_append_right (by simp; omega), List.getElem?_replicate, ite_eq_left (by simp; omega)] at e
     exact (by decide : (0:UInt8) ≠ 6) (Option.some.inj e)
 
-private theorem load {s t : List UInt8} (ls : s.length = 8) (lt : t.length = 8)
-    (h : UInt64.ofNat (be s.reverse) = UInt64.ofNat (be t.reverse)) : s = t := by
-  have bound (a : List UInt8) : be a.reverse < 256^a.length := by
-    induction a with
-    | nil => decide
-    | cons b l ih =>
-      have := b.toNat_lt
-      simp only [be,List.reverse_cons,List.foldl_append,List.foldl_cons,List.foldl_nil,
-        List.length_cons,Nat.pow_succ] at *
-      omega
-  have u := bound s; have v := bound t
-  rw [ls] at u; rw [lt] at v
-  have e := congrArg UInt64.toNat h
-  rw [UInt64.toNat_ofNat_of_lt' u, UInt64.toNat_ofNat_of_lt' v] at e
-  exact List.reverse_inj.mp (D3.bytes (by simp [ls,lt]) 0 0 e).2
-
 private theorem input {x y : Msg 135} (h : absorb x = absorb y) : x = y := by
   have words := List.map_inj_left.mp (List.append_cancel_right h)
   have e : spongePad x = spongePad y := by
     apply List.ext_getElem?; intro i
     by_cases hi : i < 136
-    · have w := load (by simp [size]; omega) (by simp [size]; omega)
+    · have w := Encoding.load_le_u64_inj (by simp [size]; omega) (by simp [size]; omega)
         (words (i/8) (List.mem_range.mpr (by omega)))
       have u := congrArg (·[i%8]?) w
       simpa only [List.getElem?_take,ite_eq_left (Nat.mod_lt i (by decide : 0 < 8)),
@@ -394,24 +343,15 @@ private theorem input {x y : Msg 135} (h : absorb x = absorb y) : x = y := by
   exact Subtype.ext (List.append_inj_left e (Nat.le_antisymm
     (Nat.le_of_not_gt fun k => shorter k e.symm) (Nat.le_of_not_gt fun k => shorter k e)))
 
-private theorem emit {a b : List UInt64} (len : a.length = b.length)
-    (h : a.flatMap (fun x => le 8 x.toNat) = b.flatMap (fun x => le 8 x.toNat)) : a = b := by
-  induction a generalizing b with
-  | nil => cases b <;> simp_all
-  | cons x xs ih =>
-    cases b with
-    | nil => simp at len
-    | cons y ys =>
-      simp only [List.flatMap_cons] at h
-      obtain ⟨w,t⟩ := List.append_inj h (by simp [le])
-      rw [ih (Nat.succ.inj len) t]; congr 1
-      simp only [le,List.range_succ,List.range_zero,List.map_cons,List.map_nil,
-        List.cons_append,List.nil_append,List.cons.injEq,← UInt8.toNat_inj,
-        UInt8.toNat_ofNat',Nat.shiftRight_eq_div_pow] at w
-      have := x.toNat_lt; have := y.toNat_lt
-      apply UInt64.toNat_inj.mp; omega
-
 def aliasAt (cs : List UInt64) := ∃ x y, x ≠ y ∧ cs.foldl kRound (absorb x) = cs.foldl kRound (absorb y)
+
+theorem spongeState_length (r : Nat) (m : Msg 135) : (spongeState r m).length = 25 := by
+  have step (cs : List UInt64) (a : List UInt64) (ha : a.length = 25) :
+      (cs.foldl kRound a).length = 25 := by
+    induction cs generalizing a with
+    | nil => exact ha
+    | cons rc cs ih => exact ih _ rfl
+  exact step (rcGenAux r 1) (absorb m) rfl
 
 theorem cover : Gain aliasAt (· = []) (fun _ => True) ∧
     ∀ x y, x ≠ y → H6 x = H6 y → (spongeState 6 x).drop 4 ≠ (spongeState 6 y).drop 4 := by
@@ -428,12 +368,321 @@ theorem cover : Gain aliasAt (· = []) (fun _ => True) ∧
     rintro ⟨x,y,ne,h⟩; exact ne (input ((step cs _ (len x)).2 _ (len y) h))
   refine ⟨⟨fun cs _ => sound cs,fun _ _ => trivial,[1],trivial,by decide⟩,?_⟩
   intro x y ne h tail
-  have n (m : Msg 135) : (spongeState 6 m).length = 25 := (step _ _ (len m)).1
-  have head : (spongeState 6 x).take 4 = (spongeState 6 y).take 4 := by
-    apply emit (by simp [n]); exact (D3.bytes (by simp [le,n,List.map_const']) 0 0 h).2
+  have head : (spongeState 6 x).take 4 = (spongeState 6 y).take 4 :=
+    Encoding.sponge_take4_inj (spongeState_length 6 x) (spongeState_length 6 y) h
   apply sound (rcGenAux 6 1); refine ⟨x,y,ne,?_⟩
   change spongeState 6 x = spongeState 6 y
   rw [← List.take_append_drop 4 (spongeState 6 x), head, tail, List.take_append_drop]
 
 #print axioms cover
 end HashFrontier.D4
+
+namespace HashFrontier.D5
+open Spec Keccak
+
+-- Six observable difference bits at one slice z of Row 0 across the final χ step:
+--   0..4 : pre-χ input differences ΔB[0..4][z] (= ρ-rotated main diagonal of θ(A_k))
+--   5    : post-χ unreturned Row-0 rate lane difference ΔA[(4,0)][z]
+abbrev Row0Obs := Fin 6 → Option Bool
+abbrev Row0Vec := Fin 6 → Bool
+
+def accepts (r : Row0Obs) (v : Row0Vec) : Bool :=
+  (List.finRange 6).all fun i => (r i).getD (v i) == v i
+
+def chiBit (u : Fin 5 → Bool) (x : Fin 5) : Bool :=
+  u x ^^ (!(u (x + 1)) && u (x + 2))
+
+def chiRealizes (v : Row0Vec) : Prop :=
+  ∃ u w : Fin 5 → Bool,
+    (∀ i : Fin 4, chiBit u ⟨i.val, by omega⟩ = chiBit w ⟨i.val, by omega⟩) ∧
+    (∀ i : Fin 5, v ⟨i.val, by omega⟩ = (u i ^^ w i)) ∧
+    v 5 = (chiBit u 4 ^^ chiBit w 4)
+
+-- Exact 6-node monotone poset:
+--   0 ≤ 2 ≤ 4 = 5   and   1 ≤ 3 ≤ 4 = 5
+def leq (i j : Fin 6) : Bool :=
+  i == j ||
+  (i == 0 && (j == 2 || j == 4 || j == 5)) ||
+  (i == 1 && (j == 3 || j == 4 || j == 5)) ||
+  (i == 2 && (j == 4 || j == 5)) ||
+  (i == 3 && (j == 4 || j == 5)) ||
+  (i == 4 && j == 5) ||
+  (i == 5 && j == 4)
+
+def monotone (v : Row0Vec) : Bool :=
+  (List.finRange 6).all fun i => (List.finRange 6).all fun j =>
+    !leq i j || !v i || v j
+
+def bijValid (v : Row0Vec) : Bool :=
+  ((List.finRange 5).any fun i => v ⟨i.val, by omega⟩) == v 5
+
+def excluded (r : Row0Obs) : Prop :=
+  ∃ i j : Fin 6, leq i j = true ∧ r i = some true ∧ r j = some false
+
+-- Derived baseline from D4 + χ bijectivity alone (ΔB[0..4] = 0 ↔ ΔA[4] = 0).
+def old (r : Row0Obs) : Prop :=
+  ∀ v : Row0Vec, accepts r v = true → bijValid v = false
+
+private theorem leq_refl : ∀ i : Fin 6, leq i i = true := by decide
+private theorem leq_trans : ∀ i j k : Fin 6, leq i j = true → leq j k = true → leq i k = true := by decide
+
+-- Exact 5-bit χ characterization via explicit 6-bit mask enumeration.
+private def bnat (b : Bool) (w : Nat) : Nat := if b then w else 0
+private def maskToVec (m : Fin 64) : Row0Vec := fun i => m.val.testBit i.val
+private def vecToMask (v : Row0Vec) : Fin 64 :=
+  ⟨bnat (v 0) 1 + bnat (v 1) 2 + bnat (v 2) 4 + bnat (v 3) 8 + bnat (v 4) 16 + bnat (v 5) 32,
+   by cases v 0 <;> cases v 1 <;> cases v 2 <;> cases v 3 <;> cases v 4 <;> cases v 5 <;> decide⟩
+
+private theorem mask_vec_inv (v : Row0Vec) : maskToVec (vecToMask v) = v := by
+  funext i
+  have h : ∀ (a0 a1 a2 a3 a4 a5 : Bool) (i : Fin 6),
+      (bnat a0 1 + bnat a1 2 + bnat a2 4 + bnat a3 8 + bnat a4 16 + bnat a5 32).testBit i.val =
+      (match i.val with | 0 => a0 | 1 => a1 | 2 => a2 | 3 => a3 | 4 => a4 | _ => a5) := by decide
+  have hval : (match i.val with | 0 => v 0 | 1 => v 1 | 2 => v 2 | 3 => v 3 | 4 => v 4 | _ => v 5) = v i := by
+    rcases i with ⟨_ | _ | _ | _ | _ | _ | _, hi⟩ <;> first | rfl | omega
+  exact (h (v 0) (v 1) (v 2) (v 3) (v 4) (v 5) i).trans hval
+
+private def chiRow (u : Fin 32) : Fin 5 → Bool := fun i => u.val.testBit i.val
+private def chiRealizesB (m : Fin 64) : Bool :=
+  let v := maskToVec m
+  (List.finRange 32).any fun u =>
+    let bu := chiRow u
+    let bw : Fin 5 → Bool := fun i => bu i ^^ v ⟨i.val, by omega⟩
+    ((List.finRange 4).all fun i => chiBit bu ⟨i.val, by omega⟩ == chiBit bw ⟨i.val, by omega⟩) &&
+    (v 5 == (chiBit bu 4 ^^ chiBit bw 4))
+
+private theorem chi_iff_monotone_mask :
+    ∀ m : Fin 64, chiRealizesB m = monotone (maskToVec m) := by decide
+
+private theorem monotone_imp_bij_mask :
+    ∀ m : Fin 64, monotone (maskToVec m) = true → bijValid (maskToVec m) = true := by decide
+
+private theorem chiRealizes_iff_monotone (v : Row0Vec) :
+    chiRealizes v ↔ monotone v = true := by
+  have toU (u : Fin 5 → Bool) : ∃ n : Fin 32, chiRow n = u := by
+    let n : Fin 32 :=
+      ⟨bnat (u 0) 1 + bnat (u 1) 2 + bnat (u 2) 4 + bnat (u 3) 8 + bnat (u 4) 16,
+       by cases u 0 <;> cases u 1 <;> cases u 2 <;> cases u 3 <;> cases u 4 <;> decide⟩
+    refine ⟨n, funext fun i => ?_⟩
+    have h : ∀ (a0 a1 a2 a3 a4 : Bool) (i : Fin 5),
+        (bnat a0 1 + bnat a1 2 + bnat a2 4 + bnat a3 8 + bnat a4 16).testBit i.val =
+        (match i.val with | 0 => a0 | 1 => a1 | 2 => a2 | 3 => a3 | _ => a4) := by decide
+    have hval : (match i.val with | 0 => u 0 | 1 => u 1 | 2 => u 2 | 3 => u 3 | _ => u 4) = u i := by
+      rcases i with ⟨_ | _ | _ | _ | _ | _, hi⟩ <;> first | rfl | omega
+    exact (h (u 0) (u 1) (u 2) (u 3) (u 4) i).trans hval
+  rw [← mask_vec_inv v, ← chi_iff_monotone_mask (vecToMask v)]
+  generalize vecToMask v = m
+  constructor
+  · rintro ⟨u, w, hdig, hdx, ha4⟩
+    obtain ⟨n, rfl⟩ := toU u
+    unfold chiRealizesB
+    rw [List.any_eq_true]
+    refine ⟨n, List.mem_finRange n, ?_⟩
+    have hw : (fun i : Fin 5 => chiRow n i ^^ maskToVec m ⟨i.val, by omega⟩) = w := by
+      funext i; rw [hdx i]
+      cases chiRow n i <;> cases w i <;> rfl
+    rw [Bool.and_eq_true, List.all_eq_true, beq_iff_eq]
+    refine ⟨fun i _ => beq_iff_eq.mpr (by rw [hw]; exact hdig i), by rw [hw]; exact ha4⟩
+  · intro h
+    unfold chiRealizesB at h
+    rw [List.any_eq_true] at h
+    obtain ⟨n, _, hn⟩ := h
+    rw [Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at hn
+    refine ⟨chiRow n, fun i => chiRow n i ^^ maskToVec m ⟨i.val, by omega⟩, ?_, ?_, ?_⟩
+    · intro i; exact beq_iff_eq.mp (hn.1 i (List.mem_finRange i))
+    · intro i; dsimp only; cases chiRow n i <;> cases maskToVec m ⟨i.val, by omega⟩ <;> rfl
+    · exact hn.2
+
+private theorem exactPoset (r : Row0Obs) :
+    ¬ excluded r ↔ ∃ v : Row0Vec, accepts r v = true ∧ chiRealizes v := by
+  constructor
+  · intro hok
+    let v : Row0Vec := fun j => (List.finRange 6).any fun i => leq i j && (r i == some true)
+    have hmon : monotone v = true := by
+      unfold monotone
+      rw [List.all_eq_true]; intro i _
+      rw [List.all_eq_true]; intro j _
+      by_cases hij : leq i j = true
+      · by_cases hvi : v i = true
+        · have hvj : v j = true := by
+            unfold v at hvi ⊢
+            rw [List.any_eq_true] at hvi ⊢
+            obtain ⟨k, hk, hkb⟩ := hvi
+            rw [Bool.and_eq_true] at hkb
+            exact ⟨k, hk, (Bool.and_eq_true _ _).mpr ⟨leq_trans k i j hkb.1 hij, hkb.2⟩⟩
+          simp [hij, hvi, hvj]
+        · simp [hvi]
+      · simp [hij]
+    have hacc : accepts r v = true := by
+      unfold accepts
+      rw [List.all_eq_true]; intro j _
+      cases hrj : r j with
+      | none => simp
+      | some b =>
+        cases b with
+        | true =>
+          have hvj : v j = true := by
+            unfold v; rw [List.any_eq_true]
+            exact ⟨j, List.mem_finRange j, by simp [leq_refl j, hrj]⟩
+          simp [hvj]
+        | false =>
+          have hvj : v j = false := by
+            unfold v
+            cases h : (List.finRange 6).any fun i => leq i j && (r i == some true)
+            · rfl
+            · rw [List.any_eq_true] at h
+              obtain ⟨i, _, hi⟩ := h
+              rw [Bool.and_eq_true, beq_iff_eq] at hi
+              exact False.elim (hok ⟨i, j, hi.1, hi.2, hrj⟩)
+          simp [hvj]
+    exact ⟨v, hacc, (chiRealizes_iff_monotone v).mpr hmon⟩
+  · rintro ⟨v, hacc, hchi⟩ ⟨i, j, hij, hri, hrj⟩
+    have hmon := (chiRealizes_iff_monotone v).mp hchi
+    unfold accepts at hacc; rw [List.all_eq_true] at hacc
+    have hi := hacc i (List.mem_finRange i); rw [hri] at hi
+    have hj := hacc j (List.mem_finRange j); rw [hrj] at hj
+    have hvi : v i = true := (beq_iff_eq.mp hi).symm
+    have hvj : v j = false := (beq_iff_eq.mp hj).symm
+    unfold monotone at hmon; rw [List.all_eq_true] at hmon
+    have hstep := hmon i (List.mem_finRange i); rw [List.all_eq_true] at hstep
+    have hc := hstep j (List.mem_finRange j)
+    simp [hij, hvi, hvj] at hc
+
+-- Link rcGenAux (k + 1) to rcGenAux k ++ [lastRC] so spongeState (k + 1) = kRound (spongeState k) rc.
+private theorem rcGenAux_succ_snoc (k r0 : Nat) :
+    ∃ rc : UInt64, rcGenAux (k + 1) r0 = rcGenAux k r0 ++ [rc] := by
+  induction k generalizing r0 with
+  | zero =>
+    unfold rcGenAux
+    exact ⟨_, rfl⟩
+  | succ k ih =>
+    unfold rcGenAux
+    obtain ⟨rc, hrc⟩ := ih (rcGenAux.build 7 r0 0).1
+    exact ⟨rc, by simp [hrc]⟩
+
+def row0Diff (k : Nat) (x y : Msg 135) (z : Fin 64) : Row0Vec :=
+  let prevX := spongeState k x
+  let prevY := spongeState k y
+  let postX := spongeState (k + 1) x
+  let postY := spongeState (k + 1) y
+  fun i =>
+    if h : i.val < 5 then
+      bit (preChi prevX ⟨i.val, h⟩ 0) z ^^ bit (preChi prevY ⟨i.val, h⟩ 0) z
+    else
+      bit (lane postX 4 0) z ^^ bit (lane postY 4 0) z
+
+private theorem row0_sound (k : Nat) (x y : Msg 135) (h : sponge (k + 1) x = sponge (k + 1) y)
+    (z : Fin 64) : chiRealizes (row0Diff k x y z) := by
+  obtain ⟨rc, hrc⟩ := rcGenAux_succ_snoc k 1
+  have stepEq (m : Msg 135) : spongeState (k + 1) m = kRound (spongeState k m) rc := by
+    unfold spongeState
+    rw [hrc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  have head : (spongeState (k + 1) x).take 4 = (spongeState (k + 1) y).take 4 :=
+    Encoding.sponge_take4_inj (D4.spongeState_length (k + 1) x) (D4.spongeState_length (k + 1) y) h
+  have laneEq (i : Fin 4) :
+      lane (spongeState (k + 1) x) ⟨i.val, by omega⟩ 0 =
+      lane (spongeState (k + 1) y) ⟨i.val, by omega⟩ 0 := by
+    have hi := congrArg (·[i.val]?) head
+    have lx := D4.spongeState_length (k + 1) x
+    have ly := D4.spongeState_length (k + 1) y
+    simp only [List.getElem?_take, i.isLt, ↓reduceIte,
+      List.getElem?_eq_getElem (show i.val < (spongeState (k + 1) x).length by omega),
+      List.getElem?_eq_getElem (show i.val < (spongeState (k + 1) y).length by omega),
+      Option.some.injEq] at hi
+    unfold lane
+    simp only [Fin.val_zero, Nat.mul_zero, Nat.add_zero, List.getD_eq_getElem?_getD,
+      List.getElem?_eq_getElem (show i.val < (spongeState (k + 1) x).length by omega),
+      List.getElem?_eq_getElem (show i.val < (spongeState (k + 1) y).length by omega),
+      Option.getD_some, hi]
+  have chiBitEq (a : List UInt64) (i : Fin 5) :
+      bit (chi (fun j => preChi a j 0) i) z = chiBit (fun j => bit (preChi a j 0) z) i := by
+    simp only [chi, chiBit, bit, UInt64.toBitVec_xor, UInt64.toBitVec_and, UInt64.toBitVec_not,
+      BitVec.getLsbD_xor, BitVec.getLsbD_and, BitVec.getLsbD_not, decide_eq_true z.isLt, Bool.true_and]
+  refine ⟨fun i => bit (preChi (spongeState k x) i 0) z,
+          fun i => bit (preChi (spongeState k y) i 0) z, ?_, ?_, ?_⟩
+  · intro i
+    have hl := congrArg (fun w => bit w z) (laneEq i)
+    rw [stepEq x, stepEq y, link, link] at hl
+    dsimp only at hl
+    split at hl
+    · simp only [bit, UInt64.toBitVec_xor, BitVec.getLsbD_xor] at hl
+      have heq := (Bool.xor_left_inj (z := bit rc z)).mp hl
+      change bit _ z = bit _ z at heq
+      rwa [chiBitEq, chiBitEq] at heq
+    · rwa [chiBitEq, chiBitEq] at hl
+  · intro i
+    simp [row0Diff, i.isLt]
+  · have hx := congrArg (fun w => bit w z) (by rw [stepEq x, link] : lane (spongeState (k + 1) x) 4 0 = _)
+    have hy := congrArg (fun w => bit w z) (by rw [stepEq y, link] : lane (spongeState (k + 1) y) 4 0 = _)
+    dsimp only at hx hy
+    have h4 : (4 : X) ≠ 0 := by decide
+    simp only [h4, false_and, ↓reduceIte, chiBitEq] at hx hy
+    have h5 : ¬ ((5 : Fin 6).val < 5) := by decide
+    simp only [row0Diff, h5, ↓reduceDIte, hx, hy]
+
+def observed (r : Row0Obs) : Prop :=
+  ∃ (x y : Msg 135) (z : Fin 64), x ≠ y ∧ H6 x = H6 y ∧ accepts r (row0Diff 5 x y z) = true
+
+/-- D5: exact final-round Row-0 χ poset on SHA3-256, rate-lane (4,0) forcing from θ(A_k),
+    strict Gain over the D4 + χ-bijectivity baseline, and exact finite slice counts. -/
+theorem cover :
+    (∀ r : Row0Obs, ¬ excluded r ↔ ∃ v : Row0Vec, accepts r v = true ∧ chiRealizes v) ∧
+    (∀ (k : Nat) (x y : Msg 135), sponge (k + 1) x = sponge (k + 1) y →
+      ∀ (i : Fin 5) (z : Fin 64),
+        bit (thetaDiag (spongeState k x) i) z ≠ bit (thetaDiag (spongeState k y) i) z →
+        bit (lane (spongeState (k + 1) x) 4 0) (z + Fin.ofNat 64 (rhoK i i)) ≠
+        bit (lane (spongeState (k + 1) y) 4 0) (z + Fin.ofNat 64 (rhoK i i))) ∧
+    Gain observed old excluded ∧
+    ((List.finRange 64).filter fun m => monotone (maskToVec m)).length = 10 ∧
+    ((List.finRange 64).filter fun m => bijValid (maskToVec m)).length = 32 := by
+  refine ⟨exactPoset, ?_, ⟨?_, ?_, ?_⟩, by decide, by decide⟩
+  · intro k x y h i z hdiff
+    let z' : Fin 64 := z + Fin.ofNat 64 (rhoK i i)
+    have hmon := (chiRealizes_iff_monotone _).mp (row0_sound k x y h z')
+    have hsub : z' - Fin.ofNat 64 (rhoK i i) = z := by
+      apply Fin.ext; simp [z', Fin.val_add, Fin.val_sub]; omega
+    have hpre (m : Msg 135) :
+        bit (preChi (spongeState k m) i 0) z' = bit (thetaDiag (spongeState k m) i) z := by
+      rw [preChi_row0, rot, hsub]
+    have hbi : row0Diff k x y z' ⟨i.val, by omega⟩ = true := by
+      simp only [row0Diff, i.isLt, ↓reduceDIte, hpre]
+      cases h1 : bit (thetaDiag (spongeState k x) i) z <;>
+        cases h2 : bit (thetaDiag (spongeState k y) i) z <;> simp_all
+    have hle_all : ∀ j : Fin 5, leq ⟨j.val, Nat.lt_trans j.isLt (by decide)⟩ 5 = true := by decide
+    have hle : leq ⟨i.val, by omega⟩ 5 = true := hle_all i
+    unfold monotone at hmon; rw [List.all_eq_true] at hmon
+    have hstep := hmon ⟨i.val, by omega⟩ (List.mem_finRange _)
+    rw [List.all_eq_true] at hstep
+    have hc := hstep 5 (List.mem_finRange 5)
+    simp only [hle, hbi, Bool.not_true, Bool.false_or] at hc
+    have h5 : ¬ ((5 : Fin 6).val < 5) := by decide
+    simp only [row0Diff, h5, ↓reduceDIte] at hc
+    intro heq; rw [heq, Bool.xor_self] at hc; exact Bool.false_ne_true hc
+  · rintro r hex ⟨x, y, z, _, h6, hacc⟩
+    exact (exactPoset r).mpr ⟨row0Diff 5 x y z, hacc, row0_sound 5 x y h6 z⟩ hex
+  · intro r hold
+    by_cases hex : excluded r
+    · exact hex
+    · obtain ⟨v, hacc, hchi⟩ := (exactPoset r).mp hex
+      have hmon := (chiRealizes_iff_monotone v).mp hchi
+      have hbij : bijValid v = true := by
+        rw [← mask_vec_inv v] at hmon ⊢
+        exact monotone_imp_bij_mask (vecToMask v) hmon
+      exact False.elim (Bool.false_ne_true ((hold v hacc).symm.trans hbij))
+  · -- Separating witness where ΔB[4] = ΔA[4] = 1 already holds (beyond naive L4=1!):
+    let r : Row0Obs := fun i =>
+      match i.val with
+      | 0 => some true
+      | 2 => some false
+      | 4 => some true
+      | 5 => some true
+      | _ => none
+    refine ⟨r, ⟨0, 2, by decide, rfl, rfl⟩, ?_⟩
+    intro hold
+    let v : Row0Vec := fun i => i == 0 || i == 4 || i == 5
+    have hacc : accepts r v = true := by decide
+    have hbij : bijValid v = true := by decide
+    exact Bool.false_ne_true ((hold v hacc).symm.trans hbij)
+
+#print axioms cover
+end HashFrontier.D5

@@ -1,29 +1,34 @@
 import Keccak
 
 namespace HashFrontier.Keccak
-private abbrev X := Fin 5
-private abbrev Z := Fin 64
-private abbrev State := List UInt64
-private def bit (a : UInt64) (z : Z) := a.toBitVec.getLsbD z
-private def lane (a : State) (x y : X) := a.getD (x.val + 5*y.val) 0
+abbrev X := Fin 5
+abbrev Z := Fin 64
+abbrev State := List UInt64
+def bit (a : UInt64) (z : Z) := a.toBitVec.getLsbD z
+def lane (a : State) (x y : X) := a.getD (x.val + 5*y.val) 0
 private def col (a : State) (x : X) :=
   lane a x 0 ^^^ lane a x 1 ^^^ lane a x 2 ^^^ lane a x 3 ^^^ lane a x 4
-private def mask (a : State) (x : X) := col a (x-1) ^^^ rol64k (col a (x+1)) 1
-private def b (a : State) (x y : X) :=
+def mask (a : State) (x : X) := col a (x-1) ^^^ rol64k (col a (x+1)) 1
+def preChi (a : State) (x y : X) :=
   let u := x + 3*y
   rol64k (lane a u x ^^^ mask a u) (rhoK u x)
-private def chi (f : X → UInt64) (x : X) := f x ^^^ (~~~f (x+1) &&& f (x+2))
+def thetaDiag (a : State) (x : X) := lane a x x ^^^ mask a x
+def chi (f : X → UInt64) (x : X) := f x ^^^ (~~~f (x+1) &&& f (x+2))
+
+theorem preChi_row0 (a : State) (x : X) :
+    preChi a x 0 = rol64k (thetaDiag a x) (rhoK x x) := by
+  simp [preChi, thetaDiag]
 
 -- Check this coordinate view against all 25 positions of the actual list round.
 set_option maxHeartbeats 2000000 in
-private theorem link (a : State) (rc : UInt64) : ∀ x y : X,
+theorem link (a : State) (rc : UInt64) : ∀ x y : X,
     lane (kRound a rc) x y =
-      let v := chi (fun i => b a i y) x
+      let v := chi (fun i => preChi a i y) x
       if x = 0 ∧ y = 0 then v ^^^ rc else v := by
   simp only [Fin.forall_fin_succ, Fin.forall_fin_zero, and_true]
   repeat' first | constructor | rfl
 
-private theorem rot (a : UInt64) (n : Nat) (z : Z) :
+theorem rot (a : UInt64) (n : Nat) (z : Z) :
     bit (rol64k a n) z = bit a (z - Fin.ofNat 64 n) := by
   have h : (rol64k a n).toBitVec = a.toBitVec.rotateLeft n := by
     simp only [rol64k, beq_iff_eq, BitVec.rotateLeft, BitVec.rotateLeftAux]
@@ -79,7 +84,7 @@ private theorem row (f : X → UInt64) (x : X) : undo (chi f) x = f x := by
 
 theorem round_inj {a c : State} (la : a.length = 25) (lc : c.length = 25) (rc : UInt64)
     (h : kRound a rc = kRound c rc) : a = c := by
-  have eq (y : X) : chi (fun i => b a i y) = chi (fun i => b c i y) := by
+  have eq (y : X) : chi (fun i => preChi a i y) = chi (fun i => preChi c i y) := by
     funext x
     have e := congrArg (fun l => lane l x y) h
     rw [link,link] at e
@@ -91,7 +96,7 @@ theorem round_inj {a c : State} (la : a.length = 25) (lc : c.length = 25) (rc : 
     let j := (x-y)*2
     have e := congrArg (fun f => undo f y) (eq j)
     rw [row,row] at e
-    simp only [b, show y+3*j = x from (by
+    simp only [preChi, show y+3*j = x from (by
       exact (show ∀ x y : X, y+3*((x-y)*2) = x by decide) x y)] at e
     apply ext64; intro z
     have k (r : Z) : z+r-r = z := by apply Fin.ext; simp [Fin.val_add,Fin.val_sub]; omega

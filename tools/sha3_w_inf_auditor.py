@@ -44,6 +44,9 @@ for _dx in range(32):
 VALID_ROW0_DIG0 = {dx for dx in range(32) if DDT[dx][0] > 0 or DDT[dx][16] > 0}
 assert VALID_ROW0_DIG0 == {0, 16, 20, 21, 24, 26, 28, 29, 30, 31}
 
+W_DX = [0 if dx == 0 else (5 - max(DDT[dx]).bit_length() + 1) for dx in range(32)]
+ROW0_W = [None if dx not in VALID_ROW0_DIG0 else (0 if dx == 0 else (5 - (DDT[dx][0] + DDT[dx][16]).bit_length() + 1)) for dx in range(32)]
+
 def find_bin(explicit, names):
     cands = ([explicit] if explicit else []) + [shutil.which(n) for n in names] + [f"/home/devon/arx-sat-bin/{n}" for n in names]
     for c in cands:
@@ -152,6 +155,98 @@ def audit_3r_w_inf(max_hw, solver=None, drat_out=None, drat_trim=None, tlim=120)
     os.unlink(fn)
     return status
 
+def encode_chi5_weight(cnf, dx, dy):
+    """Exact chi_5 DDT + differential weight unary bits (weight in {0,2,3,4})."""
+    encode_chi5_ddt_witness(cnf, dx, dy)
+    wlits = [cnf.new() for _ in range(4)]
+    for pat in range(32):
+        w = W_DX[pat]
+        lits = [(-dx[x] if ((pat >> x) & 1) else dx[x]) for x in range(5)]
+        for k in range(w): cnf.add(lits + [wlits[k]])
+    return wlits
+
+def encode_row0_weight(cnf, dx):
+    """Forbid invalid Row-0 patterns & return exact unary weight bits for SHA3-256 digest==0."""
+    wlits = [cnf.new() for _ in range(4)]
+    for pat in range(32):
+        lits = [(-dx[x] if ((pat >> x) & 1) else dx[x]) for x in range(5)]
+        rw = ROW0_W[pat]
+        if rw is None: cnf.add(lits)
+        else:
+            for k in range(rw): cnf.add(lits + [wlits[k]])
+    return wlits
+
+def audit_2col_orbit(spec, max_w=224, solver=None, drat_out=None, drat_trim=None, tlim=120):
+    """Exact 3-round SHA3-256 trail audit from a fixed 2-col 4-bit ker(theta) ΔA_3 orbit
+       `x1,y1a,y1b,x2,y2a,y2b,dz` with ΔA_4 & ΔA_5 completely free (non-kernel allowed!)."""
+    x1, y1a, y1b, x2, y2a, y2b, dz = map(int, spec.split(","))
+    a3_bits = ((x1, y1a, 0), (x1, y1b, 0), (x2, y2a, dz), (x2, y2b, dz))
+    B3_val = [[0]*5 for _ in range(5)]
+    for x, y, z in a3_bits:
+        B3_val[y][(2*x + 3*y) % 5] ^= (1 << ((z + RHO[x][y]) % 64))
+    w3 = sum(W_DX[sum((((B3_val[x][y]>>z)&1)<<x) for x in range(5))] for y in range(5) for z in range(64))
+    cnf = CNF(); zero = cnf.new(); cnf.add([-zero])
+    A4 = [[[zero]*64 for _ in range(5)] for _ in range(5)]
+    for y in range(5):
+        for z in range(64):
+            dx = sum((((B3_val[x][y]>>z)&1)<<x) for x in range(5))
+            if dx == 0: continue
+            dyv = [cnf.new() for _ in range(5)]
+            for x in range(5): A4[x][y][z] = dyv[x]
+            for dy in range(32):
+                if DDT[dx][dy] == 0:
+                    cnf.add([(-dyv[x] if ((dy>>x)&1) else dyv[x]) for x in range(5)])
+    def xor_nz(xs):
+        nz = [v for v in xs if v != zero]
+        return zero if not nz else cnf.xor_list(nz)
+    C4 = [[xor_nz([A4[x][y][z] for y in range(5)]) for z in range(64)] for x in range(5)]
+    D4 = [[xor_nz([C4[(x-1)%5][z], C4[(x+1)%5][(z-1)%64]]) for z in range(64)] for x in range(5)]
+    B4 = [[[zero]*64 for _ in range(5)] for _ in range(5)]
+    for x in range(5):
+        for y in range(5):
+            bx, by, r = y, (2*x + 3*y) % 5, RHO[x][y]
+            for z in range(64): B4[bx][by][(z + r) % 64] = xor_nz([A4[x][y][z], D4[x][z]])
+    A5 = [[[zero]*64 for _ in range(5)] for _ in range(5)]
+    wlits = []
+    for y in range(5):
+        for z in range(64):
+            dxv = [B4[x][y][z] for x in range(5)]
+            if all(v == zero for v in dxv): continue
+            dyv = [cnf.new() for _ in range(5)]
+            for x in range(5): A5[x][y][z] = dyv[x]
+            wlits.extend(encode_chi5_weight(cnf, dxv, dyv))
+    C5 = [[xor_nz([A5[x][y][z] for y in range(5)]) for z in range(64)] for x in range(5)]
+    D5 = [[xor_nz([C5[(x-1)%5][z], C5[(x+1)%5][(z-1)%64]]) for z in range(64)] for x in range(5)]
+    B5_r0 = [[zero]*64 for _ in range(5)]
+    for x in range(5):
+        r = RHO[x][x]
+        for z in range(64): B5_r0[x][(z + r) % 64] = xor_nz([A5[x][x][z], D5[x][z]])
+    for z in range(64):
+        dxv = [B5_r0[x][z] for x in range(5)]
+        if all(v == zero for v in dxv): continue
+        wlits.extend(encode_row0_weight(cnf, dxv))
+    if max_w >= 0:
+        cnf.at_most_k(wlits, max_w - w3)
+    sol = find_bin(solver, ["kissat", "cadical"])
+    if not sol: raise FileNotFoundError("SAT solver not found; pass --solver PATH")
+    with tempfile.NamedTemporaryFile("w", suffix=".cnf", delete=False) as f:
+        fn = f.name
+        f.write(f"p cnf {cnf.nv} {len(cnf.cl)}\n")
+        for c in cnf.cl: f.write(" ".join(map(str, c)) + " 0\n")
+    t0 = time.time()
+    cmd = [sol, f"--time={tlim}", fn] + ([drat_out] if drat_out else [])
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    dt = time.time() - t0
+    status = "SAT" if res.returncode == 10 else ("UNSAT" if res.returncode == 20 else f"RC={res.returncode}")
+    print(f"[AUDIT ORBIT {spec}] W_3={w3}, W_3+W_4+W_5 <= {max_w} ({cnf.nv} vars, {len(cnf.cl)} cls): {status} in {dt:.2f}s")
+    if status == "UNSAT" and drat_out:
+        dt_bin = find_bin(drat_trim, ["drat-trim"])
+        if dt_bin:
+            vr = subprocess.run([dt_bin, fn, drat_out], capture_output=True, text=True)
+            print(f"  [drat-trim] {'s VERIFIED!' if 's VERIFIED' in vr.stdout else 'FAILED!'}")
+    os.unlink(fn)
+    return status
+
 def run_census(w=64):
     seen = set(); cycles = []
     for c0, c1, c2 in itertools.combinations(range(5), 3):
@@ -195,6 +290,8 @@ def main():
     ap.add_argument("--census", action="store_true")
     ap.add_argument("--width", type=int, choices=[8, 16, 32, 64], default=64)
     ap.add_argument("--audit-hw", type=int, default=0, help="Run W=inf 3r SHA3-256 audit for hw(ΔB_4) <= K")
+    ap.add_argument("--audit-orbit", default=None, help="2-col 4-bit ker(theta) ΔA_3 orbit x1,y1a,y1b,x2,y2a,y2b,dz")
+    ap.add_argument("--max-w", type=int, default=224, help="Max W_3+W_4+W_5 for --audit-orbit (-1 for W=inf)")
     ap.add_argument("--solver", default=None)
     ap.add_argument("--drat-out", default=None)
     ap.add_argument("--drat-trim", default=None)
@@ -203,6 +300,7 @@ def main():
     if args.self_test: self_test()
     if args.census: run_census(args.width)
     if args.audit_hw > 0: audit_3r_w_inf(args.audit_hw, args.solver, args.drat_out, args.drat_trim, args.tlim)
+    if args.audit_orbit: audit_2col_orbit(args.audit_orbit, args.max_w, args.solver, args.drat_out, args.drat_trim, args.tlim)
 
 if __name__ == "__main__":
     main()

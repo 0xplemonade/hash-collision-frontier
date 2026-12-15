@@ -1783,10 +1783,116 @@ theorem sha256_r39_k31_concrete_steps18_38_full_schedule_collision_witness :
     (K32_18_38.zip (w2.drop 8)).foldl (fun s (k, w) => step32 s k w) k31_st2_17 := by
   decide
 
+private theorem bv32_sub_eq_xor_of_and_mask (x m : BitVec 32)
+    (h : x &&& m = m) : x - m = x ^^^ m := by
+  have hy : (x ^^^ m) &&& m = 0#32 := by
+    apply BitVec.eq_of_getLsbD_eq; intro i hi
+    have hb := congrArg (fun u => u.getLsbD i) h
+    simp only [BitVec.getLsbD_and, BitVec.getLsbD_xor, BitVec.getLsbD_zero] at hb ⊢
+    cases hx : x.getLsbD i <;> cases hm : m.getLsbD i <;> simp_all
+  have hadd : (x ^^^ m) + m = x := by
+    apply BitVec.eq_of_getLsbD_eq; intro i hi
+    rw [BitVec.getLsbD_add hi, carry_zero_of_and_zero (x ^^^ m) m hy i (by omega),
+        BitVec.getLsbD_xor, Bool.xor_false]
+    cases x.getLsbD i <;> cases m.getLsbD i <;> rfl
+  have hsub := congrArg (fun u => u - m) hadd
+  rw [BitVec.sub_eq_add_neg,
+      show (x ^^^ m) + m + -m = (x ^^^ m) + (m + -m) by ac_rfl,
+      bv_add_neg_self, BitVec.add_zero] at hsub
+  exact hsub.symm
+
+/-- WAVE 133/134 SYMBOLIC MULTI-CARRIER DISJOINTNESS THEOREM FOR `K_31` (`E_20 - 0x06020000`):
+    Across ALL `2^{32}` concrete words `E20 : BitVec 32`:
+    1. On the primary no-borrow fiber `(E20 &&& 0x06020000 = 0x06020000)`,
+       `E20 - 0x06020000 = E20 ^^^ 0x06020000` (`Z_0 = 0x06020000`);
+    2. On the secondary bit-17 borrow fiber `(E20 &&& 0x06060000 = 0x06040000)`,
+       `E20 - 0x06020000 = E20 ^^^ 0x06060000` (`Z_3 = 0x06060000`);
+    3. The two fibers are strictly disjoint (no `E20` satisfies both), certifying exact
+       additive union across `Z_0` and `Z_3` (`2^{-73.378864} → 2^{-73.3660}`). -/
+theorem sha256_r39_k31_z0_z3_borrow_fibers_exact_and_disjoint (E20 : BitVec 32) :
+    ((E20 &&& 0x06020000#32 = 0x06020000#32) → E20 - 0x06020000#32 = E20 ^^^ 0x06020000#32) ∧
+    ((E20 &&& 0x06060000#32 = 0x06040000#32) → E20 - 0x06020000#32 = E20 ^^^ 0x06060000#32) ∧
+    ¬((E20 &&& 0x06020000#32 = 0x06020000#32) ∧ (E20 &&& 0x06060000#32 = 0x06040000#32)) := by
+  refine ⟨fun h => bv32_sub_eq_xor_of_and_mask E20 0x06020000#32 h, ?_, ?_⟩
+  · intro h
+    have h4 : E20 &&& 0x06040000#32 = 0x06040000#32 := by
+      apply BitVec.eq_of_getLsbD_eq; intro i hi
+      have hb := congrArg (fun u => u.getLsbD i) h
+      have hmask : ∀ j : Fin 32, (0x06040000#32).getLsbD j.val = true → (0x06060000#32).getLsbD j.val = true := by decide
+      simp only [BitVec.getLsbD_and] at hb ⊢
+      cases hm : (0x06040000#32).getLsbD i
+      · simp
+      · have hm2 := hmask ⟨i, hi⟩ hm
+        rw [hm2, Bool.and_true, hm] at hb
+        simp [hb]
+    have hsub4 : E20 - 0x06040000#32 = E20 ^^^ 0x06040000#32 := bv32_sub_eq_xor_of_and_mask E20 0x06040000#32 h4
+    have h17 : (E20 ^^^ 0x06040000#32) &&& 0x00020000#32 = 0#32 := by
+      apply BitVec.eq_of_getLsbD_eq; intro i hi
+      have hb := congrArg (fun u => u.getLsbD i) h
+      have hm17 : ∀ j : Fin 32, (0x00020000#32).getLsbD j.val = true →
+          (0x06060000#32).getLsbD j.val = true ∧ (0x06040000#32).getLsbD j.val = false := by decide
+      simp only [BitVec.getLsbD_and, BitVec.getLsbD_xor, BitVec.getLsbD_zero] at hb ⊢
+      cases hm : (0x00020000#32).getLsbD i
+      · simp
+      · obtain ⟨h6, h4f⟩ := hm17 ⟨i, hi⟩ hm
+        rw [h6, h4f, Bool.and_true] at hb
+        simp [hb, h4f]
+    have hadd2 : (E20 ^^^ 0x06040000#32) + 0x00020000#32 = (E20 ^^^ 0x06040000#32) ^^^ 0x00020000#32 := by
+      apply BitVec.eq_of_getLsbD_eq; intro i hi
+      rw [BitVec.getLsbD_add hi, carry_zero_of_and_zero _ _ h17 i (by omega),
+          Bool.xor_false, ← BitVec.getLsbD_xor]
+    have hsplit : E20 - 0x06020000#32 = (E20 - 0x06040000#32) + 0x00020000#32 := by
+      have hc : (0x06020000#32 : BitVec 32) = 0x06040000#32 - 0x00020000#32 := by decide
+      rw [hc]; bv_omega
+    rw [hsplit, hsub4, hadd2]
+    have hxor : (0x06040000#32 : BitVec 32) ^^^ 0x00020000#32 = 0x06060000#32 := by decide
+    rw [BitVec.xor_assoc, hxor]
+  · rintro ⟨h0, h3⟩
+    have b0 := congrArg (fun u => u.getLsbD 17) h0
+    have b3 := congrArg (fun u => u.getLsbD 17) h3
+    simp only [BitVec.getLsbD_and] at b0 b3
+    have h0_17 : (0x06020000#32).getLsbD 17 = true := by decide
+    have h3_17 : (0x06060000#32).getLsbD 17 = true := by decide
+    have h4_17 : (0x06040000#32).getLsbD 17 = false := by decide
+    rw [h0_17, Bool.and_true] at b0
+    rw [h3_17, h4_17, Bool.and_true] at b3
+    rw [b0] at b3; exact Bool.noConfusion b3
+
+def k31_z3_W1_10_25 : List UInt32 :=
+  [0x53291516, 0x996af5e2, 0xdfb1d2b5, 0x00000000, 0x00000000, 0x00000000, 0x27e0cad5, 0x6994ef90,
+   0x1333fed9, 0x3a41f6e3, 0xa1595e57, 0x3458922d, 0x0a6bf8d6, 0x5d8a4a2b, 0x18cd0770, 0xfb308b04]
+def k31_z3_W2_10_25 : List UInt32 :=
+  [0xd3291516, 0x8d6ebf4a, 0xdf9182b5, 0x00000000, 0x00000000, 0x00000000, 0x36e0ead5, 0xe994ef90,
+   0x1333fed9, 0x3a41f6e3, 0xa1595e57, 0x3458922d, 0x0a6bf8d6, 0x5d8a4a2b, 0x1ecf0770, 0xfb308b04]
+
+set_option maxHeartbeats 8000000 in
+/-- WAVE 133/134 CONCRETE `K_31` SECONDARY BORROW CARRIER (`Z_3 = 0x06060000`) `21`-ROUND (`Steps 18..38`)
+    FULL-SCHEDULE `SHA-256` COLLISION WITNESS:
+    Starting from the same `K_31 flip-b0` Step-17 states as `sha256_r39_k31_concrete_steps18_38_full_schedule_collision_witness`,
+    at Step `20` the state enters the disjoint bit-17 borrow fiber `E20 ^^^ E20' = 0x06060000` (`E20' - E20 = -0x06020000`),
+    yet expands cleanly to `ΔW[24] = +0x06020000`, `ΔW[26] = 0x80000000`, `W[27..38] = W'[27..38]`,
+    and hits an identical `256`-bit output state at Step `38`! -/
+theorem sha256_r39_k31_z3_borrow_carrier_concrete_steps18_38_witness :
+    let w1 := expand32Aux k31_z3_W1_10_25 13
+    let w2 := expand32Aux k31_z3_W2_10_25 13
+    let s1_20 := ((K32_18_38.take 3).zip ((w1.drop 8).take 3)).foldl (fun s (k, w) => step32 s k w) k31_st1_17
+    let s2_20 := ((K32_18_38.take 3).zip ((w2.drop 8).take 3)).foldl (fun s (k, w) => step32 s k w) k31_st2_17
+    k31_st1_17 ≠ k31_st2_17 ∧
+    (s1_20.getD 4 0 ^^^ s2_20.getD 4 0) = 0x06060000 ∧
+    (s1_20.getD 4 0 - s2_20.getD 4 0) = 0x06020000 ∧
+    w2.getD 14 0 - w1.getD 14 0 = 0x06020000 ∧
+    (w1.getD 16 0 ^^^ w2.getD 16 0) = 0x80000000 ∧
+    w1.drop 17 = w2.drop 17 ∧
+    (K32_18_38.zip (w1.drop 8)).foldl (fun s (k, w) => step32 s k w) k31_st1_17 =
+    (K32_18_38.zip (w2.drop 8)).foldl (fun s (k, w) => step32 s k w) k31_st2_17 := by
+  decide
+
 #print axioms sha256_r39_concrete_modular_9word_eigen_witness
 #print axioms sha256_commutator_exact_4bits_and_double_commutator_unique_b31
 #print axioms sha2_all_width_r39_free_w13_w14_w15_7word_backcomp_invariance
 #print axioms sha256_r39_row28_b31_zero_carry_and_exact_one_eighth_vs_b30_nine_over_128
 #print axioms sha256_r39_k31_concrete_steps18_38_full_schedule_collision_witness
+#print axioms sha256_r39_k31_z0_z3_borrow_fibers_exact_and_disjoint
+#print axioms sha256_r39_k31_z3_borrow_carrier_concrete_steps18_38_witness
 
 end HashFrontier.Sha2

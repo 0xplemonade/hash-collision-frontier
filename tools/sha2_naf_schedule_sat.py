@@ -406,6 +406,75 @@ def solve_r39_signed_tail(w_start, max_act, solver_bin=None, drat_out=None, drat
     os.unlink(fn)
     return status
 
+def solve_r40_L9_bit(bit_b, solver_bin=None, drat_out=None, drat_trim=None, tlim=60):
+    """Concrete-pair 9-step SHA256-r40 tail (Steps 31..39, ΔS[30]==0 -> ΔS[39]==0) coupled to the
+       exact 6 s_1 schedule recurrences forced by any q >= 13 quiet zone W[18..30]==0, with ΔW[31] = +2^bit_b."""
+    _, K256 = _sha2_consts(32)
+    c = CNF()
+    W1 = {t: c.vec(32) for t in range(31, 40)}
+    W2 = {t: c.vec(32) for t in range(31, 40)}
+    z0 = c.new(); c.cl.append([-z0])
+    ror_v = lambda v, r: v[r:] + v[:r]
+    def xor3(a, b_, d): return [c.xor2(c.xor2(a[j], b_[j]), d[j]) for j in range(32)]
+    def s1v(x): return xor3(ror_v(x, 17), ror_v(x, 19), x[10:] + [z0]*10)
+    def add_const(x, val):
+        cv = [c.new() for _ in range(32)]
+        for j in range(32): c.cl.append([cv[j] if ((val >> j) & 1) else -cv[j]])
+        return c.add_mod(x, cv)
+    def ch_v(x, y, z):
+        out = c.vec(32)
+        for j in range(32):
+            a, b_, d, o = x[j], y[j], z[j], out[j]
+            c.cl.extend([[-a,-b_,o],[-a,b_,-o],[a,-d,o],[a,d,-o]])
+        return out
+    def maj_v(x, y, z):
+        out = c.vec(32)
+        for j in range(32):
+            a, b_, d, o = x[j], y[j], z[j], out[j]
+            c.cl.extend([[-a,-b_,o],[-a,-d,o],[-b_,-d,o],[a,b_,-o],[a,d,-o],[b_,d,-o]])
+        return out
+    c.eq_vec(W2[31], add_const(W1[31], 1 << bit_b))
+    for t in (34, 35, 36, 37):
+        c.eq_vec(c.add_mod(W2[t], s1v(W1[t-2])), c.add_mod(W1[t], s1v(W2[t-2])))
+    c.eq_vec(c.add_mod(c.add_mod(W2[38], s1v(W1[36])), W1[31]), c.add_mod(c.add_mod(W1[38], s1v(W2[36])), W2[31]))
+    c.eq_vec(c.add_mod(c.add_mod(W2[39], s1v(W1[37])), W1[32]), c.add_mod(c.add_mod(W1[39], s1v(W2[37])), W2[32]))
+    Ax = {t: c.vec(32) for t in range(27, 40)}; Ex = {t: c.vec(32) for t in range(27, 40)}
+    Ay = {t: (c.vec(32) if 31 <= t <= 35 else Ax[t]) for t in range(27, 40)}
+    Ey = {t: (c.vec(32) if 31 <= t <= 35 else Ex[t]) for t in range(27, 40)}
+    for t in range(31, 40):
+        kt = K256[t]
+        for Vx, Vy, Wt in [(Ax, Ex, W1[t]), (Ay, Ey, W2[t])]:
+            S1e = xor3(ror_v(Vy[t-1],6), ror_v(Vy[t-1],11), ror_v(Vy[t-1],25))
+            CHe = ch_v(Vy[t-1], Vy[t-2], Vy[t-3])
+            T1 = c.add_mod(c.add_mod(Vy[t-4], S1e), c.add_mod(CHe, add_const(Wt, kt)))
+            S0a = xor3(ror_v(Vx[t-1],2), ror_v(Vx[t-1],13), ror_v(Vx[t-1],22))
+            MJa = maj_v(Vx[t-1], Vx[t-2], Vx[t-3])
+            T2 = c.add_mod(S0a, MJa)
+            c.eq_vec(Vx[t], c.add_mod(T1, T2))
+            c.eq_vec(Vy[t], c.add_mod(Vx[t-4], T1))
+    solver = solver_bin or shutil.which("kissat") or shutil.which("cadical")
+    if not solver:
+        raise SystemExit("No SAT solver found in PATH (install kissat or cadical, or pass --solver).")
+    with tempfile.NamedTemporaryFile("w", suffix=".cnf", delete=False) as f:
+        fn = f.name; f.write(f"p cnf {c.nv} {len(c.cl)}\n")
+        for cl in c.cl: f.write(" ".join(map(str, cl)) + " 0\n")
+    cmd = [solver, "-q"]
+    if "kissat" in os.path.basename(solver): cmd.append(f"--time={tlim}")
+    cmd.append(fn)
+    if drat_out: cmd.append(drat_out)
+    t0 = time.time()
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    dt = time.time() - t0
+    status = "SAT" if p.returncode == 10 else ("UNSAT" if p.returncode == 20 else f"RC={p.returncode}")
+    print(f"[SHA256-r40 general L=9 Steps 31..39 dW[31]=+2^{bit_b}] {status} in {dt:.2f}s ({c.nv} vars, {len(c.cl)} cls)")
+    if status == "UNSAT" and drat_out:
+        dt_bin = drat_trim or shutil.which("drat-trim")
+        if dt_bin:
+            vr = subprocess.run([dt_bin, fn, drat_out], capture_output=True, text=True)
+            print(f"  [drat-trim] {'s VERIFIED!' if 's VERIFIED' in vr.stdout else 'FAILED!'}")
+    os.unlink(fn)
+    return status
+
 def self_test():
     assert sha2_hash_ref(b"abc", "sha256") == hashlib.sha256(b"abc").digest()
     assert sha2_hash_ref(b"abc", "sha512") == hashlib.sha512(b"abc").digest()
@@ -429,6 +498,7 @@ def main():
     ap.add_argument("--max-naf", type=int, default=None)
     ap.add_argument("--signed-tail-opt", type=int, default=None, help="SHA256-r39 b=31 signed-bit tail start step (e.g. 15 or 16)")
     ap.add_argument("--max-act", type=int, default=None, help="Max active signed bits on [signed-tail-opt..26]")
+    ap.add_argument("--r40-L9-bit", type=int, default=None, help="SHA256-r40 general L=9 Steps 31..39 bit position b (dW[31]=+2^b)")
     ap.add_argument("--solver", default=None)
     ap.add_argument("--drat-out", default=None)
     ap.add_argument("--drat-trim", default=None)
@@ -438,6 +508,8 @@ def main():
     if args.gf2_phase_transition: gf2_phase_transition_audit(verbose=True)
     if args.signed_tail_opt is not None and args.max_act is not None:
         solve_r39_signed_tail(args.signed_tail_opt, args.max_act, args.solver, args.drat_out, args.drat_trim, args.tlim)
+    if args.r40_L9_bit is not None:
+        solve_r40_L9_bit(args.r40_L9_bit, args.solver, args.drat_out, args.drat_trim, args.tlim)
     if args.max_naf is not None:
         solve_schedule(args.arch, args.rounds, args.quiet_start, args.quiet_len,
                        args.max_naf, args.solver, args.drat_out, args.drat_trim, args.tlim,

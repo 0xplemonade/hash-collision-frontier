@@ -2495,6 +2495,67 @@ theorem keccak_f1600_8bit_rhocycle_cyc8_17_3r_sha3_256_concrete_impossible :
   exact keccak_kv_row0_kills_3r_sha3_256_collision rhoTable invPiX5 invPiY5 A3 B3 dA3_cyc8_17
           rc3 rc4 rc5 hdiff 48 (by decide) hk
 
+/-- Fast `O(1)` sufficient check for `minDigWeight5r s ≥ 1`: if any slice has `L4 = 0` and `(L0|L1|L2|L3) = 1`,
+    then by `sha3_256_valid_nonzero_requires_L4` that slice cannot zero the digest; fall back to `minDigWeight5r` otherwise. -/
+def hasInvalidRow0Fast (s : Mask10) : Bool :=
+  let d0 := s.c4 ^^^ rol64u s.c1 1
+  let d1 := s.c0 ^^^ rol64u s.c2 1
+  let d2 := s.c1 ^^^ rol64u s.c3 1
+  let d3 := s.c2 ^^^ rol64u s.c4 1
+  let d4 := s.c3 ^^^ rol64u s.c0 1
+  let r0 := rol64u (s.m0 ^^^ d0) (rho 0 0)
+  let r1 := rol64u (s.m1 ^^^ d1) (rho 1 1)
+  let r2 := rol64u (s.m2 ^^^ d2) (rho 2 2)
+  let r3 := rol64u (s.m3 ^^^ d3) (rho 3 3)
+  let r4 := rol64u (s.m4 ^^^ d4) (rho 4 4)
+  if ((r0 ||| r1 ||| r2 ||| r3) &&& ~~~r4) != 0 then true
+  else
+    -- Exact 7 invalid patterns with L4 = 1 ({17, 18, 19, 22, 23, 25, 27}) collapse to `(r0 & ~r2) | (r1 & ~r3)`:
+    (r4 &&& ((r0 &&& ~~~r2) ||| (r1 &&& ~~~r3))) != 0
+
+private theorem hasInvalidRow0Fast_eq_any_invalid_slice (r0 r1 r2 r3 r4 : Bool) :
+    let dx := (if r0 then 1 else 0) + (if r1 then 2 else 0) + (if r2 then 4 else 0) +
+              (if r3 then 8 else 0) + (if r4 then 16 else 0)
+    (((r0 || r1 || r2 || r3) && !r4) || (r4 && ((r0 && !r2) || (r1 && !r3)))) =
+    (minDigRowFast dx != 0) := by
+  cases r0 <;> cases r1 <;> cases r2 <;> cases r3 <;> cases r4 <;> decide
+
+/-- Exact `1`-column `4`-bit `ker(θ_4)` `ΔA_4` census (`5` columns × `5` skipped rows = `25` canonical orbits):
+    checks that EVERY one of the `4^4 = 256` exact `χ_4` DDT outputs `ΔA_5` has at least one invalid
+    Row-0 slice (`hasInvalidRow0Fast = true`, bit-for-bit equivalent to `minDigWeight5r ≥ 1` by
+    `hasInvalidRow0Fast_eq_any_invalid_slice`!). -/
+def oneCol4BitKerA4AllPos (x skip : Nat) : Bool :=
+  let ys := (List.range 5).filter (fun y => y != skip)
+  match ys with
+  | [y0, y1, y2, y3] =>
+    let o0 := chiOptsMask10 (y0 % 5) ((2 * x + 3 * y0) % 5) (rho x y0)
+    let o1 := chiOptsMask10 (y1 % 5) ((2 * x + 3 * y1) % 5) (rho x y1)
+    let o2 := chiOptsMask10 (y2 % 5) ((2 * x + 3 * y2) % 5) (rho x y2)
+    let o3 := chiOptsMask10 (y3 % 5) ((2 * x + 3 * y3) % 5) (rho x y3)
+    o0.all fun a0 => o1.all fun a1 =>
+      let m01 := a0.xor a1
+      o2.all fun a2 =>
+        let m012 := m01.xor a2
+        o3.all fun a3 => hasInvalidRow0Fast (m012.xor a3)
+  | _ => false
+
+def oneCol4BitKerPairs25 : List (Nat × Nat) :=
+  (List.range 5).flatMap fun x => (List.range 5).map fun skip => (x, skip)
+
+set_option maxHeartbeats 8000000 in
+/-- WAVE 135/136 `2`-ROUND `ΔA_4 ∈ ker(θ_4)` `W = ∞` OBSTRUCTION THEOREM (`0 / 75` ORBITS!):
+    Across ALL `50` `2`-bit `ker(θ_4)` `ΔA_4` orbits (`800` exact `χ_4` DDT branches, `3,200` states)
+    AND ALL `25` `1`-column `4`-bit `ker(θ_4)` `ΔA_4` orbits (`6,400` exact `χ_4` DDT branches,
+    `1,600` states), EVERY branch produces `≥ 1` differing digest bit after `R_5` — proving NO
+    `2`-round `R_4 → R_5` `SHA3-256` collision tail can pass through any `2`-bit or `1`-col `4`-bit
+    `ker(θ_4)` `ΔA_4` state even at `W = ∞` (matching our `0 / 64,000` `2`-col `4`-bit C census)! -/
+theorem keccak_f1600_all_50_2bit_ker_a4_and_25_1col_4bit_a4_2r_sha3_256_impossible :
+    twoBitKerPairs50.length = 50 ∧
+    twoBitKerPairs50.all (fun p => twoBitKerAllGe2 p.1 p.2.1 p.2.2) = true ∧
+    oneCol4BitKerPairs25.length = 25 ∧
+    oneCol4BitKerPairs25.all (fun p => oneCol4BitKerA4AllPos p.1 p.2) = true := by
+  decide
+
 #print axioms sha3_256_chi5_valid_row0_patterns
 #print axioms sha3_256_valid_nonzero_requires_L4
 #print axioms keccak_f1600_no_l2_rho_cycle
@@ -2529,5 +2590,6 @@ theorem keccak_f1600_8bit_rhocycle_cyc8_17_3r_sha3_256_concrete_impossible :
 #print axioms keccak_kv_row0_kills_3r_sha3_256_collision
 #print axioms keccak_f1600_all_50_2bit_ker_and_cyc0_cyc6_3r_sha3_256_concrete_impossible
 #print axioms keccak_f1600_8bit_rhocycle_cyc8_17_3r_sha3_256_concrete_impossible
+#print axioms keccak_f1600_all_50_2bit_ker_a4_and_25_1col_4bit_a4_2r_sha3_256_impossible
 
 end HashFrontier.Keccak

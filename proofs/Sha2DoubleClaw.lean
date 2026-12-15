@@ -605,11 +605,44 @@ theorem sha2_double_claw_preserves_dw16_dw17 {w : Nat}
   · simp only [sha2Expand1]
     rw [h1, h2, h15L, h15R, bv_sub_cancel_common_pair, h10]
 
+/-- **WAVE 135/136 ALL-WIDTH `SHA256-r40` `L = 9` TAIL `6`-RECURRENCE REDUCTION THEOREM:**
+    For ANY bit width `w` and ANY two expanded SHA-2 message schedules `W, W'` satisfying
+    `W t = W' t` across the `13`-step quiet zone `18 ≤ t ≤ 30` (leaving the exact minimum
+    `L = 9` closing window `Steps 31..39`, since `L ≤ 8` is impossible by `sha2_r40_q15_s17_tail_lc_impossible`),
+    ALL `6` message differences `W'[t] - W[t]` for `t ∈ {34, 35, 36, 37, 38, 39}` are uniquely
+    determined by `σ_1` and `(W[31..37], W'[31..37])`:
+      - `W'[t] - W[t] = s1 (W'[t-2]) - s1 (W[t-2])` for `t ∈ {34, 35, 36, 37}`,
+      - `W'[38] - W[38] = (s1 (W'[36]) - s1 (W[36])) + (W'[31] - W[31])`,
+      - `W'[39] - W[39] = (s1 (W'[37]) - s1 (W[37])) + (W'[32] - W[32])`.
+    This formally justifies the `3`-word-reduced `Steps 31..39` concrete CNF whose `drat-trim`
+    receipts refute all `9 / 9` top single-bit reignitions `ΔW[31] = +2^b` (`b ∈ {23..31}`). -/
+theorem sha2_all_width_r40_q13_tail_6_recurrences {w : Nat}
+    (s0 s1 : BitVec w → BitVec w) (W W' : Nat → BitVec w)
+    (hq : ∀ t, 18 ≤ t → t ≤ 30 → W t = W' t)
+    (hexp : ∀ t, 34 ≤ t → t ≤ 39 →
+      W t = sha2Expand1 s0 s1 W t ∧ W' t = sha2Expand1 s0 s1 W' t) :
+    (∀ t, 34 ≤ t → t ≤ 37 → W' t - W t = s1 (W' (t - 2)) - s1 (W (t - 2))) ∧
+    W' 38 - W 38 = (s1 (W' 36) - s1 (W 36)) + (W' 31 - W 31) ∧
+    W' 39 - W 39 = (s1 (W' 37) - s1 (W 37)) + (W' 32 - W 32) := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro t hlo hhi
+    obtain ⟨hW, hW'⟩ := hexp t hlo (by omega)
+    rw [hW, hW']; simp only [sha2Expand1]
+    rw [hq (t - 7) (by omega) (by omega), hq (t - 15) (by omega) (by omega),
+        hq (t - 16) (by omega) (by omega), bv_sub_cancel_common_pair, BitVec.sub_self, BitVec.add_zero]
+  · obtain ⟨hW, hW'⟩ := hexp 38 (by omega) (by omega)
+    rw [hW, hW']; simp only [sha2Expand1]
+    rw [hq 23 (by omega) (by omega), hq 22 (by omega) (by omega), bv_sub_cancel_common_pair]
+  · obtain ⟨hW, hW'⟩ := hexp 39 (by omega) (by omega)
+    rw [hW, hW']; simp only [sha2Expand1]
+    rw [hq 24 (by omega) (by omega), hq 23 (by omega) (by omega), bv_sub_cancel_common_pair]
+
 #print axioms ch_neutral_third_arg_mod_sub
 #print axioms sha2_all_width_9step_std_iv_connect
 #print axioms doubleClawFullW_preserves_diffs
 #print axioms sha2_double_claw_e567_neutral_absorb
 #print axioms sha2_r40_q15_s17_tail_lc_impossible
 #print axioms sha2_double_claw_preserves_dw16_dw17
+#print axioms sha2_all_width_r40_q13_tail_6_recurrences
 
 end Sha2DoubleClaw

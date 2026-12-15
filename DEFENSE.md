@@ -2,6 +2,14 @@
 
 Register before working on a result. Commit the target, model, baseline, scope, tests and stopping rule. Record the outcome separately on [the board](FRONTIER.md), including failures. A registration is a prediction, never evidence.
 
+## D3 · BLAKE3 output fold and W1 · baseline `47d5e85`
+
+**Question.** What does XOR folding alone guarantee for a reviewer given incomplete observations of the final state? Compare partial records of final-state differences for any two distinct one-block messages with equal `H3` digests. Use the elementary word-support test as a derived baseline: a completely unchanged word opposite a provably changed one rules out equality.
+
+**Prediction.** Even one conflicting pair of bits suffices. Prove strict inclusion on that same domain through the actual digest serialization. For an arbitrary XOR output and partially observed input, prove exactly when a completion exists and how many bits remain free. Apply at zero output difference. Completeness is for the fold alone; claim neither reachability, entropy nor attack cost.
+
+**Stop.** Admit only with a Lean cover, independent small-width count checks, unchanged digest vectors and a negative control. Otherwise report the missing link. No search for collisions.
+
 ## D2 · Partial checkpoint records · baseline `835ff28`
 
 **Question.** Given some matching and some differing full states, when do the SHA-2 eight-step uniqueness and 16-word schedule laws suffice to reject the record? Retain D1's entire universe, including the same start and distinct blocks. The observations may leave checkpoints unspecified.

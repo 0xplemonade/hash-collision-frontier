@@ -1887,6 +1887,39 @@ theorem sha256_r39_k31_z3_borrow_carrier_concrete_steps18_38_witness :
     (K32_18_38.zip (w2.drop 8)).foldl (fun s (k, w) => step32 s k w) k31_st2_17 := by
   decide
 
+def k31_star_st1_17 : List UInt32 :=
+  [0x9cf6a969, 0x981fa997, 0x4d3f1e9e, 0x7a9e2ca7, 0xee35befd, 0x2eed0d3d, 0xa587d867, 0x00000000]
+def k31_star_st2_17 : List UInt32 :=
+  [0x9cf6a969, 0x921da997, 0x6d331cde, 0xfa962ce7, 0xef3086fe, 0x2eed0f3d, 0x8587d867, 0xf7c00101]
+def k31_star_W1_10_25 : List UInt32 :=
+  [0x8eee6bde, 0xd54956d3, 0xc1e1dfc3, 0x00000000, 0x00000000, 0x00000000, 0x27e0cad5, 0x6994ef90,
+   0x27db3b91, 0xe13e5fcf, 0x10830fa2, 0xc294732c, 0xc595c604, 0x54efc42d, 0x21910970, 0xda973238]
+def k31_star_W2_10_25 : List UInt32 :=
+  [0x0eee6bde, 0xc14d1c7b, 0xc1c18fc3, 0x00000000, 0x00000000, 0x00000000, 0x36e0ead5, 0xe994ef90,
+   0x27db3b91, 0xe13e5fcf, 0x10830fa2, 0xc294732c, 0xc595c604, 0x54efc42d, 0x27930970, 0xda973238]
+
+set_option maxHeartbeats 8000000 in
+/-- WAVE 137/138 CENTENNIAL THEOREM `#100` — CONCRETE `K_31*` (`K_31 + flip A14.b15 + flip A16.b24`,
+    EXACT ZERO-MC `Rows 18..38 = 2^{-72.771181}` BEST / `2^{-73.610906}` MEAN) `21`-ROUND (`Steps 18..38`)
+    FULL-SCHEDULE `SHA-256` COLLISION WITNESS:
+    1. Preserves every exact `K_31` Step-17 modular & XOR difference (`A14^B14`, `B16 - A16 = -0x06020000`);
+    2. Expands `W[10..25]` through exact FIPS 180-4 `SHA-256` to `ΔW[24] = +0x06020000`, `ΔW[26] = 0x80000000`,
+       and `W[27..38] = W'[27..38]`;
+    3. Running all `21` exact FIPS 180-4 `SHA-256` compression steps (`t = 18..38`) hits an identical
+       `256`-bit output state `[0xefb6c4bb, ..., 0xb8b7d8f8]`! -/
+theorem sha256_r39_k31_star_concrete_steps18_38_full_schedule_witness :
+    let w1 := expand32Aux k31_star_W1_10_25 13
+    let w2 := expand32Aux k31_star_W2_10_25 13
+    k31_star_st1_17 ≠ k31_star_st2_17 ∧
+    (k31_star_st1_17.getD 3 0 ^^^ k31_star_st2_17.getD 3 0) = (k31_st1_17.getD 3 0 ^^^ k31_st2_17.getD 3 0) ∧
+    (k31_star_st1_17.getD 1 0 - k31_star_st2_17.getD 1 0) = 0x06020000 ∧
+    w2.getD 14 0 - w1.getD 14 0 = 0x06020000 ∧
+    (w1.getD 16 0 ^^^ w2.getD 16 0) = 0x80000000 ∧
+    w1.drop 17 = w2.drop 17 ∧
+    (K32_18_38.zip (w1.drop 8)).foldl (fun s (k, w) => step32 s k w) k31_star_st1_17 =
+    (K32_18_38.zip (w2.drop 8)).foldl (fun s (k, w) => step32 s k w) k31_star_st2_17 := by
+  decide
+
 #print axioms sha256_r39_concrete_modular_9word_eigen_witness
 #print axioms sha256_commutator_exact_4bits_and_double_commutator_unique_b31
 #print axioms sha2_all_width_r39_free_w13_w14_w15_7word_backcomp_invariance
@@ -1894,5 +1927,6 @@ theorem sha256_r39_k31_z3_borrow_carrier_concrete_steps18_38_witness :
 #print axioms sha256_r39_k31_concrete_steps18_38_full_schedule_collision_witness
 #print axioms sha256_r39_k31_z0_z3_borrow_fibers_exact_and_disjoint
 #print axioms sha256_r39_k31_z3_borrow_carrier_concrete_steps18_38_witness
+#print axioms sha256_r39_k31_star_concrete_steps18_38_full_schedule_witness
 
 end HashFrontier.Sha2

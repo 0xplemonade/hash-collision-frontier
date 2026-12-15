@@ -247,6 +247,75 @@ def audit_2col_orbit(spec, max_w=224, solver=None, drat_out=None, drat_trim=None
     os.unlink(fn)
     return status
 
+def get_8bit_ker45_w16_cycle(target_idx):
+    """Return canonical 8-bit 4-column RHO-cycle `A4` at index `target_idx` (e.g. 3,5,7,10,15,26,27,28)."""
+    def rol64(x, r): return ((x << r) | (x >> (64 - r))) & ((1 << 64) - 1) if r else x
+    cols_all = [(0,1,2,3),(0,1,2,4),(0,1,3,4),(0,2,3,4),(1,2,3,4)]
+    seen = []
+    for cs in cols_all:
+        for perm in itertools.permutations(cs[1:]):
+            c = (cs[0],) + perm
+            for d0, d1, d2, d3 in itertools.permutations(range(5), 4):
+                z0 = 0
+                z1 = (z0 + RHO[c[0]][d1] - RHO[c[1]][d1]) % 64
+                z2 = (z1 + RHO[c[1]][d2] - RHO[c[2]][d2]) % 64
+                z3 = (z2 + RHO[c[2]][d3] - RHO[c[3]][d3]) % 64
+                if (z3 + RHO[c[3]][d0] - RHO[c[0]][d0]) % 64 != 0: continue
+                pts = ((c[0],d0,z0),(c[0],d1,z0),(c[1],d1,z1),(c[1],d2,z1),(c[2],d2,z2),(c[2],d3,z2),(c[3],d3,z3),(c[3],d0,z3))
+                A4 = [[0]*5 for _ in range(5)]
+                for x, y, z in pts: A4[x][y] ^= (1 << z)
+                if any(all(rol64(A4[x][y], sh) == S[x][y] for x in range(5) for y in range(5)) for S in seen for sh in range(64)):
+                    continue
+                if len(seen) == target_idx: return A4
+                seen.append(A4)
+    raise ValueError(f"cycle index {target_idx} out of range ({len(seen)} total)")
+
+def audit_ker45_pullback(cyc_idx, max_hw_a3=128, solver=None, drat_out=None, drat_trim=None, tlim=60):
+    """Certify minimum hw(ΔA_3 = L_3^-1(χ_3^-1(ΔA_4))) for 8-bit ker45_w16 RHO-cycle `cyc_idx`."""
+    A4 = get_8bit_ker45_w16_cycle(cyc_idx)
+    cnf = CNF(); zero = cnf.new(); cnf.add([-zero])
+    B3 = [[[zero]*64 for _ in range(5)] for _ in range(5)]
+    for y in range(5):
+        for z in range(64):
+            dy = sum((((A4[x][y]>>z)&1)<<x) for x in range(5))
+            if dy == 0: continue
+            dxv = [cnf.new() for _ in range(5)]
+            for x in range(5): B3[x][y][z] = dxv[x]
+            for dx in range(32):
+                if DDT[dx][dy] == 0:
+                    cnf.add([(-dxv[x] if ((dx>>x)&1) else dxv[x]) for x in range(5)])
+    A3 = [[[cnf.new() for _ in range(64)] for _ in range(5)] for _ in range(5)]
+    C3 = [[cnf.xor_list([A3[x][y][z] for y in range(5)]) for z in range(64)] for x in range(5)]
+    D3 = [[cnf.xor2(C3[(x-1)%5][z], C3[(x+1)%5][(z-1)%64]) for z in range(64)] for x in range(5)]
+    for x in range(5):
+        for y in range(5):
+            bx, by, r = y, (2*x + 3*y) % 5, RHO[x][y]
+            for z in range(64):
+                lhs = cnf.xor2(A3[x][y][z], D3[x][z])
+                rhs = B3[bx][by][(z + r) % 64]
+                if rhs == zero: cnf.add([-lhs])
+                else: cnf.add([-lhs, rhs]); cnf.add([lhs, -rhs])
+    flat_a3 = [A3[x][y][z] for x in range(5) for y in range(5) for z in range(64)]
+    cnf.at_most_k(flat_a3, max_hw_a3)
+    sol = find_bin(solver, ["kissat", "cadical"])
+    if not sol: raise FileNotFoundError("SAT solver not found; pass --solver PATH")
+    with tempfile.NamedTemporaryFile("w", suffix=".cnf", delete=False) as f:
+        fn = f.name; f.write(f"p cnf {cnf.nv} {len(cnf.cl)}\n")
+        for c in cnf.cl: f.write(" ".join(map(str, c)) + " 0\n")
+    t0 = time.time()
+    cmd = [sol, f"--time={tlim}", fn] + ([drat_out] if drat_out else [])
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    dt = time.time() - t0
+    status = "SAT" if res.returncode == 10 else ("UNSAT" if res.returncode == 20 else f"RC={res.returncode}")
+    print(f"[KER45 PULLBACK cyc8#{cyc_idx}] hw(ΔA_3) <= {max_hw_a3} ({cnf.nv} vars, {len(cnf.cl)} cls): {status} in {dt:.2f}s")
+    if status == "UNSAT" and drat_out:
+        dt_bin = find_bin(drat_trim, ["drat-trim"])
+        if dt_bin:
+            vr = subprocess.run([dt_bin, fn, drat_out], capture_output=True, text=True)
+            print(f"  [drat-trim] {'s VERIFIED!' if 's VERIFIED' in vr.stdout else 'FAILED!'}")
+    os.unlink(fn)
+    return status
+
 def run_census(w=64):
     seen = set(); cycles = []
     for c0, c1, c2 in itertools.combinations(range(5), 3):
@@ -292,6 +361,8 @@ def main():
     ap.add_argument("--audit-hw", type=int, default=0, help="Run W=inf 3r SHA3-256 audit for hw(ΔB_4) <= K")
     ap.add_argument("--audit-orbit", default=None, help="2-col 4-bit ker(theta) ΔA_3 orbit x1,y1a,y1b,x2,y2a,y2b,dz")
     ap.add_argument("--max-w", type=int, default=224, help="Max W_3+W_4+W_5 for --audit-orbit (-1 for W=inf)")
+    ap.add_argument("--audit-ker45-pullback", type=int, default=None, help="8-bit ker45_w16 cycle index (e.g. 3,5,7,10,15,26,27,28)")
+    ap.add_argument("--max-hw", type=int, default=128, help="Max hw(ΔA_3) for --audit-ker45-pullback")
     ap.add_argument("--solver", default=None)
     ap.add_argument("--drat-out", default=None)
     ap.add_argument("--drat-trim", default=None)
@@ -301,6 +372,8 @@ def main():
     if args.census: run_census(args.width)
     if args.audit_hw > 0: audit_3r_w_inf(args.audit_hw, args.solver, args.drat_out, args.drat_trim, args.tlim)
     if args.audit_orbit: audit_2col_orbit(args.audit_orbit, args.max_w, args.solver, args.drat_out, args.drat_trim, args.tlim)
+    if args.audit_ker45_pullback is not None:
+        audit_ker45_pullback(args.audit_ker45_pullback, args.max_hw, args.solver, args.drat_out, args.drat_trim, args.tlim)
 
 if __name__ == "__main__":
     main()

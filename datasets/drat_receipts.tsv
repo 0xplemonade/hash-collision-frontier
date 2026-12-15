@@ -50,3 +50,12 @@ SHA256-r39	b31_signed_tail15_act22	UNSAT	s VERIFIED	9.45	python3 tools/sha2_naf_
 SHA3-256-r6	hw1_B4_W_inf	UNSAT	s VERIFIED	0.04	python3 tools/sha3_w_inf_auditor.py --audit-hw 1 --drat-out /tmp/s3_hw1.drat
 SHA3-256-r6	hw2_B4_W_inf_1p28M	UNSAT	s VERIFIED	42.20	python3 tools/sha3_w_inf_auditor.py --audit-hw 2 --drat-out /tmp/s3_hw2.drat
 SHA3-256-r6	2col_4bit_o2633_W224	UNSAT	s VERIFIED	0.16	python3 tools/sha3_w_inf_auditor.py --audit-orbit 2,3,4,3,2,3,49 --max-w 224 --drat-out /tmp/s3_o2633_w224.drat
+SHA3-256-r6	ker45_w16_cyc8_3_hwA3_128	UNSAT	s VERIFIED	2.24	python3 tools/sha3_w_inf_auditor.py --audit-ker45-pullback 3 --max-hw 128 --drat-out /tmp/s3_k45_3_128.drat
+SHA3-256-r6	ker45_w16_cyc8_5_hwA3_128	UNSAT	s VERIFIED	5.11	python3 tools/sha3_w_inf_auditor.py --audit-ker45-pullback 5 --max-hw 128 --drat-out /tmp/s3_k45_5_128.drat
+SHA3-256-r6	ker45_w16_cyc8_7_hwA3_128	UNSAT	s VERIFIED	2.21	python3 tools/sha3_w_inf_auditor.py --audit-ker45-pullback 7 --max-hw 128 --drat-out /tmp/s3_k45_7_128.drat
+SHA3-256-r6	ker45_w16_cyc8_10_hwA3_128	UNSAT	s VERIFIED	6.52	python3 tools/sha3_w_inf_auditor.py --audit-ker45-pullback 10 --max-hw 128 --drat-out /tmp/s3_k45_10_128.drat
+SHA3-256-r6	ker45_w16_cyc8_15_hwA3_128	UNSAT	s VERIFIED	1.58	python3 tools/sha3_w_inf_auditor.py --audit-ker45-pullback 15 --max-hw 128 --drat-out /tmp/s3_k45_15_128.drat
+SHA3-256-r6	ker45_w16_cyc8_26_hwA3_128	UNSAT	s VERIFIED	5.69	python3 tools/sha3_w_inf_auditor.py --audit-ker45-pullback 26 --max-hw 128 --drat-out /tmp/s3_k45_26_128.drat
+SHA3-256-r6	ker45_w16_cyc8_27_hwA3_128	UNSAT	s VERIFIED	4.23	python3 tools/sha3_w_inf_auditor.py --audit-ker45-pullback 27 --max-hw 128 --drat-out /tmp/s3_k45_27_128.drat
+SHA3-256-r6	ker45_w16_cyc8_28_hwA3_128	UNSAT	s VERIFIED	2.14	python3 tools/sha3_w_inf_auditor.py --audit-ker45-pullback 28 --max-hw 128 --drat-out /tmp/s3_k45_28_128.drat
+SHA3-256-r6	ker45_w16_cyc8_26_hwA3_256	UNSAT	s VERIFIED	11.76	python3 tools/sha3_w_inf_auditor.py --audit-ker45-pullback 26 --max-hw 256 --drat-out /tmp/s3_k45_26_256.drat

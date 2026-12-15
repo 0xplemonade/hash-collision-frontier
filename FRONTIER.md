@@ -6,7 +6,33 @@
 |---|---|---|
 | SHA-256, 39 or 40 steps | [D2: partial checkpoint records](proofs/Frontier.lean) · structural | Which remaining patterns occur? |
 | BLAKE3, 3 rounds | [D3: partial final states](proofs/Frontier.lean) · exact for XOR folding | Reachability from messages |
-| SHA3-256, 6 rounds | No qualifying cover yet | Ordinary collision cost |
+| SHA3-256, 6 rounds | [D4: full-state equality](proofs/Frontier.lean) · every checkpoint | Ordinary collision cost |
+
+### D4 · Where must two messages differ? · [preregistered](DEFENSE.md)
+
+Two distinct byte strings of length 0–135 **always have different 1,600-bit states** after the same rounds. If their six-round SHA3-256 digests agree, at least one of the **21 unreturned lanes** must differ. These include 13 unused rate lanes and eight capacity lanes. We cannot say which group contains the difference.
+
+The baseline distinguishes padded inputs. The new rule covers every common list of round constants, including the empty list; even the first round `[1]` separates the rules. [Lean checks the actual round](proofs/Permutation.lean) on all 25-lane inputs. The key step is θ: if two outputs agree, the column parity differences satisfy a recurrence. Doubling its offsets six times removes the bit rotation. Only the all-zero solution fits the five columns. The [cover](proofs/Frontier.lean) also checks padding, lane loading and output serialization. This verifies a known permutation property for this implementation. It leaves digest-only collisions possible.
+
+**Controls.** For lengths 0, 1, 7, 8, 9, 134 and 135 (byte *i* = 29*i* + 6 modulo 256), an independent forward-coordinate calculation matched all 25 lanes after 0, 1, 6 and 24 rounds. All seven full digests matched Python `hashlib.sha3_256`. The original 135-byte ramp still passes. Digest checks caught a dropped suffix at length 135, a repeated lane in θ and a three-lane output.
+
+<details>
+<summary>Cycle 50 · public HashSmash score audit (separate from the proofs)</summary>
+
+The [Yukon snapshot](https://www.yukon.org/hashsmash) loaded SHA-256 results only. These are **third-party estimates** for complete messages, standard IV and the full digest. Scores are log₂(T × max(1, memory / 1 MiB)). Gate methods count complete-hash equivalents; scalar counts target compressions. Read each method separately. All listed minima were unique, with no human decision recorded. No score tied its threshold.
+
+| Prefix | Strict test | Active addressed-memory v3 | Historical evidence |
+|---|---:|---|---|
+| SHA-256/39 | <85 | 0/18 · Jbenisek 86.319974926945 | None below 85; gate v2 minimum 85.617311313496 |
+| SHA-256/40 | <128 | No scored row | Scalar 31/32 below; separate historical ledger 25/32 below |
+| SHA3-256/6 | <103 | Results unavailable | Registered target; page still loading |
+| BLAKE3/3 | <128 | Results unavailable | Only rounds 1 and 2 listed |
+
+**Six of the same 32 submissions change sides at 40 steps.** Scalar leader soispoke scored 123.89689 on scalar and 132.138471193745 on the ledger. Ledger leader sraiw scored 123.90708 and 127.518298621423 respectively. Match by submission ID and candidate digest. The ledger rows have `separateScoreEvidence`; neither historical tally establishes a v3 result. Exploratory AI review (`plausible_not_refuted`) is weaker than independent verification. Missing scores and birthday references count as neither successes nor failures.
+
+Snapshot SHA-256 `f47ffae0aa29f20fe5ed83d0029874431ca97cdb880eec5b30e23a87e65b0133`. Validity version `4512a8c2`. Count valid score pairs once per submission and evaluation. Evaluation / submission ID prefixes: v3 `b9ede571/cb7dbbec`; gate v2 `2f2e67fd/94f9cddb` (39), separate ledger `2f2e67fd/de42b4cc` (40); scalar `2db94367/34626b42` (40), plus two 40-step rows under `4512a8c2`.
+
+</details>
 
 ### D3 · What does W1 hide? · [preregistered](DEFENSE.md)
 

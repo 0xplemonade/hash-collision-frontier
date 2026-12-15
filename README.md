@@ -4,7 +4,7 @@ A compact, zero-cruft cryptanalyst's toolkit for four open reduced-round **full 
 
 **[Defensive Pareto board](FRONTIER.md)** · What can you rule out now that you couldn't before? Check the cover with `./verify_all.sh --board` (Lean 4.34.1 only).
 
-- **Start here:** **[`GUIDE.md`](GUIDE.md)** opens with a 1-screen **Frontier Scorecard** (live public HashSmash full-ordinary-collision targets, proved dead ends, verified records grouped strictly by attack class, open attack vectors, and exact commands to run).
+- **Start here:** **[`GUIDE.md`](GUIDE.md)** opens with a 1-screen **Frontier Scorecard** (historical HashSmash full-ordinary-collision targets, proved dead ends, verified records grouped strictly by attack class, open attack vectors, and exact commands to run).
 - **Tools reference:** **[`tools/README.md`](tools/README.md)** gives a 1-table Tool Chooser, the shared `_sat_core.py` architecture, core recipes, and our causal-control checklist.
 - **Machine-checked proofs (`proofs/`):** shared [spec](proofs/Spec.lean), [cover](proofs/Frontier.lean) and supporting modules.
 - **Standalone tools (`tools/`):** `1` shared CNF/DRAT core (`_sat_core.py`) + `6` zero-dependency Python solvers/certifiers + `2` OpenMP C/C++ sweepers (`sha3_sweeper.c`, `sha3_a4_kv_sweeper.cpp`).

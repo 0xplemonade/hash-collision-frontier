@@ -1,4 +1,5 @@
 import Spec
+import Permutation
 namespace HashFrontier.D1
 open Sha2 Spec
 
@@ -337,3 +338,102 @@ theorem cover : (∀ (J : Type) (d : J → Bool) (r : Record J), Exact d r) ∧
 
 #print axioms cover
 end HashFrontier.D3
+
+namespace HashFrontier.D4
+open Spec Keccak
+
+private theorem size (m : Msg 135) : (spongePad m).length = 136 := by
+  have := m.property; unfold spongePad; split <;> simp <;> omega
+
+-- At the longer message's delimiter, the shorter one has zero or 0x80.
+private theorem shorter {x y : Msg 135} (lt : x.val.length < y.val.length) :
+    spongePad x ≠ spongePad y := by
+  intro h
+  have := y.property
+  have e := congrArg (·[y.val.length]?) h
+  unfold spongePad at e
+  rw [List.getElem?_append_right (Nat.le_of_lt lt), List.getElem?_append_right (Nat.le_refl _),
+    Nat.sub_self, ite_eq_right (show x.val.length ≠ 135 by omega)] at e
+  by_cases k : y.val.length = 135
+  · rw [ite_eq_left k, List.getElem?_append_right (by simp; omega)] at e
+    simp only [List.length_append,List.length_replicate,List.length_cons,List.length_nil] at e
+    rw [show y.val.length - x.val.length - (1 + (134-x.val.length)) = 0 by omega] at e
+    exact (by decide : (128:UInt8) ≠ 134) (Option.some.inj e)
+  · rw [ite_eq_right k, List.getElem?_append_left (by simp; omega),
+      List.getElem?_append_right (by simp; omega), List.getElem?_replicate, ite_eq_left (by simp; omega)] at e
+    exact (by decide : (0:UInt8) ≠ 6) (Option.some.inj e)
+
+private theorem load {s t : List UInt8} (ls : s.length = 8) (lt : t.length = 8)
+    (h : UInt64.ofNat (be s.reverse) = UInt64.ofNat (be t.reverse)) : s = t := by
+  have bound (a : List UInt8) : be a.reverse < 256^a.length := by
+    induction a with
+    | nil => decide
+    | cons b l ih =>
+      have := b.toNat_lt
+      simp only [be,List.reverse_cons,List.foldl_append,List.foldl_cons,List.foldl_nil,
+        List.length_cons,Nat.pow_succ] at *
+      omega
+  have u := bound s; have v := bound t
+  rw [ls] at u; rw [lt] at v
+  have e := congrArg UInt64.toNat h
+  rw [UInt64.toNat_ofNat_of_lt' u, UInt64.toNat_ofNat_of_lt' v] at e
+  exact List.reverse_inj.mp (D3.bytes (by simp [ls,lt]) 0 0 e).2
+
+private theorem input {x y : Msg 135} (h : absorb x = absorb y) : x = y := by
+  have words := List.map_inj_left.mp (List.append_cancel_right h)
+  have e : spongePad x = spongePad y := by
+    apply List.ext_getElem?; intro i
+    by_cases hi : i < 136
+    · have w := load (by simp [size]; omega) (by simp [size]; omega)
+        (words (i/8) (List.mem_range.mpr (by omega)))
+      have u := congrArg (·[i%8]?) w
+      simpa only [List.getElem?_take,ite_eq_left (Nat.mod_lt i (by decide : 0 < 8)),
+        List.getElem?_drop,show 8*(i/8)+i%8 = i by omega] using u
+    · simp [List.getElem?_eq_none (show (spongePad x).length ≤ i by rw [size]; omega),
+        List.getElem?_eq_none (show (spongePad y).length ≤ i by rw [size]; omega)]
+  exact Subtype.ext (List.append_inj_left e (Nat.le_antisymm
+    (Nat.le_of_not_gt fun k => shorter k e.symm) (Nat.le_of_not_gt fun k => shorter k e)))
+
+private theorem emit {a b : List UInt64} (len : a.length = b.length)
+    (h : a.flatMap (fun x => le 8 x.toNat) = b.flatMap (fun x => le 8 x.toNat)) : a = b := by
+  induction a generalizing b with
+  | nil => cases b <;> simp_all
+  | cons x xs ih =>
+    cases b with
+    | nil => simp at len
+    | cons y ys =>
+      simp only [List.flatMap_cons] at h
+      obtain ⟨w,t⟩ := List.append_inj h (by simp [le])
+      rw [ih (Nat.succ.inj len) t]; congr 1
+      simp only [le,List.range_succ,List.range_zero,List.map_cons,List.map_nil,
+        List.cons_append,List.nil_append,List.cons.injEq,← UInt8.toNat_inj,
+        UInt8.toNat_ofNat',Nat.shiftRight_eq_div_pow] at w
+      have := x.toNat_lt; have := y.toNat_lt
+      apply UInt64.toNat_inj.mp; omega
+
+def aliasAt (cs : List UInt64) := ∃ x y, x ≠ y ∧ cs.foldl kRound (absorb x) = cs.foldl kRound (absorb y)
+
+theorem cover : Gain aliasAt (· = []) (fun _ => True) ∧
+    ∀ x y, x ≠ y → H6 x = H6 y → (spongeState 6 x).drop 4 ≠ (spongeState 6 y).drop 4 := by
+  have step (cs : List UInt64) (a : List UInt64) (ha : a.length = 25) :
+      (cs.foldl kRound a).length = 25 ∧ ∀ b, b.length = 25 → cs.foldl kRound a = cs.foldl kRound b → a = b := by
+    induction cs generalizing a with
+    | nil => exact ⟨ha,fun _ _ h => h⟩
+    | cons rc cs ih =>
+      have l (s : List UInt64) : (kRound s rc).length = 25 := rfl
+      have u := ih _ (l a)
+      exact ⟨u.1,fun b hb e => round_inj ha hb rc (u.2 _ (l b) e)⟩
+  have len (m : Msg 135) : (absorb m).length = 25 := rfl
+  have sound (cs) : ¬ aliasAt cs := by
+    rintro ⟨x,y,ne,h⟩; exact ne (input ((step cs _ (len x)).2 _ (len y) h))
+  refine ⟨⟨fun cs _ => sound cs,fun _ _ => trivial,[1],trivial,by decide⟩,?_⟩
+  intro x y ne h tail
+  have n (m : Msg 135) : (spongeState 6 m).length = 25 := (step _ _ (len m)).1
+  have head : (spongeState 6 x).take 4 = (spongeState 6 y).take 4 := by
+    apply emit (by simp [n]); exact (D3.bytes (by simp [le,n,List.map_const']) 0 0 h).2
+  apply sound (rcGenAux 6 1); refine ⟨x,y,ne,?_⟩
+  change spongeState 6 x = spongeState 6 y
+  rw [← List.take_append_drop 4 (spongeState 6 x), head, tail, List.take_append_drop]
+
+#print axioms cover
+end HashFrontier.D4

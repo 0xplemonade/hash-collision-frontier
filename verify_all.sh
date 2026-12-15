@@ -20,11 +20,11 @@ mods=(Sha2ScheduleAndRecords Blake3)
 if [[ ${1:-} == --board ]]; then
   awk '/^namespace |^end HashFrontier/; /^def rcGenAux /{p=1} /^def digAsym /{p=0} p' \
     "$ROOT/proofs/Keccak.lean" > "$LEAN_PATH/Keccak.lean"
-  "$LEAN" -R "$LEAN_PATH" -o "$LEAN_PATH/Keccak.olean" "$LEAN_PATH/Keccak.lean"
+  "$LEAN" -j1 -R "$LEAN_PATH" -o "$LEAN_PATH/Keccak.olean" "$LEAN_PATH/Keccak.lean"
 else
   mods+=(Keccak Chi5DerivativeLinearization Sha2DoubleClaw)
 fi
-for m in "${mods[@]}" Spec Frontier; do
+for m in "${mods[@]}" Spec Permutation Frontier; do
   f="$ROOT/proofs/$m.lean"
   name="$(basename "$f")"
   if grep -qE '^\s*(sorry|admit)\b|by\s+(sorry|admit|native_decide)\b' "$f"; then
@@ -43,6 +43,7 @@ for m in "${mods[@]}" Spec Frontier; do
 'HashFrontier.D1.cover' depends on axioms: [propext, Classical.choice, Quot.sound]
 'HashFrontier.D2.cover' depends on axioms: [propext, Quot.sound]
 'HashFrontier.D3.cover' depends on axioms: [propext, Classical.choice, Quot.sound]
+'HashFrontier.D4.cover' depends on axioms: [propext, Classical.choice, Quot.sound]
 AXIOMS
     printf '\n%s\n' "$out"
   else

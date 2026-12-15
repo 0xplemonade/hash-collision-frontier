@@ -33,11 +33,18 @@ def foldWords (v : St16) (i : Fin 8) := (lanes v i).1 ^^^ (lanes v i).2
 def wire (f : Fin 8 → UInt32) := be ((List.ofFn f).flatMap fun a => le 4 a.toNat)
 def blake (r : Nat) (m : Msg 64) := wire (foldWords (blakeState r m))
 
-def sponge (r : Nat) (m : Msg 135) :=
-  let bytes := m.val ++ (if m.val.length = 135 then [0x86] else
+def spongePad (m : Msg 135) := m.val ++ (if m.val.length = 135 then [0x86] else
     [6] ++ List.replicate (134-m.val.length) 0 ++ [128])
+
+def absorb (m : Msg 135) :=
+  let bytes := spongePad m
   let lanes := (List.range 17).map fun i => UInt64.ofNat (be (((bytes.drop (8*i)).take 8).reverse))
-  let a := (rcGenAux r 1).foldl kRound (lanes ++ List.replicate 8 0)
+  lanes ++ List.replicate 8 0
+
+def spongeState (r : Nat) (m : Msg 135) := (rcGenAux r 1).foldl kRound (absorb m)
+
+def sponge (r : Nat) (m : Msg 135) :=
+  let a := spongeState r m
   be ((a.take 4).flatMap fun x => le 8 x.toNat)
 
 abbrev Block := Fin 16 → BitVec 32

@@ -2,6 +2,14 @@
 
 Register before working on a result. Commit the target, model, baseline, scope, tests and stopping rule. Record the outcome separately on [the board](FRONTIER.md), including failures. A registration is a prediction, never evidence.
 
+## D2 · Partial checkpoint records · baseline `835ff28`
+
+**Question.** Given some matching and some differing full states, when do the SHA-2 eight-step uniqueness and 16-word schedule laws suffice to reject the record? Retain D1's entire universe, including the same start and distinct blocks. The observations may leave checkpoints unspecified.
+
+**Prediction.** Fill between known matches at most eight steps apart, once. A forced mismatch conflict or a D1 triple after filling is necessary and sufficient for contradiction under these two rules. Prove soundness on the shared SHA-256 trace and completeness **only for the rules**. On D1's 24-position masks, require `Gain` against D1 itself. Use matches at 0 and 2 with a mismatch at 1 as the strictness test.
+
+**Controls and stop.** Check both sides of the eight-step cutoff, an actual shorter compression record, and independent mask counts. Reject any regression in D1. Stop with a kernel-checked cover or log no gain. No collision search or security-bit estimate.
+
 ## D1 · SHA-2 checkpoint coverage · baseline `3af934d`
 
 **Question.** Can a reviewer rule out entire classes of internal equality patterns for distinct blocks without trusting a search program? Use every pair of distinct 16-word blocks, every common starting state and every 24 consecutive checkpoints (state 0 is the input). Assume only the published SHA-2 step and expansion shapes; quantify over word size and mixing functions. Include SHA-256 at 39 and 40 steps. This is a structural condition, with no conversion to bits of attack cost.

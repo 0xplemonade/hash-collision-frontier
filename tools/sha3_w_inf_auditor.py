@@ -221,6 +221,37 @@ def audit_ker45_pullback(cyc_idx, max_hw_a3=128, solver=None, drat_out=None, dra
     return solve_and_certify(cnf, f"KER45 PULLBACK cyc8#{cyc_idx} hw(ΔA_3)<={max_hw_a3}",
                              solver=solver, drat_out=drat_out, drat_trim=drat_trim, tlim=tlim)
 
+def audit_a4_pullback(spec, max_hw_a3=128, solver=None, drat_out=None, drat_trim=None, tlim=60):
+    """Certify minimum hw(ΔA_3 = L_3^-1(χ_3^-1(ΔA_4))) for ANY ΔA_4 bit list `x,y,z;x,y,z;...`."""
+    pts = [tuple(map(int, p.split(","))) for p in spec.split(";")]
+    A4 = [[0]*5 for _ in range(5)]
+    for x, y, z in pts: A4[x][y] ^= (1 << z)
+    cnf = CNF()
+    B3 = [[[cnf.F]*64 for _ in range(5)] for _ in range(5)]
+    for y in range(5):
+        for z in range(64):
+            dy = sum((((A4[x][y] >> z) & 1) << x) for x in range(5))
+            if dy == 0: continue
+            dxv = [cnf.new() for _ in range(5)]
+            for x in range(5): B3[x][y][z] = dxv[x]
+            for dx in range(32):
+                if DDT[dx][dy] == 0:
+                    cnf.add([(-dxv[x] if ((dx >> x) & 1) else dxv[x]) for x in range(5)])
+    A3 = [[[cnf.new() for _ in range(64)] for _ in range(5)] for _ in range(5)]
+    C3 = [[cnf.xor_list([A3[x][y][z] for y in range(5)]) for z in range(64)] for x in range(5)]
+    D3 = [[cnf.xor2(C3[(x-1)%5][z], C3[(x+1)%5][(z-1)%64]) for z in range(64)] for x in range(5)]
+    for x in range(5):
+        for y in range(5):
+            bx, by, r = y, (2*x + 3*y) % 5, RHO[x][y]
+            for z in range(64):
+                lhs = cnf.xor2(A3[x][y][z], D3[x][z])
+                rhs = B3[bx][by][(z + r) % 64]
+                if rhs == cnf.F: cnf.eq_const(lhs, 0)
+                else: cnf.eq_vec([lhs], [rhs])
+    cnf.at_most_k([A3[x][y][z] for x in range(5) for y in range(5) for z in range(64)], max_hw_a3)
+    return solve_and_certify(cnf, f"A4 PULLBACK ({len(pts)} bits) hw(ΔA_3)<={max_hw_a3}",
+                             solver=solver, drat_out=drat_out, drat_trim=drat_trim, tlim=tlim)
+
 def audit_a4_orbit(spec, solver=None, drat_out=None, drat_trim=None, tlim=60):
     """Certify 2-round W=inf SHA3-256 impossibility from any ΔA_4 in ker(theta_4) bit list `x,y,z;x,y,z;...`."""
     pts = [tuple(map(int, p.split(","))) for p in spec.split(";")]
@@ -338,9 +369,10 @@ def main():
     ap.add_argument("--audit-orbit", default=None, help="2-col 4-bit ker(theta) ΔA_3 orbit x1,y1a,y1b,x2,y2a,y2b,dz")
     ap.add_argument("--max-w", type=int, default=224, help="Max W_3+W_4+W_5 for --audit-orbit (-1 for W=inf)")
     ap.add_argument("--audit-ker45-pullback", type=int, default=None, help="8-bit ker45_w16 cycle index (e.g. 3,5,7,10,15,26,27,28)")
-    ap.add_argument("--audit-a4-orbit", default=None, help="ΔA_4 in ker(theta_4) bit list `x,y,z;x,y,z;...` for 2r W=inf check")
+    ap.add_argument("--audit-a4-orbit", default=None, help="ΔA_4 bit list `x,y,z;...` for 2r W=inf check")
+    ap.add_argument("--audit-a4-pullback", default=None, help="ΔA_4 bit list `x,y,z;...` for chi_3^-1 pullback hw(ΔA_3)<=max-hw")
     ap.add_argument("--audit-a4-hw2", action="store_true", help="Verify all 1,280,800 hw(ΔA_4)<=2 + 155 1-col concrete states via (K,V)")
-    ap.add_argument("--max-hw", type=int, default=128, help="Max hw(ΔA_3) for --audit-ker45-pullback")
+    ap.add_argument("--max-hw", type=int, default=128, help="Max hw(ΔA_3) for --audit-ker45-pullback / --audit-a4-pullback")
     add_solver_args(ap, default_tlim=120)
     args = ap.parse_args()
     if args.self_test: self_test()
@@ -352,6 +384,8 @@ def main():
         audit_ker45_pullback(args.audit_ker45_pullback, args.max_hw, args.solver, args.drat_out, args.drat_trim, args.tlim)
     if args.audit_a4_orbit:
         audit_a4_orbit(args.audit_a4_orbit, args.solver, args.drat_out, args.drat_trim, args.tlim)
+    if args.audit_a4_pullback:
+        audit_a4_pullback(args.audit_a4_pullback, args.max_hw, args.solver, args.drat_out, args.drat_trim, args.tlim)
 
 if __name__ == "__main__":
     main()

@@ -5,8 +5,41 @@
 | Target | Strongest admitted exclusion | Still open |
 |---|---|---|
 | SHA-256, 39 or 40 steps | [D2: partial checkpoint records](proofs/Frontier.lean) · structural | Which remaining patterns occur? |
-| BLAKE3, 3 rounds | [D3: partial final states](proofs/Frontier.lean) · exact for XOR folding | Reachability from messages |
+| BLAKE3, 3 rounds | [D6: final half-round `b3Diag` + fold pairs](proofs/Frontier.lean) · exact for `g4` + fold (extends D3) | Reachability from messages |
 | SHA3-256, 6 rounds | [D5: final-round Row-0 `χ` poset](proofs/Frontier.lean) · exact for `χ` (extends D4) | Ordinary collision cost |
+
+### D6 · What does BLAKE3's final half-round rule out beyond the fold? · [preregistered](DEFENSE.md)
+
+D3 analyzed BLAKE3's output XOR fold alone, treating the 16 final state words as arbitrary inputs. Step back one half-round to `b3Diag`, which runs four parallel quarter-round `G` calls right before the fold. The output fold pairs those four calls into two disjoint couples: `(G_4, G_6)` and `(G_5, G_7)`. In each couple, the top half `(a, b)` of one call's output XORs with the bottom half `(c, d)` of its partner's output.
+
+For any single `G` call with fixed message words `(mx, my)`, we prove **two new all-width, all-rotation obstructions** (`blake_G_zero_cd_forces_zero_ab` and `blake_G_zero_ab_in_cd_out_forces_all`) alongside determinism, bijectivity, and `zero_ab`. Out of the six pairs of halves among `(ab_in, cd_in, ab_out, cd_out)`, **five force all four halves equal**; only `(cd_in = 0, ab_out = 0)` can stay zero in a nonzero difference (`(1, 0, 0, 1)`). Thus exactly **7 of 16** word-pair patterns survive fixed-message `g4`—and Lean verifies concrete 32-bit `g4` witnesses realizing all seven (including `(1, 0, 0, 1)`), proving tightness.
+
+| Coupled-pair rule `(G_4, G_6)` or `(G_5, G_7)` | Complete 10-bit patterns (of 1,024) | Fixed-message `mL=mR=0` (of 64 D3) | Partial observations (of 59,049) |
+|---|---:|---:|---:|
+| D3 output fold alone | 256 | 64 | 35,721 |
+| **D6 `b3Diag` + fold (all 5 `G` laws)** | **134** (890 excluded) | **14** (78.1% eliminated) | **28,511** (+7,210 excluded) |
+
+*Note on preregistration:* Cycle 52 preregistered 146 / 18 using four `G` laws; proof construction uncovered the fifth all-width law (`blake_G_zero_ab_in_cd_out_forces_all`), tightening the exact counts to **134 / 14**.
+
+Lean proves soundness on actual one-block `Spec.H3` (and every positive round count `Spec.blake (r + 1)`) via the shared `Encoding.wire_inj` law, tightness of `gOk` on real 32-bit `g4`, and `Spec.Gain` over D3's fold baseline with three cross-call separating witnesses (`w_ab`, `w_cd`, `w_cross`) linking one call's input directly to its partner's output across the fold. This is a structural exclusion for the final half-round plus fold; it makes no claim about message reachability or ordinary collision cost.
+
+**Controls.** Independent Python enumeration verified all 1,024 complete 10-bit patterns, all 59,049 partial observations, concrete 32-bit `g4` witnesses for all 7 surviving fixed-message patterns, and a real 1-round `Spec.blake 1` colliding message pair (62 B vs 63 B) on both `(G_4, G_6)` and `(G_5, G_7)`. Lean semantically rejected dropping the fifth `G` law (failing `= 134`), forbidding the realizable `(1, 0, 0, 1)` pattern, and claiming D3 already rejects `w_ab`.
+
+<details>
+<summary>Cycle 52 · public HashSmash score audit (separate from the proofs)</summary>
+
+Fresh static HTTP GET of [Yukon HashSmash](https://www.yukon.org/hashsmash) (no script execution; snapshot SHA-256 `e71f258545174c1c2c34d46fc59c33b32e15ca6d9c03a7e9ceaa4d68612a50b7`, 3,260,641 B). Compared with Cycle 51 (`1,151` unique `(submissionId, evaluationId)` rows), 21 new rows arrived under active `hashsmash-gate-tm-v3` (`b9ede571`, 0 removed; `1,172` total): 16 invalid/unscored and **5 new valid scored rows**.
+
+| Target & strict test | Policy | Valid n | Below test | Unique min (submitter / sid / eid) | Evidence & notes |
+|---|---|---:|---:|---|---|
+| SHA-256/39 `< 85` | Active `gate-tm-v3` | 19 (+1) | 0 | `86.317400576402` (`geeknik` / `3a21d9b1` / `b9ede571`) | `human: null`, `plausible_not_refuted` |
+| SHA-256/40 `< 128` | Active `gate-tm-v3` | 4 (+4) | 4 | `127.506071569679` (`Jbenisek` / `6eead10e` / `b9ede571`) | `human: null`, `plausible_not_refuted`; see unit note |
+| SHA3-256/6 `< 103` | Registered manifest only | — | — | — | Static GET has no embedded score rows |
+| BLAKE3/3 `< 128` | Unlisted (r1, r2 only) | — | — | — | Static GET has no embedded score rows |
+
+All four active `gate-tm-v3` rows at SHA-256/40 (`6eead10e` `127.506071569679`, `898bcf95` `127.506403420505`, `5d809757` `127.515499533110`, `ce2d4271` `127.516258977844`; all `memoryLog2Bytes: 20`) sit strictly below 128.0 with no human review (`human: null`) and exploratory AI status `plausible_not_refuted`. No `r = 64` row exists under `gate-tm-v3` for baseline comparison; note that `gate-tm-v3` measures `canonical-complete-hash-equivalents`, where a 40-round call is `40/64` of a full 64-round hash (`log₂(40/64) ≈ −0.678`). Historical policy rows (`gate-tm-v2`, `scalar-tm-v1`, `offline-ledger-basis-v1`) are unchanged from Cycle 51 and remain unpooled. No ties occurred at any threshold.
+
+</details>
 
 ### D5 · Which Row-0 differences survive the final `χ`? · [preregistered](DEFENSE.md)
 

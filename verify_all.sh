@@ -45,6 +45,7 @@ for m in "${mods[@]}" Spec Encoding Permutation Frontier; do
 'HashFrontier.D3.cover' depends on axioms: [propext, Classical.choice, Quot.sound]
 'HashFrontier.D4.cover' depends on axioms: [propext, Classical.choice, Quot.sound]
 'HashFrontier.D5.cover' depends on axioms: [propext, Classical.choice, Quot.sound]
+'HashFrontier.D6.cover' depends on axioms: [propext, Classical.choice, Quot.sound]
 AXIOMS
     printf '\n%s\n' "$out"
   else

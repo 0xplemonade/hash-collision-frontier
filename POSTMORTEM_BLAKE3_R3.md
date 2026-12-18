@@ -1,0 +1,103 @@
+# Defensive Postmortem: `@omergoldz`'s Real-IV Full Collision on 3-Round BLAKE3
+
+**Event.** On December 17, 2026, `@omergoldz` published two distinct 129-byte messages (`m1`, `m2`) that produce an exact real-IV full 256-bit collision on 3-round BLAKE3 ([post `2133592917159629282`](https://x.com/omergoldz/status/2133592917159629282)).
+
+**Independent check.** Run `python3 tools/audit_omergoldz_blake3_r3.py`. Both messages hash under 3-round official BLAKE3 (standard IV, chunk counter 0, official flags) to:
+
+```text
+7883eb5206c0265f0927bb753f8e76ac8a65b7955bf3e3752b3197f829ba7fc7
+```
+
+Block 1 (`64` bytes, `flags = 0`) achieves a **full 512-bit internal state collision** after `R2_Diag`, so all 16 final state words match before the XOR fold and any non-empty suffix appended after Block 1 collides. The pair does not collide on 4, 5, 6, or 7-round BLAKE3 (`122`, `125`, `121`, and `129` differing digest bits out of `256`).
+
+---
+
+## 1. Mechanical Audit of Every Published BLAKE3 Theorem Here
+
+Every machine-checked proof in this repository remains mathematically true: **zero** Lean proofs and **zero** `drat-trim` receipts were contradicted. Plugging `(m1, m2)` directly into our theorems shows the exact premises that let a real-IV full collision walk straight past them:
+
+| Published result | Checked status on `(m1, m2)` | Exact premise bypassed |
+|---|---|---|
+| `Spec.H3` (`proofs/Spec.lean`) | Outside domain | `Spec.H3` models one-block messages (`≤ 64` B, `cv = IV`, `flags = 11`). `(m1, m2)` is `129` B (`3` blocks): Block 0 chooses `cv1`; Block 1 collides at `flags = 0`; Block 2 (`0x00`) finalizes. |
+| **D3** (output fold, `FRONTIER.md`) | **Satisfied** (0 contradictions) | Block 1 collides in all 512 state bits, trivially satisfying the fold. |
+| **D6** (`b3Diag` + fold, `FRONTIER.md`) | **Satisfied** (0 contradictions) | `(G_4, G_6)` has pattern `(0,0,1,0, 0,1, 0,0,0,0)` and `(G_5, G_7)` is all-zero. D6 constrains only fixed-message (`m = 0`) calls; in `R2_Diag` the sole active call (`G_6`) uses `mR = 1` (`Δ⁺m[11] = -0x1dd00000`) to cancel `Δ⁺v[2] = +0x1dd00000`. |
+| **72 BLAKE3 `drat-trim` receipts** (`datasets/drat_receipts.tsv`, `GUIDE.md`) | **All 72 satisfied** (0 contradictions) | Every single receipt missed `(m1, m2)` through one or more of four modeling gates: **weight cap** (63 receipts), **word-subset restriction** omitting `{2, 3, 11, 13}` (51 receipts), **MSB-only** `0x80000000` restriction (16 receipts), or **`HR = 5` (`2.5r`)** target instead of `HR = 6` (`3.0r`) (2 receipts). |
+
+This separates two questions that defenders must keep distinct:
+1. *Were our formal proofs sound?* Yes.
+2. *Did our `GUIDE.md` `drat-trim` "walls" measure collision resistance on 3-round BLAKE3?* **No.** The bridge from those bounds to collision cost failed through five concrete modeling gaps.
+
+---
+
+## 2. How the Collision Actually Works — and the Five Modeling Gaps It Exposed
+
+Block 1 differs in exactly **four** message words:
+
+| Word | `ΔXOR` (`hw`) | `Δ⁺ = w2 − w1 mod 2³²` (`NAF`) | Active slots `(R0, R1, R2)` |
+|---|---:|---:|---|
+| `m[2]` | `0x62d025d0` (12) | `+0x1dd01dd0` (8) | `R0_Col G1`, `R1_Col G0`, `R2_Col G2` |
+| `m[3]` | `0x22300000` (4) | `+0x22100000` (3) | `R0_Col G1`, `R1_Col G1`, `R2_Col G0` |
+| `m[11]` | `0x22d00000` (5) | `-0x1dd00000` (4) | `R0_Diag G5`, `R1_Diag G4`, `R2_Diag G6` |
+| `m[13]` | `0x00002230` (4) | `-0x00001dd0` (4) | `R0_Diag G6`, `R1_Col G3`, `R2_Col G2` |
+
+### Gap 1 · XOR `xdp^+` weight (`W = 910`, `W(R1+R2) = 425`) is a broken proxy for ARX collision cost
+Under the exact Lipmaa–Moriai `xdp^+` metric encoded in `tools/blake3_arx_sat.py` (`(a + b) + m` grouping), Block 1's actual trail has:
+
+```text
+R0_Col = 118,  R0_Diag = 367  ->  W(R0)    = 485
+R1_Col = 311,  R1_Diag =  63  ->  W(R1)    = 374
+R2_Col =  39,  R2_Diag =  12  ->  W(R2)    =  51
+------------------------------------------------
+W(R1 + R2) = 425   (3.3x birthday!)
+W_total    = 910   (7.1x birthday!)
+```
+
+A real laptop-found collision carries **`W(R1+R2) = 425` bits** in `xdp^+` for two compounding reasons:
+- **Signed-modular cancellations look expensive in XOR.** In `R2_Col G_0` (`Δ⁺v[0] = -0x22100000`, `Δ⁺m[3] = +0x22100000`) and `R2_Diag G_6` (`Δ⁺v[2] = +0x1dd00000`, `Δ⁺m[11] = -0x1dd00000`), the first modular addition cancels to exact zero with **probability `1`** (`0` bits), yet `xdp^+` charged them `8` and `12` bits. In `R2_Col G_2`, the 4-bit XOR mask `0x2230` represents `-0x1dd0`, `-0x2210`, and `+0x1dd0` via three 4-bit sign choices — **exact probability `2^{-12}`** — while `xdp^+` charged `31` bits. Across all of `R2`, true signed-modular cost is **`12` bits vs. `51` in `xdp^+`** (`4.25×` overestimate); across `R1_Diag + R2`, true signed-modular cost is **`38` bits (`26 + 12`) vs. `114` in `xdp^+`** (`3.0×` overestimate).
+- **Message freedom annihilates Markov independence past Round 0.** We added `--free-r0` assuming message modification stops after Round 0. In this trail, **7 unchanged message words (`m[0, 5, 7, 8, 9, 12, 14]`) never enter any active `G` call in `R1` or `R2`** (and `m[15]` enters `R2_Diag G_6` only after the difference has already vanished on `mx`). That leaves hundreds of bits of middle-out control over `R0` and `R1_Col` (`W = 485 + 311 = 796`), turning `W(R1_Col) = 311` from probabilistic work into constraint solving.
+
+### Gap 2 · Word-subset slicing missed a cross-half schedule resonance
+Every high-weight DRAT receipt (`W ≤ 64..128`) restricted `--active-words` to single words, `R0_Col {0..7}`, `R0_Diag {8..15}`, or `{9,11,13,15}`. The set `{2, 3, 11, 13}` crosses both halves (`{2, 3} ∈ R0_Col`, `{11, 13} ∈ R0_Diag`) and triggers a surgical convergence:
+- `R0_Col`: only `G_1` active.
+- `R1_Col`: `G_0, G_1, G_3` each collapse to a single active word (`v[0], v[5], v[15]`), all three landing in **one** diagonal call (`R1_Diag G_4`).
+- `R1_Diag`: only `G_4` active, outputting `v[0] = -0x22100000`, `v[10] = +0x22100000`.
+- `R2_Col` + `R2_Diag`: `G_0` and `G_6` cancel deterministically; only `G_2` does 12 bits of work.
+
+### Gap 3 · 1-block target specs hide multi-block chosen-CV real-IV collisions
+`Spec.H3` restricted BLAKE3 to `≤ 64` B (`cv = IV`, `flags = 11`). Real BLAKE3 allows arbitrary chaining prefixes. Here Block 0 (`m0[0..3]` nonzero, with `q1 - q0 = 128,407,127 ≈ 2^{26.94}` as `uint64`s) turns any chosen-CV / `flags = 0` middle-block collision on Block 1 into a full real-IV ordinary collision with one trailing byte (`0x00`). Restricting defensive specs to single-block fixed-IV targets misses real-IV attacks whenever prefix randomization buys freedom in Round 0.
+
+### Gap 4 · MSB-only restrictions (`0x80000000`) exclude signed-binary duality
+Every `--msb-only` bound used `0x80000000` because MSB never carries out of bit 31. Omergoldz's differences (`0x2230`, `0x1dd0`, `0x2210`) contain **no MSB bit** and rely on non-MSB bit-sign duality (`+` vs. `-` on bits `4, 5, 9, 13`).
+
+### Gap 5 · Bounding `HR = 5` (`2.5r`) leaves the final half-round cancellation open
+The `r2col_msb_freeR0_W128` receipts required zero difference at `HR = 5`, while `(m1, m2)` keeps `v[2]` nonzero through `R2_Col` and cancels it for free in `R2_Diag G_6` at `HR = 6`.
+
+---
+
+## 3. Contextualizing Defensive Theorems: The 4-Rung Ladder
+
+Defenders cannot put an honest percentage on *unknown* attacks. What we can give readers is a clear grade showing **how many assumptions a theorem makes about the attacker**, applied candidly to our own archive:
+
+| Rung | What is constrained | Examples in this repository | Honest security meaning |
+|---|---|---|---|
+| **1. Search-model bound** | One heuristic attack template (XOR `xdp^+`, Markov independence, word subset, MSB-only) | `GUIDE.md` `blake3_arx_sat.py` `W ≤ k` DRAT bounds | **Search-space pruning lemma.** Useful for comparing components; easy for real attackers to sidestep and prone to helping attackers prune dead branches. |
+| **2. Structural / adversarial-prefix bound** | Exact component laws or worst-case tail barriers after granting an omnipotent attacker arbitrary state at round `k` and arbitrary `cv` | **D1, D2, D3, D4, D5, D6** (`FRONTIER.md`); `Keccak` `(K,V)` concrete-pair bridges; `Sha2` `L_min = 9` | **Attack-agnostic within its structural scope.** Does not break when round transitions are correlated; still requires a separate bridge to full collision cost. |
+| **3. Exact solution-set bound** | True non-existence (`UNSAT`) of pairs `(M1, M2)` in a domain `D` under the actual equations (no Markov proxy) | `g5g7-2r-floor` concrete-pair `hw = 0 UNSAT`; `SHA2` concrete-pair `L = 9/10` top-bit laws | **Unconditional inside `D`.** Any break must leave `D`. |
+| **4. Mode / black-box reduction** | Outer hash mode given an ideal inner primitive | (Not on this board; standard indifferentiability) | **Complete against generic/mode attacks**; blind only to internal primitive structure. |
+
+---
+
+## 4. Rules Adopted for Future Defensive Theorems
+
+1. **Mandatory Escape-Hatch Ledger at the top of every theorem.** Equal in prominence to the theorem statement, list every assumption an attacker must break to beat it (difference algebra, independence, block count, word subset, round window, flags).
+2. **Known-Attack Calibration Gate.** Before presenting any new defensive bound on `r` rounds of a hash, test it against the strongest known real-IV collisions on `r` or `r - 1` rounds (starting with `@omergoldz`'s 3-round BLAKE3 witness here). If the theorem's hypotheses don't even capture the known collisions one round below, label it Rung 1 explicitly.
+3. **Grant an omnipotent oracle on controllable rounds, and bound the residual in the right algebra.** For ARX hashes, exempting `R0` in XOR `xdp^+` failed. Future tail bounds must (a) allow arbitrary state after the attacker's message-freedom horizon (here at least `R1_Col` and arbitrary `cv` / `flags = 0`), and (b) use **signed-modular / NAF** or exact concrete-pair equations rather than XOR `xdp^+` alone.
+4. **Publish falsifiable two-sided brackets and track margin per round.** Never read a Rung-1 reduced-round bound as a certificate. Pair best known real-IV attack (`BLAKE3`: now **3.0 rounds full real-IV** via `@omergoldz`, plus **3.5 rounds `201/256` near-collision** on Block 1) against the defensive barrier, and judge full **7-round BLAKE3** by how fast the *slowest-dying* mechanism closes as rounds increase.
+
+---
+
+## 5. Concrete Next Defensive Questions Opened by This Break
+
+1. **Does the `{2, 3, 11, 13}` modular-cancellation mechanism survive at 4 rounds?** In `R3`, `{3, 13}` re-inject into `R3_Col G_2, G_3` (activating 8/16 words) and `{2, 11}` re-inject into `R3_Diag G_5` (activating all 16/16 words, `hw = 127/256`). What is the minimum **signed-modular (NAF)** tail weight across `R2 + R3` on 4-round BLAKE3 over *all* 16-word differences, granting an omnipotent attacker arbitrary state after `R1`?
+2. **Multi-block `Spec` extension.** Extend `Spec.H3` / `Spec.blake` on the board to cover multi-block single-chunk messages (`cv` reachable from `IV` via prefix blocks, `flags ∈ {0, 1, 10, 11}`), so board exclusions cannot silently omit chosen-CV real-IV collisions.
+3. **Extend D6 backward across `R2_Col` with `m ≠ 0` cancellation laws.** D6 left `m = 1` unconstrained, which is the exact door `R2_Diag G_6` used. Adding the exact modular-cancellation law for `m ≠ 0` (`Δa_in = -Δmx` forces zero output iff `Δb_in = Δc_in = Δd_in = Δmy = 0`) turns this collision from a surprise into a tight boundary witness for D7.

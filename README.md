@@ -4,6 +4,8 @@ A compact, zero-cruft cryptanalyst's toolkit for four open reduced-round **full 
 
 **[Defensive Pareto board](FRONTIER.md)** · What can you rule out now that you couldn't before? Check the cover with `./verify_all.sh --board` (Lean 4.34.1 only).
 
+**[Postmortem: `@omergoldz`'s real-IV 3-round BLAKE3 collision](POSTMORTEM_BLAKE3_R3.md)** (December 17, 2026) · Independent verification (`tools/audit_omergoldz_blake3_r3.py`), theorem-by-theorem gap audit (zero proof errors; five concrete modeling gaps), the 4-Rung Ladder applied to this archive, and new rules for future defensive theorems.
+
 - **Start here:** **[`GUIDE.md`](GUIDE.md)** opens with a 1-screen **Frontier Scorecard** (historical HashSmash full-ordinary-collision targets, proved dead ends, verified records grouped strictly by attack class, open attack vectors, and exact commands to run).
 - **Tools reference:** **[`tools/README.md`](tools/README.md)** gives a 1-table Tool Chooser, the shared `_sat_core.py` architecture, core recipes, and our causal-control checklist.
 - **Machine-checked proofs (`proofs/`):** shared [spec](proofs/Spec.lean), [cover](proofs/Frontier.lean) and supporting modules.

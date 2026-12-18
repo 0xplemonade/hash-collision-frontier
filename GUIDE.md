@@ -2,6 +2,8 @@
 
 This guide is built for a cryptanalyst who wants **the current state of the art without reading historical notes**: what is machine-proved impossible, the exact hypothesis each proof requires, our strongest concrete witnesses, and the highest-leverage open attack vectors. This historical guide mixes models and evidence levels. Use the [defensive board](FRONTIER.md) for audited scope. Timeouts leave questions open, and solver certificates alone concern encoded formulas.
 
+> **Important update (December 17, 2026):** `@omergoldz` demonstrated a real-IV full collision on 3-round BLAKE3 (`129` B, 3 blocks). Under our `tools/blake3_arx_sat.py` XOR `xdp^+` model, that collision scores `W(R1+R2) = 425` and `W_total = 910` (while true signed-modular cost of Round 2 is `12` bits). Every `BLAKE3-r3` DRAT bound in this guide is a **Rung-1 search-space pruning lemma**, not a collision-cost barrier; read **[`POSTMORTEM_BLAKE3_R3.md`](POSTMORTEM_BLAKE3_R3.md)** before relying on any `BLAKE3-r3` bound below.
+
 ---
 
 ## 0. Day-1 Frontier Scorecard (historical)

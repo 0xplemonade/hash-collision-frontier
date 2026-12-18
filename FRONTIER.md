@@ -2,6 +2,8 @@
 
 **What can we rule out that we couldn't before?** Compare with the registered baseline, not with a theorem count. No admitted result here gives a lower bound on the work to find an ordinary collision.
 
+> **Update (December 17, 2026):** `@omergoldz` published a real-IV full 256-bit collision on 3-round BLAKE3 (`129` B, 3 blocks; full 512-bit state collision on Block 1). Both D3 and D6 hold on Block 1 with zero contradictions; see **[`POSTMORTEM_BLAKE3_R3.md`](POSTMORTEM_BLAKE3_R3.md)** and `tools/audit_omergoldz_blake3_r3.py` for the full audit, the five modeling gaps exposed across this archive, and the 4-Rung Ladder for future defensive theorems.
+
 | Target | Strongest admitted exclusion | Still open |
 |---|---|---|
 | SHA-256, 39 or 40 steps | [D2: partial checkpoint records](proofs/Frontier.lean) · structural | Which remaining patterns occur? |

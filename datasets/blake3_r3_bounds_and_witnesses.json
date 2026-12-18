@@ -361,6 +361,42 @@
         "HashFrontier.Blake3.blake_G_universal_all_width_dbd0_2bit_modular_identity",
         "HashFrontier.Blake3.blake2s_and_blake2b_freestart_dbd0_resonance_2p5r_records"
       ]
+    },
+    "blake3_3r_real_iv_full256_collision_goldzweig_2026": {
+      "description": "External real-IV full 256-bit ordinary collision on 3-round BLAKE3 published by Omer Goldzweig (@omergoldz, Dec 17, 2026) and independently verified: 129 B (3 blocks: 64 B chosen-CV prefix Block 0 + 64 B flags=0 colliding Block 1 achieving a full 512-bit state collision via a 4-word modular-XOR local collision on m[2,3,11,13] + 1 B 0x00 Block 2). All Lean covers (D3, D6) and all 72 BLAKE3 drat-trim receipts hold with 0 contradictions; see POSTMORTEM_BLAKE3_R3.md for the five modeling gaps exposed.",
+      "author": "Omer Goldzweig (@omergoldz)",
+      "date": "2026-12-17",
+      "source_url": "https://x.com/omergoldz/status/2133592917159629282",
+      "len_bytes": 129,
+      "blocks": 3,
+      "active_words_block1": [2, 3, 11, 13],
+      "m1_hex": "bca95512495a58bc1300fd19495a58bc000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000b42045f6873f1776290682afe545948171e61cba2f0d5037b83e7ff646db4823177ed087c2c23bcfc9c8fcd7a65d59eccb8140fb07fdf245f149ba8304fc24e800",
+      "m2_hex": "bca95512495a58bc1300fd19495a58bc000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000b42045f6873f1776f92352cde545a4a371e61cba2f0d5037b83e7ff646db4823177ed087c2c23bcfc9c8fcd7a65d89cecb8140fb37dff245f149ba8304fc24e800",
+      "cv1_hex": "374bbd463d51a9ac6e0e07e7afb4452ec136d93a8a90ab953c544796e2f04eef",
+      "block1_cv_out_hex": "ee722b6458d8b79f94d737880644c13e8f9ab005abcd8390b7d7c2f73ed41662",
+      "digest_3r_hex": "7883eb5206c0265f0927bb753f8e76ac8a65b7955bf3e3752b3197f829ba7fc7",
+      "hw_3r_block1_full512": 0,
+      "hw_3r_digest256": 0,
+      "hw_3p5r_block1_fold256": 55,
+      "hw_4r_digest256": 122,
+      "hw_7r_digest256": 129,
+      "xdp_weights_block1": {
+        "R0_Col": 118,
+        "R0_Diag": 367,
+        "R1_Col": 311,
+        "R1_Diag": 63,
+        "R2_Col": 39,
+        "R2_Diag": 12,
+        "R1_plus_R2": 425,
+        "total": 910
+      },
+      "signed_modular_tail_bits": {
+        "R1_Diag": 26,
+        "R2": 12,
+        "R1_Diag_plus_R2": 38
+      },
+      "audit_script": "tools/audit_omergoldz_blake3_r3.py",
+      "postmortem": "POSTMORTEM_BLAKE3_R3.md"
     }
   }
 }

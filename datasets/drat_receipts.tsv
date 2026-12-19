@@ -198,3 +198,6 @@ BLAKE3-r7	b3_r7_merkle_parent_1child_tot_G_le_40_Rung2	UNSAT	s VERIFIED	0.20	pyt
 BLAKE3-r3	b3_r3_r1r2_goldzweig_calib_signed_adpxor_le_4_Rung2	UNSAT	s VERIFIED	0.54	python3 tools/blake3_signed_sat_auditor.py --audit --drat-dir /tmp/drat
 BLAKE3-r3	b3_r3_folded256_signed_adpxor_le_17_Rung2	UNSAT	s VERIFIED	30.61	python3 tools/blake3_signed_sat_auditor.py --audit --drat-dir /tmp/drat
 BLAKE3-r4	b3_r4_full512_signed_adpxor_le_22_Rung2	UNSAT	s VERIFIED	24.59	python3 tools/blake3_signed_sat_auditor.py --audit --drat-dir /tmp/drat
+BLAKE3-r3.5	b3_r3p5_folded256_signed_adpxor_le_20_Rung2	UNSAT	s VERIFIED	25.15	python3 tools/blake3_signed_sat_auditor.py --audit --drat-dir /tmp/drat
+BLAKE3-r4	b3_r4_folded256_signed_adpxor_le_22_Rung2	UNSAT	s VERIFIED	23.27	python3 tools/blake3_signed_sat_auditor.py --audit --drat-dir /tmp/drat
+BLAKE3-r4	b3_r4_freeCV_folded256_signed_adpxor_le_21_Rung2	UNSAT	s VERIFIED	49.39	python3 tools/blake3_signed_sat_auditor.py --audit --drat-dir /tmp/drat

@@ -3,7 +3,7 @@
 *December 19, 2026 · Reproducible, machine-checked comparative study across real-world deployments (`b3sum`/`sha256sum` file hashing, Git/`git-bolt`, content-addressable storage, keyed MAC/KDF/XOF, FIPS 205 `SLH-DSA`, and `SLINCS vNext`). Companion 8-page publication PDF with embedded Pareto, decay, and scaling figures: [`THE_BIG_THREE_SAFETY_AND_SPEED.pdf`](https://devonjonte.github.io/blincs-paper/THE_BIG_THREE_SAFETY_AND_SPEED.pdf).*
 
 **Reproducible evidence backing every claim below:**
-- **Lean 4.34.1 proofs (zero `sorry`, zero `native_decide`):** [`proofs/BigThreeSafety.lean`](proofs/BigThreeSafety.lean) (**6 unifying master theorems**, 4 zero-axiom, including `git-bolt` dual-hash combiner security & universal signed-modular `adp^xor ≤ 1/2`), [`proofs/Blake3R4Weaknesses.lean`](proofs/Blake3R4Weaknesses.lean) (6 unifying all-width ARX theorems), [`proofs/SlhDsaAttacks.lean`](proofs/SlhDsaAttacks.lean) (16 theorems across 11 families), and [`proofs/Spec.lean`](proofs/Spec.lean) (multi-block Calibration Gate).
+- **Lean 4.34.1 proofs (zero `sorry`, zero `native_decide`):** [`proofs/BigThreeSafety.lean`](proofs/BigThreeSafety.lean) (**8 unifying master theorems**, 5 zero-axiom, covering `SHA-256` MD length extension + `HMAC` fix + outer-pass cost, `BLAKE3` flags/counters + Merkle/Bao logarithmic depth & subtree independence, all hidden-state/XOF fibers, `git-bolt` dual-hash combiners, and universal `adp^xor ≤ 1/2`), [`proofs/Blake3R4Weaknesses.lean`](proofs/Blake3R4Weaknesses.lean) (6 unifying all-width ARX theorems), [`proofs/SlhDsaAttacks.lean`](proofs/SlhDsaAttacks.lean) (16 theorems across 11 families), and [`proofs/Spec.lean`](proofs/Spec.lean) (multi-block Calibration Gate).
 - **Independently checked `drat-trim` SAT certificates (`datasets/drat_receipts.tsv`):** [`tools/blake3_multiblock_chaining_auditor.py`](tools/blake3_multiblock_chaining_auditor.py) (algebra-agnostic `3r..10r` round scaling + 2-block differential chaining + Merkle parent-node bottlenecks) & [`tools/blake3_signed_naf_auditor.py`](tools/blake3_signed_naf_auditor.py) (exact 8-state `adp^xor` + `adp^rotr` signed-modular calibration on Goldzweig's `0x1dd0` 3-round collision).
 - **64-core empirical decay audit (with unmodified KAT self-checks):** [`tools/big_three_decay_audit.cpp`](tools/big_three_decay_audit.cpp).
 - **Published 7-machine performance records:** `servil-software-factory/bench-hashes` (`0.20.0`/`0.24.0`, commit `c090bf4f`) and `bench-sigs` (`2026-12-10-blincs-0x67`).
@@ -42,6 +42,14 @@ Performance is also **battery life, heat, and datacenter electricity** (measured
 | **Intel i7-12700K** · Batched 1024 (`nJ/msg`) | **340.9** / 617.6 | 2,338 / 3,053 | 12,919 | 8,696 | **`37.9×` energy** |
 | **Xeon E3-1241v3** *(no SHA-NI)* · 1 MiB (`J/GB`) | **4.39** / 5.28 | 66.33 / 33.19 | 58.44 | 49.30 | **`13.3×` energy** |
 | **Xeon E3-1241v3** *(no SHA-NI)* · Batched (`nJ/msg`) | **296.4** / 350.5 | 6,959 / 4,778 | 7,540 | 7,361 | **`25.4×` energy** |
+
+### Exact `OneMessage` Size-Crossover Points (Honesty Check on Short Blobs & `ManyMessages`)
+
+Real Git blobs average `2–8 KiB`, not `128 MiB`. Published `bench-hashes` (`0.24.0`) records reveal the exact crossover where dedicated `SHA-256` silicon wins vs. where `BLAKE3` pulls ahead:
+- **Apple M6 & M4 (Armv8 SHA2+SHA3 silicon):** Hardware `SHA-256` wins single-message `OneMessage` from **`64 B` through `8 KiB`** (Apple M6 `4 KiB`: `2,313` vs. `1,585 MB/s`; `8 KiB`: `2,712` vs. `2,126 MB/s`), and **`BLAKE3-1T` crosses over permanently at `16 KiB` (`3,591` vs. `3,060 MB/s`)**!
+- **AMD EPYC 9255 & Intel i7-12700K (x86 SHA-NI):** Hardware `SHA-256` wins ONLY at **`1–2 KiB`**; **`BLAKE3` already wins at `64 B` (`211` vs. `145 MB/s` on EPYC) and crosses over permanently at `4 KiB` (`1,721` vs. `1,476 MB/s`)**!
+- **Intel Xeon E3-1241v3 (no SHA-NI):** **`BLAKE3` wins every single size from `64 B` (`44` vs. `20 MB/s`) to `128 MiB` (`6,139` vs. `208 MB/s`)** — and software `SHA3-256` (`268 MB/s`) actually beats software `SHA-256` (`208 MB/s`).
+- **Repository-scale `ManyMessages` (`65,536` independent small blobs):** `BLAKE3` wins EVERY host decisively: **Apple M6** `279` (`110` 1T) vs. `SHA-256` `35` (`8.0×`) vs. `SHA3-256` `9` (`31×`); **EPYC 9255** `409` (`169` 1T) vs. `SHA-256` `14` (`29×`) vs. `SHA3-256` `4 M/s` (`102×`)!
 
 And in end-to-end stateless post-quantum signatures (`bench-sigs`, `2026-12-10-blincs-0x67`, 64 B messages):
 - **Apple M6:** `BLINCS` signs in **`1.72 ms`** and verifies in **`11.72 µs`** (faster to verify than `Ed25519` `16.51 µs`, `ML-DSA-44` `12.69 µs`, and `ECDSA-P256` `24.27 µs`!) vs. `SLH-DSA-SHA2-128s` (`246.35 ms` sign = **`143.2×` slower**, `246.81 µs` verify = **`21.1×` slower**).

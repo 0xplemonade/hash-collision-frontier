@@ -172,7 +172,10 @@ def main():
         for name, hr, fcv, fld, r0f, k_unsat in [
             ("b3_r3_r1r2_goldzweig_calib_signed_le_4", 6, False, True,  True,  4),
             ("b3_r3_folded_signed_le_17",              6, False, True,  False, 17),
+            ("b3_r3p5_folded_signed_le_20",            7, False, True,  False, 20),
+            ("b3_r4_folded_signed_le_22",              8, False, True,  False, 22),
             ("b3_r4_full512_signed_le_22",             8, False, False, False, 22),
+            ("b3_r4_freeCV_folded_signed_le_21",       8, True,  True,  False, 21),
         ]:
             cnf, cb = build_blake3_signed_cnf(hr, free_cv=fcv, fold_out=fld, r0_free=r0f)
             cnf.at_most_k(cb, k_unsat)

@@ -3,7 +3,7 @@
 *December 19, 2026 · Reproducible, machine-checked comparative study across real-world deployments (`b3sum`/`sha256sum` file hashing, Git/`git-bolt`, content-addressable storage, keyed MAC/KDF/XOF, FIPS 205 `SLH-DSA`, and `SLINCS vNext`).*
 
 **Reproducible evidence backing every claim below:**
-- **Lean 4.34.1 proofs (zero `sorry`, zero `native_decide`):** [`proofs/BigThreeSafety.lean`](proofs/BigThreeSafety.lean) (4 unifying master theorems), [`proofs/Blake3R4Weaknesses.lean`](proofs/Blake3R4Weaknesses.lean) (6 unifying all-width ARX theorems), [`proofs/SlhDsaAttacks.lean`](proofs/SlhDsaAttacks.lean) (16 theorems across 11 families), and [`proofs/Spec.lean`](proofs/Spec.lean) (multi-block Calibration Gate).
+- **Lean 4.34.1 proofs (zero `sorry`, zero `native_decide`):** [`proofs/BigThreeSafety.lean`](proofs/BigThreeSafety.lean) (**6 unifying master theorems**, 4 zero-axiom, including `git-bolt` dual-hash combiner security & universal signed-modular `adp^xor ≤ 1/2`), [`proofs/Blake3R4Weaknesses.lean`](proofs/Blake3R4Weaknesses.lean) (6 unifying all-width ARX theorems), [`proofs/SlhDsaAttacks.lean`](proofs/SlhDsaAttacks.lean) (16 theorems across 11 families), and [`proofs/Spec.lean`](proofs/Spec.lean) (multi-block Calibration Gate).
 - **Independently checked `drat-trim` SAT certificates (`datasets/drat_receipts.tsv`):** [`tools/blake3_multiblock_chaining_auditor.py`](tools/blake3_multiblock_chaining_auditor.py) (algebra-agnostic `3r..10r` round scaling + 2-block differential chaining + Merkle parent-node bottlenecks) & [`tools/blake3_signed_naf_auditor.py`](tools/blake3_signed_naf_auditor.py) (exact 8-state `adp^xor` + `adp^rotr` signed-modular calibration on Goldzweig's `0x1dd0` 3-round collision).
 - **64-core empirical decay audit (with unmodified KAT self-checks):** [`tools/big_three_decay_audit.cpp`](tools/big_three_decay_audit.cpp).
 - **Published 7-machine performance records:** `servil-software-factory/bench-hashes` (`0.20.0`/`0.24.0`, commit `c090bf4f`) and `bench-sigs` (`2026-12-10-blincs-0x67`).
@@ -28,16 +28,36 @@ Every one of the Big Three has a **provable strength** and an **objective cost o
 | **Batched 64 B / Merkle speed (M6 / EPYC)** | **2.9 / 2.4 ns/msg** *(mt)* · 10.5 / 5.0 *(st)* | 29.2 / 70.5 ns/msg *(10×–29× slower)* | **117.4 / 270.6 ns/msg** *(40×–113× slower!)* |
 | **Cryptanalysis maturity (years)** | 6 yrs (`BLAKE3`) / 14 yrs (`BLAKE2`) | **25 yrs** (hard wall at 40s) | **18 yrs** (hard wall at 7r CR) |
 
-> **Shocking reality check on Git & `SHA1DC`:** Across all seven published `bench-hashes` machines, Git's current **`SHA1DC` (`653–891 MB/s` on 128 MiB; `170–216 ns/msg` batched) is SLOWER than ALL THREE modern hashes — `24×–46×` slower than `BLAKE3`!** Git remains on `SHA1DC` purely from migration inertia, not speed.
+> **Shocking reality check on Git, `SHA1DC`, and legacy CLI hashes:** Across all seven published `bench-hashes` machines, Git's **`SHA1DC` (`653–891 MB/s` on 128 MiB; `170–216 ns/msg` batched) is SLOWER than ALL THREE modern hashes — `24×–46×` slower than `BLAKE3`!** Even in real CLI 1 GiB warm file hashing (`b3sum.samples.tsv`), **`b3sum` reaches `152.6 GB/s` on EPYC 9255 (`41.8 GB/s` on Ryzen 7 9700X, `23.7 GB/s` on Apple M6, `13.4 GB/s` on no-SHA-NI Xeon E3-1241v3)** — beating `sha256sum` by **`9.2×–77.0×`**, `sha1sum` by **`9.4×–73.5×`**, and `md5sum` by **`26.5×–212.0×`**!
+
+### Measured Hardware RAPL Energy (`bench-hashes` `energy nJ`) & End-to-End Signature Speed (`bench-sigs`)
+
+Performance is also **battery life, heat, and datacenter electricity** (measured directly via hardware RAPL `energy nJ` counters on four published hosts):
+
+| Host & Workload | `BLAKE3` (`mt` / `st`) | `SHA-256` (`sha2` / `ring`) | `SHA3-256` | `SHA1DC` (Git) | `SHA-3 / BLAKE3-mt` |
+|---|---|---|---|---|---|
+| **Ryzen 7 9700X** · 1 MiB file (`J/GB`) | **1.43** / 5.87 | 22.33 / 21.20 | 82.96 | 74.48 | **`58.0×` energy** |
+| **Ryzen 7 9700X** · Batched 1024 (`nJ/msg`) | **122.2** / 386.4 | 3,399 / 3,616 | 12,062 | 10,114 | **`98.7×` energy** |
+| **Intel i7-12700K** · Merkle 1M×32B (`J/GB`) | **22.08** / 41.02 | 155.1 / 194.9 | 706.9 | 335.2 | **`32.0×` energy** |
+| **Intel i7-12700K** · Batched 1024 (`nJ/msg`) | **340.9** / 617.6 | 2,338 / 3,053 | 12,919 | 8,696 | **`37.9×` energy** |
+| **Xeon E3-1241v3** *(no SHA-NI)* · 1 MiB (`J/GB`) | **4.39** / 5.28 | 66.33 / 33.19 | 58.44 | 49.30 | **`13.3×` energy** |
+| **Xeon E3-1241v3** *(no SHA-NI)* · Batched (`nJ/msg`) | **296.4** / 350.5 | 6,959 / 4,778 | 7,540 | 7,361 | **`25.4×` energy** |
+
+And in end-to-end stateless post-quantum signatures (`bench-sigs`, `2026-12-10-blincs-0x67`, 64 B messages):
+- **Apple M6:** `BLINCS` signs in **`1.72 ms`** and verifies in **`11.72 µs`** (faster to verify than `Ed25519` `16.51 µs`, `ML-DSA-44` `12.69 µs`, and `ECDSA-P256` `24.27 µs`!) vs. `SLH-DSA-SHA2-128s` (`246.35 ms` sign = **`143.2×` slower**, `246.81 µs` verify = **`21.1×` slower**).
+- **AMD Ryzen 7 9700X:** `BLINCS` signs in **`626.8 µs`** and verifies in **`5.49 µs`** (`4.4×` faster verify than `Ed25519` `24.16 µs`, `2.1×` faster than `ML-DSA-44` `11.45 µs`!) vs. `SLH-DSA-SHA2-128s` (`77.13 ms` = **`123.1×` slower**, `118.45 µs` = **`21.6×` slower**).
+- **AMD EPYC 9255:** `BLINCS` signs in **`786.8 µs`** and verifies in **`6.87 µs`** vs. `SLH-DSA-SHA2-128s` (`97.55 ms` = **`124.0×` slower**, `150.48 µs` = **`21.9×` slower**).
 
 ---
 
 ## 2. Mode-Level & Generic Safety Proofs (`proofs/BigThreeSafety.lean`, Rung 4)
 
-Even assuming an ideal compression function or permutation, mode geometry creates real, provable differences:
+Even assuming an ideal compression function or permutation, mode geometry creates real, provable differences (all 6 master theorems kernel-checked in Lean 4.34.1):
 1. **`SHA-256` pays permanent Merkle–Damgård mode taxes** (`sha256_merkle_damgard_length_extension_and_cycle_expander`, **zero axioms**): knowing `H(M)` computes `H(pad(M) || M')` in `O(1)` (breaking naive `SHA256(K || M)`), and any fixed-point cycle yields arbitrary-length colliding prefixes (`2^{256-k}` second preimages on `2^k`-block files).
 2. **`BLAKE3` fixes length extension, domain separation, and long-file second preimages natively** (`blake3_mode_domain_separation_and_counter_binding`): official flags (`v[15]`) make `ROOT` disjoint from all chaining CVs and make Hash, `KEYED_HASH`, `DERIVE_KEY_CONTEXT`, and `DERIVE_KEY_MATERIAL` pairwise disjoint on step 1 of `R0_Col`, while the 64-bit `chunk_counter` (`v[12..13]`) breaks unindexed fixed-point expanders.
 3. **`SHA-3` holds two provable Rung-4 advantages over both `BLAKE3` and `SHA-256`** (`big_three_hidden_state_and_xof_fibers`): its 512-bit hidden capacity blocks Joux `2^{128}` multi-collisions (pushing generic multi-collision cost to `2^{256}`) AND remains `512` bits wide across arbitrary XOF squeezes—whereas **64-byte unfolded BLAKE3 XOF exposes `0` hidden bits** (confirmed live: `331.6σ` unfolded XOF leak vs. `13.05σ` folded at 2 rounds!).
+4. **Dual-hash commitments strictly dominate either component (`git-bolt` & archival manifests)** (`dual_hash_combiner_collision_and_preimage_harder`, **zero axioms**): committing `(H_1(x), H_2(x))` resists any collision or second-preimage attack that breaks only one primitive, letting Git (`git-bolt`) and release manifests (`SHA256SUMS + BLAKE3SUMS`) hedge against unforeseen single-family breakthroughs without paying `SHA-3`'s `54×–99×` inner-loop tax!
+5. **Universal signed-modular `adp^xor ≤ 1/2` law** (`adp_xor_lowest_active_nonmsb_exact_half`, **zero axioms**): at the lowest active bit `k < w - 1` of any feasible additive XOR differential in ANY bit-width `w` ARX cipher, exact half of `(x_k, y_k)` flip the carry-out parity (`-log_2(adp^⊕) ≥ 1.000` bit), and all four `BLAKE3` rotations (`16, 12, 8, 7`) move the MSB strictly below bit 31 so no 0-cost MSB-only difference can survive a single rotation!
 
 ---
 

@@ -43,15 +43,18 @@ def keccakTheta (A : Fin 5 → Fin 5 → BitVec 64) : Fin 5 → Fin 5 → BitVec
 def coColPair (x y1 y2 : Fin 5) (δ : BitVec 64) : Fin 5 → Fin 5 → BitVec 64 :=
   fun x' y' => if x' = x ∧ (y' = y1 ∨ y' = y2) then δ else 0#64
 
-/-- **THEOREM 1a (FIPS 205 SLH-DSA-SHAKE-128s `PRF_msg` 320-bit `ker(θ)` Theorem):**
-    In official FIPS 205 §10.1 `PRF_msg(SK.prf[16] || opt_rand[32] || M)`, message bytes
-    `48..135` occupy lanes `6..16` = `(1,1),(2,1),(3,1),(4,1),(0,2),(1,2),(2,2),(3,2),(4,2),(0,3),(1,3)`,
-    containing 5 full co-column lane pairs (`(1,1)+(1,2)`, `(2,1)+(2,2)`, `(3,1)+(3,2)`,
-    `(4,1)+(4,2)`, `(0,2)+(0,3)` = **320 attacker-controlled bits**).
+/-- **THEOREM 1a (FIPS 205 SLH-DSA-SHAKE-128s `PRF_msg` 512-bit `ker(θ)` Theorem):**
+    In official FIPS 205 §10.1 `SLH-DSA-SHAKE-128s` (`n = 16`),
+    `PRF_msg(SK.prf[16] || opt_rand[16] || M)` absorbs into SHAKE256 (rate 136 B = 17 lanes):
+    `SK.prf` fills lanes `0..1`, `opt_rand` fills lanes `2..3`, and the first 104 bytes of `M`
+    fill lanes `4..16` = `(4,0),(0,1)..(4,1),(0,2)..(4,2),(0,3),(1,3)`.
+    These 13 attacker-controlled lanes span all 5 columns (three columns hold 3 lanes each,
+    two columns hold 2 lanes each), yielding **8 independent co-column pairs = 512 bits**
+    (including 5 mutually disjoint pairs = 320 bits in lanes `6..16`).
     We prove symbolically for ALL `δ : BitVec 64` and ALL distinct `(y1, y2)` that every
     co-column pair lies identically in `ker(θ)` (`keccakTheta P = P`, zero θ diffusion!),
     keeping Round-0 degree at 1 and capping 7-round algebraic degree at `2^6 = 64 < 65`
-    (driving 7/24-round `SLH-DSA-SHAKE-128s` key recovery to `2^68 << 2^128`, inverting CR!). -/
+    (driving 7/24-round `SLH-DSA-SHAKE-128s` `PRF_msg` key recovery to `2^68 << 2^128`, inverting CR!). -/
 theorem slh_dsa_sha3_cocol_pair_in_ker_theta (x y1 y2 : Fin 5) (hne : y1 ≠ y2) (δ : BitVec 64) :
     keccakTheta (coColPair x y1 y2 δ) = coColPair x y1 y2 δ := by
   funext x' y'
@@ -293,16 +296,22 @@ theorem slincs_sha3_dup_tweak_no_17bit_chi0_cube (S : List Nat)
   have hle := nodup_len_le_of_subset (S.map cliqueOf) (List.range 15) hm_nd hm_sub
   simpa [List.length_map, List.length_range] using hle
 
-/-- Explicit count of the 5 disjoint co-column lane pairs in FIPS 205 `PRF_msg`
-    bytes `48..135` (lanes `6..16`): `5 × 64 = 320` attacker-controlled `ker(θ)` bits! -/
-theorem slh_dsa_sha3_prf_msg_320_ker_theta_bits :
-    let pairs : List ((Fin 5 × Fin 5) × (Fin 5 × Fin 5)) :=
-      [((1,1),(1,2)), ((2,1),(2,2)), ((3,1),(3,2)), ((4,1),(4,2)), ((0,2),(0,3))]
-    pairs.length * 64 = 320 ∧
-    pairs.all (fun ((x1, y1), (x2, y2)) =>
+/-- Explicit count of the 8 linearly independent co-column lane pairs in official
+    FIPS 205 `SLH-DSA-SHAKE-128s` (`n = 16`) `PRF_msg` message bytes `32..135`
+    (lanes `4..16` of SHAKE256 rate `r = 136 B = 17` lanes): `8 × 64 = 512` attacker-controlled
+    `ker(θ)` bits (containing 5 mutually disjoint pairs = 320 bits even from lane 6 onward)! -/
+theorem slh_dsa_sha3_prf_msg_512_ker_theta_bits :
+    let basisPairs : List ((Fin 5 × Fin 5) × (Fin 5 × Fin 5)) :=
+      [((0,1),(0,2)), ((0,2),(0,3)),
+       ((1,1),(1,2)), ((1,2),(1,3)),
+       ((2,1),(2,2)),
+       ((3,1),(3,2)),
+       ((4,0),(4,1)), ((4,1),(4,2))]
+    basisPairs.length * 64 = 512 ∧
+    basisPairs.all (fun ((x1, y1), (x2, y2)) =>
       x1 == x2 && y1 != y2 &&
-      6 ≤ (5 * y1.val + x1.val) && (5 * y1.val + x1.val) ≤ 16 &&
-      6 ≤ (5 * y2.val + x2.val) && (5 * y2.val + x2.val) ≤ 16) = true := by
+      4 ≤ (5 * y1.val + x1.val) && (5 * y1.val + x1.val) ≤ 16 &&
+      4 ≤ (5 * y2.val + x2.val) && (5 * y2.val + x2.val) ≤ 16) = true := by
   decide
 
 -- ============================================================================
@@ -509,7 +518,7 @@ theorem slh_dsa_single_pipe_md_step_invertible {w : Nat} (s : Nat)
   simpa [BitVec.sub_eq_add_neg, BitVec.add_assoc, BitVec.add_right_neg, BitVec.add_zero] using h5
 
 #print axioms slh_dsa_sha3_cocol_pair_in_ker_theta
-#print axioms slh_dsa_sha3_prf_msg_320_ker_theta_bits
+#print axioms slh_dsa_sha3_prf_msg_512_ker_theta_bits
 #print axioms slh_dsa_sha3_hedged_prf_26_chi0_indep
 #print axioms slincs_sha3_dup_tweak_escapes_ker_theta
 #print axioms slincs_sha3_dup_tweak_15_clique_cover

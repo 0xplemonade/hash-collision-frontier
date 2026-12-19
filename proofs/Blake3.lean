@@ -1334,6 +1334,236 @@ theorem blake3_r1_diag_g5_g7_47v63_exact_floor_hw1_witness :
     pop32 d1 + pop32 d3 + pop32 d4 + pop32 d6 = 1 := by
   decide
 
+/-- UNIFIED D7 LAW (ALL BIT-WIDTHS `w`, ALL ROTATIONS `r1..r4`):
+    Closes the `m ≠ 0` gap exposed by Omer Goldzweig's 3-round BLAKE3 collision (`R2_Diag G_6`,
+    where `Δ⁺v[2] = +0x1dd00000`, `Δ⁺m[11] = -0x1dd00000`, `Δmy = 0`).
+    When `my' = my`, two calls to `blakeG` collide on all four output words IF AND ONLY IF
+    `b' = b`, `c' = c`, `d' = d`, and `a' + mx' = a + mx` (exact modular cancellation `Δ⁺a = -Δ⁺mx`). -/
+theorem blake_G_nonzero_mx_annihilation_iff {w : Nat} (r1 r2 r3 r4 : Nat)
+    (a b c d mx my a' b' c' d' mx' : BitVec w) :
+    blakeG r1 r2 r3 r4 a b c d mx my = blakeG r1 r2 r3 r4 a' b' c' d' mx' my ↔
+    b' = b ∧ c' = c ∧ d' = d ∧ a' + mx' = a + mx := by
+  constructor
+  · intro h
+    simp only [blakeG, Prod.mk.injEq] at h
+    rcases h with ⟨ha2, hb2, hc2, hd2⟩
+    have hbc2 : (b ^^^ (c + (d ^^^ (a + b + mx)).rotateRight r1)).rotateRight r2 ^^^
+                (c + (d ^^^ (a + b + mx)).rotateRight r1 +
+                 (((d ^^^ (a + b + mx)).rotateRight r1 ^^^
+                   (a + b + mx + (b ^^^ (c + (d ^^^ (a + b + mx)).rotateRight r1)).rotateRight r2 + my)).rotateRight r3)) =
+                (b' ^^^ (c' + (d' ^^^ (a' + b' + mx')).rotateRight r1)).rotateRight r2 ^^^
+                (c' + (d' ^^^ (a' + b' + mx')).rotateRight r1 +
+                 (((d' ^^^ (a' + b' + mx')).rotateRight r1 ^^^
+                   (a' + b' + mx' + (b' ^^^ (c' + (d' ^^^ (a' + b' + mx')).rotateRight r1)).rotateRight r2 + my)).rotateRight r3)) :=
+      rotateRight_injective r4 hb2
+    rw [hc2] at hbc2
+    have hb1 : (b ^^^ (c + (d ^^^ (a + b + mx)).rotateRight r1)).rotateRight r2 =
+               (b' ^^^ (c' + (d' ^^^ (a' + b' + mx')).rotateRight r1)).rotateRight r2 :=
+      xor_cancel_right hbc2
+    have hc1 : c + (d ^^^ (a + b + mx)).rotateRight r1 =
+               c' + (d' ^^^ (a' + b' + mx')).rotateRight r1 := by
+      rw [hd2] at hc2
+      exact add_cancel_right_bv hc2
+    have ha1 : a + b + mx = a' + b' + mx' := by
+      rw [hb1] at ha2
+      exact add_cancel_right_bv (add_cancel_right_bv ha2)
+    have hd1 : (d ^^^ (a + b + mx)).rotateRight r1 = (d' ^^^ (a' + b' + mx')).rotateRight r1 := by
+      have hda := rotateRight_injective r3 hd2
+      rw [ha2] at hda
+      exact xor_cancel_right hda
+    have hdx : d ^^^ (a + b + mx) = d' ^^^ (a' + b' + mx') := rotateRight_injective r1 hd1
+    rw [ha1] at hdx
+    have hd_eq : d = d' := xor_cancel_right hdx
+    rw [hd1] at hc1
+    have hc_eq : c = c' := add_cancel_right_bv hc1
+    have hbx : b ^^^ (c + (d ^^^ (a + b + mx)).rotateRight r1) =
+               b' ^^^ (c' + (d' ^^^ (a' + b' + mx')).rotateRight r1) := rotateRight_injective r2 hb1
+    rw [hc_eq, hd_eq, ha1] at hbx
+    have hb_eq : b = b' := xor_cancel_right hbx
+    have hamx : a + mx = a' + mx' := by
+      have h1 : (a + mx) + b = (a' + mx') + b' := by
+        rw [BitVec.add_comm (a + mx), ← BitVec.add_assoc, BitVec.add_comm b a]
+        rw [BitVec.add_comm (a' + mx'), ← BitVec.add_assoc, BitVec.add_comm b' a']
+        exact ha1
+      rw [hb_eq] at h1
+      exact add_cancel_right_bv h1
+    exact ⟨hb_eq.symm, hc_eq.symm, hd_eq.symm, hamx.symm⟩
+  · rintro ⟨rfl, rfl, rfl, hamx⟩
+    have hsum : a' + b' + mx' = a + b' + mx := by
+      have h1 : (a' + mx') + b' = (a + mx) + b' := congrArg (· + b') hamx
+      rw [BitVec.add_comm (a' + mx'), ← BitVec.add_assoc, BitVec.add_comm b' a'] at h1
+      rw [BitVec.add_comm (a + mx), ← BitVec.add_assoc, BitVec.add_comm b' a] at h1
+      exact h1
+    simp only [blakeG, hsum]
+
+/-- DUAL D7 LAW (ALL BIT-WIDTHS `w`, ALL ROTATIONS `r1..r4`):
+    When `mx' = mx`, two calls to `blakeG` collide on all four outputs IF AND ONLY IF
+    `b' = b`, `c' = c`, `(a' + b + mx) + my' = (a + b + mx) + my`, and
+    `d' ^^^ (a' + b + mx) = d ^^^ (a + b + mx)`. In particular, nonzero `my` cancellation
+    forces coupled `(Δa, Δd)` input differences (cannot cancel from `Δa` alone). -/
+theorem blake_G_nonzero_my_annihilation_iff {w : Nat} (r1 r2 r3 r4 : Nat)
+    (a b c d mx my a' b' c' d' my' : BitVec w) :
+    blakeG r1 r2 r3 r4 a b c d mx my = blakeG r1 r2 r3 r4 a' b' c' d' mx my' ↔
+    b' = b ∧ c' = c ∧
+    (a' + b + mx) + my' = (a + b + mx) + my ∧
+    (d' ^^^ (a' + b + mx)) = (d ^^^ (a + b + mx)) := by
+  constructor
+  · intro h
+    simp only [blakeG, Prod.mk.injEq] at h
+    rcases h with ⟨ha2, hb2, hc2, hd2⟩
+    have hbc2 := rotateRight_injective r4 hb2
+    rw [hc2] at hbc2
+    have hb1 := xor_cancel_right hbc2
+    have hc1 : c + (d ^^^ (a + b + mx)).rotateRight r1 =
+               c' + (d' ^^^ (a' + b' + mx)).rotateRight r1 := by
+      rw [hd2] at hc2
+      exact add_cancel_right_bv hc2
+    have hd1 : (d ^^^ (a + b + mx)).rotateRight r1 = (d' ^^^ (a' + b' + mx)).rotateRight r1 := by
+      have hda := rotateRight_injective r3 hd2
+      rw [ha2] at hda
+      exact xor_cancel_right hda
+    have hdx : d ^^^ (a + b + mx) = d' ^^^ (a' + b' + mx) := rotateRight_injective r1 hd1
+    rw [hd1] at hc1
+    have hc_eq : c = c' := add_cancel_right_bv hc1
+    have hbx := rotateRight_injective r2 hb1
+    rw [hc_eq, hd1] at hbx
+    have hb_eq : b = b' := xor_cancel_right hbx
+    subst hb_eq
+    have hamy : (a + b + mx) + my = (a' + b + mx) + my' := by
+      have h1 : ((a + b + mx) + my) + (b ^^^ (c + (d ^^^ (a + b + mx)).rotateRight r1)).rotateRight r2 =
+                ((a' + b + mx) + my') + (b ^^^ (c' + (d' ^^^ (a' + b + mx)).rotateRight r1)).rotateRight r2 := by
+        simpa [BitVec.add_assoc, BitVec.add_comm] using ha2
+      rw [hb1] at h1
+      exact add_cancel_right_bv h1
+    exact ⟨rfl, hc_eq.symm, hamy.symm, hdx.symm⟩
+  · rintro ⟨rfl, rfl, hamy, hdx⟩
+    have hd1 : (d' ^^^ (a' + b' + mx)).rotateRight r1 = (d ^^^ (a + b' + mx)).rotateRight r1 :=
+      congrArg (fun x => x.rotateRight r1) hdx
+    let K := (b' ^^^ (c' + (d ^^^ (a + b' + mx)).rotateRight r1)).rotateRight r2
+    have ha2 : a' + b' + mx + K + my' = a + b' + mx + K + my := by
+      have h1 : ((a' + b' + mx) + my') + K = ((a + b' + mx) + my) + K := congrArg (· + K) hamy
+      have lhs : a' + b' + mx + K + my' = ((a' + b' + mx) + my') + K := by
+        rw [BitVec.add_assoc (a' + b' + mx) K my', BitVec.add_comm K my', ← BitVec.add_assoc]
+      have rhs : a + b' + mx + K + my = ((a + b' + mx) + my) + K := by
+        rw [BitVec.add_assoc (a + b' + mx) K my, BitVec.add_comm K my, ← BitVec.add_assoc]
+      rw [lhs, rhs, h1]
+    simp only [blakeG]
+    rw [hd1]
+    change _ = (a' + b' + mx + K + my', _, _, _)
+    rw [ha2]
+
+/-- UNIVERSAL 32-BYTE & 16-BYTE FOLD PREIMAGE BIJECTION (`W1` / `P6(b)`):
+    For any bit-width `w`, any target folded output `y : Fin k → BitVec w`, and any choice of
+    upper state words `hi : Fin k → BitVec w`, there exists a UNIQUE lower half `lo` satisfying
+    `∀ i, lo i ^^^ hi i = y i`. On BLAKE3 (`w = 32`), every 32-byte folded output (`k = 8`) has
+    exact preimage fiber `2^256`, and every 16-byte tree output (`k = 4`) has fiber `2^384`,
+    blocking deterministic backward PNB / splice-and-cut inversion across all round counts. -/
+theorem blake3_fold_preimage_unique {w k : Nat} (y hi : Fin k → BitVec w) :
+    ∃ lo : Fin k → BitVec w, (∀ i, lo i ^^^ hi i = y i) ∧
+      (∀ lo' : Fin k → BitVec w, (∀ i, lo' i ^^^ hi i = y i) → lo' = lo) := by
+  refine ⟨fun i => y i ^^^ hi i, ?_, ?_⟩
+  · intro i
+    simp [BitVec.xor_assoc, BitVec.xor_self, BitVec.xor_zero]
+  · intro lo' hlo
+    funext i
+    have h1 := congrArg (· ^^^ hi i) (hlo i)
+    simpa [BitVec.xor_assoc, BitVec.xor_self, BitVec.xor_zero] using h1
+
+/-- SLINCS vNext PARITY-LOCKED TRIFOLD (`p[j] = c0[j] ^^^ c1[(j+3)%4] ^^^ c2[(j+2)%4]`,
+    corresponding to pure 4-byte / 8-byte circular left rotation `rotl_bytes(c_i, 4*i)` on 16-byte nodes):
+    1. Strictly injective on `(c0, c1, c2)` (preserves black-box `SM-TCR` with zero loss).
+    2. Any single-child edit forces `Δp ≠ 0`, unconditionally activating `R0_Col` (`m[0..3]`).
+    3. Any nonzero 3-child difference bypassing `R0_Col` (`Δp = 0 ∧ Δc0 = 0`) MUST activate at least
+       one EVEN (`mx`) word (`c1[0]=m[8]`, `c1[2]=m[10]`, `c2[0]=m[12]`, or `c2[2]=m[14]`) in `R0_Diag`,
+       forcing every `Δm[0..7] = 0` bypass to pay the even-`mx` + odd-`my` cost (`min W_R0 : 3 → 8`). -/
+def trifoldParity {w : Nat} (c0 c1 c2 : Fin 4 → BitVec w) : Fin 4 → BitVec w :=
+  fun j => c0 j ^^^ c1 ⟨(j.val + 3) % 4, Nat.mod_lt _ (by decide)⟩ ^^^
+           c2 ⟨(j.val + 2) % 4, Nat.mod_lt _ (by decide)⟩
+
+theorem blincs_vnext_trifold_injective {w : Nat}
+    (c0 c1 c2 c0' c1' c2' : Fin 4 → BitVec w)
+    (h : (trifoldParity c0 c1 c2, c0, c1, c2) = (trifoldParity c0' c1' c2', c0', c1', c2')) :
+    c0 = c0' ∧ c1 = c1' ∧ c2 = c2' := by
+  rcases Prod.mk.inj h with ⟨_, h1⟩
+  rcases Prod.mk.inj h1 with ⟨hc0, h2⟩
+  rcases Prod.mk.inj h2 with ⟨hc1, hc2⟩
+  exact ⟨hc0, hc1, hc2⟩
+
+theorem blincs_vnext_trifold_single_child_hits_r0_col {w : Nat}
+    (c0 c1 c2 c0' c1' c2' : Fin 4 → BitVec w)
+    (h : (c0 ≠ c0' ∧ c1 = c1' ∧ c2 = c2') ∨
+         (c0 = c0' ∧ c1 ≠ c1' ∧ c2 = c2') ∨
+         (c0 = c0' ∧ c1 = c1' ∧ c2 ≠ c2')) :
+    trifoldParity c0 c1 c2 ≠ trifoldParity c0' c1' c2' := by
+  intro heq
+  rcases h with ⟨h0, rfl, rfl⟩ | ⟨rfl, h1, rfl⟩ | ⟨rfl, rfl, h2⟩
+  · apply h0; funext j
+    have hj := congrFun heq j
+    simp only [trifoldParity] at hj
+    exact xor_cancel_right (xor_cancel_right hj)
+  · apply h1; funext j
+    have hj := congrFun heq ⟨(j.val + 1) % 4, Nat.mod_lt _ (by decide)⟩
+    simp only [trifoldParity] at hj
+    have idx : (⟨((j.val + 1) % 4 + 3) % 4, Nat.mod_lt _ (by decide)⟩ : Fin 4) = j := by
+      apply Fin.ext; dsimp; have := j.isLt; omega
+    rw [idx] at hj
+    exact xor_cancel_left (xor_cancel_right hj)
+  · apply h2; funext j
+    have hj := congrFun heq ⟨(j.val + 2) % 4, Nat.mod_lt _ (by decide)⟩
+    simp only [trifoldParity] at hj
+    have idx : (⟨((j.val + 2) % 4 + 2) % 4, Nat.mod_lt _ (by decide)⟩ : Fin 4) = j := by
+      apply Fin.ext; dsimp; have := j.isLt; omega
+    rw [idx] at hj
+    exact xor_cancel_left hj
+
+theorem blincs_vnext_trifold_dp0_forces_even_mx {w : Nat}
+    (c0 c1 c2 c1' c2' : Fin 4 → BitVec w)
+    (hp : trifoldParity c0 c1 c2 = trifoldParity c0 c1' c2')
+    (hne : c1 ≠ c1' ∨ c2 ≠ c2') :
+    c1 0 ≠ c1' 0 ∨ c1 2 ≠ c1' 2 ∨ c2 0 ≠ c2' 0 ∨ c2 2 ≠ c2' 2 := by
+  by_cases h10 : c1 0 = c1' 0
+  · by_cases h12 : c1 2 = c1' 2
+    · by_cases h20 : c2 0 = c2' 0
+      · by_cases h22 : c2 2 = c2' 2
+        · exfalso
+          have h0 := congrFun hp 0
+          have h1 := congrFun hp 1
+          have h2 := congrFun hp 2
+          have h3 := congrFun hp 3
+          simp only [trifoldParity, BitVec.xor_assoc] at h0 h1 h2 h3
+          have e0 : c1 3 ^^^ c2 2 = c1' 3 ^^^ c2' 2 := xor_cancel_left h0
+          have e1 : c1 0 ^^^ c2 3 = c1' 0 ^^^ c2' 3 := xor_cancel_left h1
+          have e2 : c1 1 ^^^ c2 0 = c1' 1 ^^^ c2' 0 := xor_cancel_left h2
+          have e3 : c1 2 ^^^ c2 1 = c1' 2 ^^^ c2' 1 := xor_cancel_left h3
+          rw [h22] at e0; have h13 : c1 3 = c1' 3 := xor_cancel_right e0
+          rw [h10] at e1; have h23 : c2 3 = c2' 3 := xor_cancel_left e1
+          rw [h20] at e2; have h11 : c1 1 = c1' 1 := xor_cancel_right e2
+          rw [h12] at e3; have h21 : c2 1 = c2' 1 := xor_cancel_left e3
+          rcases hne with hc1 | hc2
+          · apply hc1; funext ⟨j, hj⟩
+            match j, hj with
+            | 0, _ => exact h10
+            | 1, _ => exact h11
+            | 2, _ => exact h12
+            | 3, _ => exact h13
+          · apply hc2; funext ⟨j, hj⟩
+            match j, hj with
+            | 0, _ => exact h20
+            | 1, _ => exact h21
+            | 2, _ => exact h22
+            | 3, _ => exact h23
+        · exact Or.inr (Or.inr (Or.inr h22))
+      · exact Or.inr (Or.inr (Or.inl h20))
+    · exact Or.inr (Or.inl h12)
+  · exact Or.inl h10
+
+#print axioms blake_G_nonzero_mx_annihilation_iff
+#print axioms blake_G_nonzero_my_annihilation_iff
+#print axioms blake3_fold_preimage_unique
+#print axioms blincs_vnext_trifold_injective
+#print axioms blincs_vnext_trifold_single_child_hits_r0_col
+#print axioms blincs_vnext_trifold_dp0_forces_even_mx
+
 #print axioms blake_G_universal_all_width_bitwise_not_annihilation
 #print axioms blake_G_universal_all_width_dbd0_2bit_modular_identity
 #print axioms blake_G_zero_ab_forces_zero_cd

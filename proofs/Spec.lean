@@ -33,6 +33,43 @@ def foldWords (v : St16) (i : Fin 8) := (lanes v i).1 ^^^ (lanes v i).2
 def wire (f : Fin 8 → UInt32) := be ((List.ofFn f).flatMap fun a => le 4 a.toNat)
 def blake (r : Nat) (m : Msg 64) := wire (foldWords (blakeState r m))
 
+-- Multi-block single-chunk official BLAKE3 (1..16 blocks, <= 1024 B, exact flags 1/0/2/10/11).
+-- Closes Gap 3 exposed by Omer Goldzweig's 129-byte (3-block) 3-round real-IV collision!
+private def bytesToBlock (bs : List UInt8) : St16 :=
+  let w i := UInt32.ofNat (be (((bs ++ List.replicate 64 0).drop (4*i)).take 4 |>.reverse))
+  ⟨w 0,w 1,w 2,w 3,w 4,w 5,w 6,w 7,w 8,w 9,w 10,w 11,w 12,w 13,w 14,w 15⟩
+
+private def blakeCompress (r : Nat) (cv : Fin 8 → UInt32) (blk : St16) (blen flags : UInt32) : St16 :=
+  let init : St16 := ⟨cv 0, cv 1, cv 2, cv 3, cv 4, cv 5, cv 6, cv 7,
+                      0x6A09E667, 0xBB67AE85, 0x3C6EF372, 0xA54FF53A,
+                      0, 0, blen, flags⟩
+  ((List.range r).foldl (fun (s,b) _ => (b3Round s b, b3Perm b)) (init, blk)).1
+
+private def blakeIV : Fin 8 → UInt32
+  | 0 => 0x6A09E667 | 1 => 0xBB67AE85 | 2 => 0x3C6EF372 | 3 => 0xA54FF53A
+  | 4 => 0x510E527F | 5 => 0x9B05688C | 6 => 0x1F83D9AB | 7 => 0x5BE0CD19
+
+private def splitBlocksAux : Nat → List UInt8 → List (List UInt8)
+  | 0, _ => []
+  | fuel + 1, bs =>
+      if bs.length ≤ 64 then [bs]
+      else bs.take 64 :: splitBlocksAux fuel (bs.drop 64)
+
+def blakeChunkBytes (r : Nat) (bs : List UInt8) : Nat :=
+  let chunks := splitBlocksAux 16 bs
+  let rec go (idx : Nat) (cv : Fin 8 → UInt32) : List (List UInt8) → Fin 8 → UInt32
+    | [] => cv
+    | [last] =>
+        let fl : UInt32 := (if idx = 0 then 1 else 0) ||| 2 ||| 8
+        foldWords (blakeCompress r cv (bytesToBlock last) (UInt32.ofNat last.length) fl)
+    | b :: rest =>
+        let fl : UInt32 := if idx = 0 then 1 else 0
+        let cv' := foldWords (blakeCompress r cv (bytesToBlock b) 64 fl)
+        go (idx + 1) cv' rest
+  wire (go 0 blakeIV chunks)
+
+def blakeChunk (r : Nat) (m : Msg 1024) : Nat := blakeChunkBytes r m.val
+
 def spongePad (m : Msg 135) := m.val ++ (if m.val.length = 135 then [0x86] else
     [6] ++ List.replicate (134-m.val.length) 0 ++ [128])
 
@@ -75,6 +112,38 @@ def H6 := sponge 6
 -- Full-round boundary KATs: b3sum and Python hashlib on bytes 00,01,...
 private def ramp (n : Nat) : Msg n := ⟨(List.range n).map UInt8.ofNat, by simp⟩
 #guard blake 7 (ramp 64) == 0x4eed7141ea4a5cd4b788606bd23f46e212af9cacebacdc7d1f4c6dc7f2511b98
+#guard blakeChunkBytes 7 ((List.range 129).map UInt8.ofNat) == 0x683aaae9f3c5ba37eaaf072aed0f9e30bac0865137bae68b1fde4ca2aebdcb12
 #guard sponge 24 (ramp 135) == 0xfded8fd9d6551c601eeb3b7c6bc5e5cfd8aad1d015b7e9aaa9c9b9475231d5e2
 #guard sha 64 (pad (ramp 55)) == 0x463eb28e72f82e0a96c0a4cc53690c571281131f672aa229e0d45ae59b598b59
+
+-- Known-Attack Calibration Gate: Omer Goldzweig's (@omergoldz, Dec 17, 2026) exhibited 129-byte
+-- real-IV full 256-bit collision on 3-round BLAKE3, verified directly inside Lean 4!
+private def hexNib (c : Char) : UInt8 :=
+  if '0' ≤ c && c ≤ '9' then UInt8.ofNat (c.toNat - '0'.toNat)
+  else if 'a' ≤ c && c ≤ 'f' then UInt8.ofNat (c.toNat - 'a'.toNat + 10)
+  else UInt8.ofNat (c.toNat - 'A'.toNat + 10)
+
+private def hexBytes : List Char → List UInt8
+  | a :: b :: rest => ((hexNib a <<< 4) ||| hexNib b) :: hexBytes rest
+  | _ => []
+
+private def goldzweigM1List : List UInt8 :=
+  hexBytes (
+    "bca95512495a58bc1300fd19495a58bc00000000000000000000000000000000" ++
+    "0000000000000000000000000000000000000000000000000000000000000000" ++
+    "b42045f6873f1776290682afe545948171e61cba2f0d5037b83e7ff646db4823" ++
+    "177ed087c2c23bcfc9c8fcd7a65d59eccb8140fb07fdf245f149ba8304fc24e800").toList
+
+private def goldzweigM2List : List UInt8 :=
+  hexBytes (
+    "bca95512495a58bc1300fd19495a58bc00000000000000000000000000000000" ++
+    "0000000000000000000000000000000000000000000000000000000000000000" ++
+    "b42045f6873f1776f92352cde545a4a371e61cba2f0d5037b83e7ff646db4823" ++
+    "177ed087c2c23bcfc9c8fcd7a65d89cecb8140fb37dff245f149ba8304fc24e800").toList
+
+#guard goldzweigM1List.length == 129 && goldzweigM2List.length == 129
+#guard goldzweigM1List != goldzweigM2List
+#guard blakeChunkBytes 3 goldzweigM1List == 0x7883eb5206c0265f0927bb753f8e76ac8a65b7955bf3e3752b3197f829ba7fc7
+#guard blakeChunkBytes 3 goldzweigM2List == 0x7883eb5206c0265f0927bb753f8e76ac8a65b7955bf3e3752b3197f829ba7fc7
+#guard blakeChunkBytes 4 goldzweigM1List != blakeChunkBytes 4 goldzweigM2List
 end HashFrontier.Spec

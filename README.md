@@ -28,7 +28,7 @@ python3 tools/blake3_r4_weakness_auditor.py --all --drat-dir /tmp/drat
 
 | If you want to... | Read this |
 |---|---|
-| **Compare the Big Three (`BLAKE3` vs `SHA-256` vs `SHA-3`)** (objective safety, mode proofs, multi-block scaling, & 7-machine speed tradeoffs for `b3sum`/Git/CAS/`SLINCS`) | **[`BIG_THREE_SAFETY_REPORT.md`](BIG_THREE_SAFETY_REPORT.md)** & [`proofs/BigThreeSafety.lean`](proofs/BigThreeSafety.lean) |
+| **Compare the Big Three (`BLAKE3` vs `SHA-256` vs `SHA-3`)** (objective safety, mode proofs, multi-block scaling, RAPL energy, & 7-machine speed tradeoffs) | **[`BIG_THREE_SAFETY_REPORT.md`](BIG_THREE_SAFETY_REPORT.md)** · **[8-page PDF](https://devonjonte.github.io/blincs-paper/THE_BIG_THREE_SAFETY_AND_SPEED.pdf)** · [`proofs/BigThreeSafety.lean`](proofs/BigThreeSafety.lean) |
 | **Audit `BLAKE3` at 4 rounds** (broader collisions + 6 weakness families, unified all-width ARX theorems, 2.5r/4r coupling budget) | **[`BLAKE3_R4_WEAKNESS_AUDIT.md`](BLAKE3_R4_WEAKNESS_AUDIT.md)** & [`proofs/Blake3R4Weaknesses.lean`](proofs/Blake3R4Weaknesses.lean) |
 | **See how our 4-Rung Ladder works** (candid postmortem of Omer Goldzweig's Dec 2026 3-round BLAKE3 break & anti-overclaiming rules) | **[`POSTMORTEM_BLAKE3_R3.md`](POSTMORTEM_BLAKE3_R3.md)** |
 | **Run a SAT certifier, witness verifier, or OpenMP sweeper** | **[`tools/README.md`](tools/README.md)** (1-table Tool Chooser + recipes) |

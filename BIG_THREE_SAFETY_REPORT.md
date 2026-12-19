@@ -1,6 +1,6 @@
 # Objective Evidence on the Relative Safety and Speed of the Big Three: `BLAKE3`, `SHA-256`, and `SHA-3`
 
-*December 19, 2026 · Reproducible, machine-checked comparative study across real-world deployments (`b3sum`/`sha256sum` file hashing, Git/`git-bolt`, content-addressable storage, keyed MAC/KDF/XOF, FIPS 205 `SLH-DSA`, and `SLINCS vNext`).*
+*December 19, 2026 · Reproducible, machine-checked comparative study across real-world deployments (`b3sum`/`sha256sum` file hashing, Git/`git-bolt`, content-addressable storage, keyed MAC/KDF/XOF, FIPS 205 `SLH-DSA`, and `SLINCS vNext`). Companion 8-page publication PDF with embedded Pareto, decay, and scaling figures: [`THE_BIG_THREE_SAFETY_AND_SPEED.pdf`](https://devonjonte.github.io/blincs-paper/THE_BIG_THREE_SAFETY_AND_SPEED.pdf).*
 
 **Reproducible evidence backing every claim below:**
 - **Lean 4.34.1 proofs (zero `sorry`, zero `native_decide`):** [`proofs/BigThreeSafety.lean`](proofs/BigThreeSafety.lean) (**6 unifying master theorems**, 4 zero-axiom, including `git-bolt` dual-hash combiner security & universal signed-modular `adp^xor ≤ 1/2`), [`proofs/Blake3R4Weaknesses.lean`](proofs/Blake3R4Weaknesses.lean) (6 unifying all-width ARX theorems), [`proofs/SlhDsaAttacks.lean`](proofs/SlhDsaAttacks.lean) (16 theorems across 11 families), and [`proofs/Spec.lean`](proofs/Spec.lean) (multi-block Calibration Gate).

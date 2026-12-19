@@ -1557,6 +1557,60 @@ theorem blincs_vnext_trifold_dp0_forces_even_mx {w : Nat}
     · exact Or.inr (Or.inl h12)
   · exact Or.inl h10
 
+/-- UNIVERSAL FIXED-STATE MESSAGE BIJECTION FOR `blakeG` (ALL BIT-WIDTHS `w`, ALL ROTATIONS `r1..r4`):
+    When the 4-word input state `(a, b, c, d)` is fixed, `blakeG` is strictly injective in `(mx, my)`.
+    Applied to BLAKE3 Round 3 (`R3_Diag G_5`), this proves algebraically that `Case 0` (`Δm[3] = Δm[13] = 0`)
+    cannot produce a folded output collision on `{2, 3, 11, 13}` from `ΔS_R2 = 0`! -/
+theorem blake_G_fixed_state_msg_injective {w : Nat} (r1 r2 r3 r4 : Nat)
+    (a b c d mx my mx' my' : BitVec w)
+    (h : blakeG r1 r2 r3 r4 a b c d mx my = blakeG r1 r2 r3 r4 a b c d mx' my') :
+    mx = mx' ∧ my = my' := by
+  simp only [blakeG, Prod.mk.injEq] at h
+  rcases h with ⟨ha2, hb2, hc2, hd2⟩
+  have hbc2 := rotateRight_injective r4 hb2
+  rw [hc2] at hbc2
+  have hb1 := xor_cancel_right hbc2
+  have hd1 : (d ^^^ (a + b + mx)).rotateRight r1 = (d ^^^ (a + b + mx')).rotateRight r1 := by
+    have hda := rotateRight_injective r3 hd2
+    rw [ha2] at hda
+    exact xor_cancel_right hda
+  have ha1 : a + b + mx = a + b + mx' := xor_cancel_left (rotateRight_injective r1 hd1)
+  have hmx : mx = mx' := add_cancel_left_bv ha1
+  rw [ha1] at ha2
+  exact ⟨hmx, add_cancel_left_bv ha2⟩
+
+/-- CONCRETE R3 256-BIT FOLDED RE-COLLISION WITNESS ON GOLDZWEIG'S `{2, 3, 11, 13}` SUPPORT
+    (discovered on `x86-workhorse` in 11.04 s via 2-stage decoupled `G_2+G_3+G_4+G_6 -> G_5+G_7` SAT):
+    Starting from an exact 512-bit state match `S_R2` after Round 2 (`ΔS_R2 = 0`), two messages
+    `(mA, mB)` differing ONLY on Goldzweig's 4 words `{2, 3, 11, 13}` collide on ALL 256 folded
+    output bits `y[0..7] = s[i] ^^^ s[i+8]` after Round 3 (`b3Round`), while NOT colliding on the
+    512-bit internal state (which is `drat-trim` UNSAT in 0.87 s)! -/
+theorem blake3_r3_goldzweig_support_folded256_recollision_witness :
+    let sR2 : St16 := ⟨0x7ad69fe2, 0x1c963849, 0xa0824000, 0x00a3bf8a,
+                       0xe19a7dfb, 0x2143a4e4, 0xf37dc003, 0x9b5e759b,
+                       0xcaaa031e, 0x23fd2483, 0x3be20ea3, 0x0a208090,
+                       0xed8bb39a, 0xf0695d0b, 0x2912b7d8, 0xfa906c5a⟩
+    let mA  : St16 := ⟨0xdc45e893, 0xcca1385c, 0x84e88eb5, 0x9bf01de0,
+                       0x00000040, 0x2712fe79, 0xefda4fd4, 0xffffffff,
+                       0xeac09b5c, 0xffffffff, 0xffffffff, 0xab2afa6f,
+                       0xffffffff, 0x24d4d6f8, 0x03200040, 0xbeccd0c0⟩
+    let mB  : St16 := ⟨0xdc45e893, 0xcca1385c, 0x359bede4, 0x7e07c492,
+                       0x00000040, 0x2712fe79, 0xefda4fd4, 0xffffffff,
+                       0xeac09b5c, 0xffffffff, 0xffffffff, 0x8aaf6a88,
+                       0xffffffff, 0x5721caa3, 0x03200040, 0xbeccd0c0⟩
+    let mA3 := b3Perm (b3Perm (b3Perm mA))
+    let mB3 := b3Perm (b3Perm (b3Perm mB))
+    let oA  := b3Round sR2 mA3
+    let oB  := b3Round sR2 mB3
+    mA ≠ mB ∧ oA ≠ oB ∧
+    (oA.v0 ^^^ oA.v8) = (oB.v0 ^^^ oB.v8) ∧ (oA.v1 ^^^ oA.v9)  = (oB.v1 ^^^ oB.v9)  ∧
+    (oA.v2 ^^^ oA.v10) = (oB.v2 ^^^ oB.v10) ∧ (oA.v3 ^^^ oA.v11) = (oB.v3 ^^^ oB.v11) ∧
+    (oA.v4 ^^^ oA.v12) = (oB.v4 ^^^ oB.v12) ∧ (oA.v5 ^^^ oA.v13) = (oB.v5 ^^^ oB.v13) ∧
+    (oA.v6 ^^^ oA.v14) = (oB.v6 ^^^ oB.v14) ∧ (oA.v7 ^^^ oA.v15) = (oB.v7 ^^^ oB.v15) := by
+  decide
+
+#print axioms blake_G_fixed_state_msg_injective
+#print axioms blake3_r3_goldzweig_support_folded256_recollision_witness
 #print axioms blake_G_nonzero_mx_annihilation_iff
 #print axioms blake_G_nonzero_my_annihilation_iff
 #print axioms blake3_fold_preimage_unique

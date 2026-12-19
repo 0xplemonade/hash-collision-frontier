@@ -1,53 +1,60 @@
 # `hash-collision-frontier`
 
-A compact, zero-cruft cryptanalyst's toolkit for reduced-round **full ordinary collision** targets (`hw = 0`, real fixed IV): **`BLAKE3-r4`** (after Omer Goldzweig's Dec 17, 2026 real-IV full collision broke `BLAKE3-r3`), **`SHA256-r39`**, **`SHA256-r40`**, and **`SHA3-256-r6`** (plus their `64`-bit `SHA-512`, `BLAKE2`, and `TurboSHAKE128` generalizations).
+A self-contained, reproducible cryptanalysis workbench for testing **reduced-round symmetric hash functions** — **`BLAKE3`**, **`SHA-256` / `SHA-512`**, and **`SHA-3` / `Keccak`** (plus `BLAKE2` and signature-wrapper audits for **FIPS 205 `SLH-DSA`** vs. **`SLINCS`**).
 
-**[Defensive Pareto board](FRONTIER.md)** · What can you rule out now that you couldn't before? Check the cover with `./verify_all.sh --board` (Lean 4.34.1 only).
-
-**[Postmortem: `@omergoldz`'s real-IV 3-round BLAKE3 collision](POSTMORTEM_BLAKE3_R3.md)** (December 17, 2026) · Independent verification (`tools/audit_omergoldz_blake3_r3.py`), theorem-by-theorem gap audit (zero proof errors; five concrete modeling gaps), the 4-Rung Ladder applied to this archive, and new rules for future defensive theorems.
-
-**[`BLAKE3-r4` Broader Collisions & Six-Weakness Defensive Audit](BLAKE3_R4_WEAKNESS_AUDIT.md)** (December 19, 2026) · 15 kernel-checked Lean 4.34.1 theorems ([`proofs/Blake3R4Weaknesses.lean`](proofs/Blake3R4Weaknesses.lean), incl. Rung-3 unconditional all-16-word `blake3_round_msg_injective`), 13 new `drat-trim` receipts (`tools/blake3_r4_weakness_auditor.py`, algebra-agnostic min active-`G` across collisions, 128b truncated, 224b near-collisions, related-key & related-tweak), and 64-core C++ empirical audit with live calibration controls (`tools/blake3_r4_empirical_audit.cpp`). Plus 16 Lean 4.34.1 theorems for FIPS 205 `SLH-DSA` vs. `SLINCS vNext` ([`proofs/SlhDsaAttacks.lean`](proofs/SlhDsaAttacks.lean)).
-
-- **Start here:** **[`GUIDE.md`](GUIDE.md)** opens with a 1-screen **Frontier Scorecard** (historical HashSmash full-ordinary-collision targets, proved dead ends, verified records grouped strictly by attack class, open attack vectors, and exact commands to run).
-- **Tools reference:** **[`tools/README.md`](tools/README.md)** gives a 1-table Tool Chooser, the shared `_sat_core.py` architecture, core recipes, and our causal-control checklist.
-- **Machine-checked proofs (`proofs/`):** shared [spec](proofs/Spec.lean), [cover](proofs/Frontier.lean) and supporting modules.
-- **Standalone tools (`tools/`):** `1` shared CNF/DRAT core (`_sat_core.py`) + `6` zero-dependency Python solvers/certifiers + `2` OpenMP C/C++ sweepers (`sha3_sweeper.c`, `sha3_a4_kv_sweeper.cpp`).
-- **Verified data (`datasets/`):** machine-readable bounds, witnesses, and a historical log of solver runs.
-- **Companion papers & portal:** [13-Family SLINCS-Sufficiency Frontier (`W1`–`W3`)](https://devonjonte.github.io/blincs-paper/slincs-sufficiency.html) · [Symmetric Frontier Combined Paper (PDF)](https://devonjonte.github.io/blincs-paper/SYMMETRIC_FRONTIER_CRYPTO.pdf) · [`BLINCS_WHITEBOX.pdf`](https://devonjonte.github.io/blincs-paper/BLINCS_WHITEBOX.pdf).
+Every result in this repository separates three tiers of evidence and never blurs them:
+1. **Machine-checked algebraic proofs (Lean 4.34.1, zero external packages):** exact structural laws that hold across all inputs, bit-widths, and difference algebras (`proofs/`).
+2. **Independently checked SAT/UNSAT proofs (`drat-trim`):** 184 reproducible certificates (`datasets/drat_receipts.tsv`), each paired with a causal `SAT` control and an explicit scope ledger (`tools/`).
+3. **Live empirical benchmarks & calibration controls (C/C++/Python):** fast statistical, cube, and differential-linear tests that verify every detector catches real reduced-round leaks before reporting a higher round quiet.
 
 ---
 
-## Quick Verification
+## 30-Second Quickstart (Zero Prior History Needed)
 
 ```bash
-./verify_all.sh              # Checks all Lean modules including the board
-                             # + runs KAT, truth-table, & witness self-tests on all 7 Python modules + C/C++ sweepers
-./verify_all.sh --with-sat   # Also replays live drat-trim UNSAT certificates + K_31-NAF5 real-SHA256 check
-                             # + 3r-locked 4r SHA3-256 collisions (requires kissat/cadical & optional drat-trim)
+# 1. Verify the core Lean 4.34.1 defensive cover (no SAT solver needed):
+./verify_all.sh --board
+
+# 2. Run all 9 standalone Python tool self-tests (KATs, truth tables, verified witnesses):
+./verify_all.sh
+
+# 3. Optional: replay live drat-trim UNSAT proofs (requires kissat/cadical + drat-trim):
+python3 tools/blake3_r4_weakness_auditor.py --all --drat-dir /tmp/drat
 ```
 
 ---
 
-## Repository Contents
+## Where to Start
 
-| Path | What it provides |
+| If you want to... | Read this |
 |---|---|
-| [`GUIDE.md`](GUIDE.md) | Day-1 Cryptanalyst's Briefing: 1-screen Frontier Scorecard, proved dead ends, exact hypothesis boundaries, and open escape hatches |
-| [`proofs/Blake3.lean`](proofs/Blake3.lean) | **28 checked theorems:** all-width symbolic `G`-bijection, zero-`(a,b)` obstruction, **unified D7 nonzero-message `G` modular-cancellation laws (`blake_G_nonzero_mx_annihilation_iff`, `blake_G_nonzero_my_annihilation_iff`, closing Goldzweig's `R2_Diag G_6` gap)**, **universal 32 B/16 B fold preimage bijection (`blake3_fold_preimage_unique`)**, **3 SLINCS vNext `Parity-Locked TriFold` (`⊕_i rotl_bytes(c_i, 4·i)`) theorems (injectivity, 1-child `R0_Col` coupling, 2-child forced even-`mx` activation)**, paired universal all-width all-rotation `G` annihilation laws, universal `BLAKE2` `1.5r` full-state collision, zero-carry `G(Δmx=+1)` exact `14`-bit law, `MSG_PERM` col-skip census, `1.0r` `BLAKE3` diff-length family, `G_4+G_6` & `G_5+G_7` output-hash fold-partition laws, **`47v63B` joint `G_5×G_7` EXACT GLOBAL FLOOR `hw=1` (`255/256`)**, & frontier witnesses (`Spec.lean` also checks multi-block `blakeChunkBytes` and verifies Goldzweig's 129 B 3-round collision directly inside Lean 4) |
-| [`proofs/Sha2ScheduleAndRecords.lean`](proofs/Sha2ScheduleAndRecords.lean) | **33 checked theorems:** universal all-width `16`-zero rigidity & `q=14` forced re-ignition, universal `L_min = 9` local-collision bound, `SHA256-r38/r39 → r40` `GF(2)` nullspace phase transition (`tot_hw=25`, `9`-word eigen-schedule; forced `W[0]=0x80000000` at `40r`), exact `SHA-256` commutator (`b∈{28..31}`) & double-commutator (`b=31` unique!) classification + concrete `b=29,30,31` `39`-round witnesses, universal all-width `3w`-bit free `(W[13..15])` `7`-word `W[0..6]` back-compensation invariance (`96` free bits on `SHA-256`, `192` on `SHA-512`), **exact `K_31` (`b=31`) vs `K_P` (`b=30`) Row-28 symbolic `1/8` vs `9/128` theorem + symbolic 3-fiber disjointness of `Z_0 ⊔ Z_2 ⊔ Z_3` (`2^{-67.717}`, `97.1×` over `36`-carrier `K_P`!) + concrete `21`-round (`Steps 18..38`) `K_31` (`Z_0`, `Z_3`), `K_31*` (`2^{-72.771}`), & historic world-record `K_31-NAF5` (`2^{-67.771}` single / `2^{-67.717}` union) + zero-`A17` `K_31-MAX` full-schedule collision witnesses**, universal `ΔW[25]=0` & bijective `W[24]` linearity, `s0` fixed-point trailing-zero ceiling (`tz < r2`), explicit `GF(2)` `σ1` inverses, optimal `r39` (`NAF=3`) & `r40` (`NAF=6`) schedules, `24`-step `SHA-256` full ordinary collision, & `21`-step `SHA-512` full ordinary collision + `502/512` `22`-step near-collision |
-| [`proofs/Sha2DoubleClaw.lean`](proofs/Sha2DoubleClaw.lean) | **8 checked theorems:** all-width 9-step Standard-IV connector, disjoint-support modular `Ch` neutral-bit invariance, `E[5]+E[6]+E[7]` neutral absorption, all-width `dW[16..17]` modular-difference invariance, `r40 s=17, q=15` tail `L_min = 9` impossibility, **all-width `SHA256-r40` `q ≥ 13` `L = 9` `6`-recurrence reduction, & all-width `q ≥ 13` `L = 10` sparse `3`-word tail law** |
-| [`proofs/Keccak.lean`](proofs/Keccak.lean) | **39 checked theorems:** universal all-width `(K, V)` affine-hull & **rotation-asymmetry soundness (`25/128` digest + `183/800` state symbolic `6`-round `SHA3-256` half-lane symmetry from ANY `100%`-sym `A_3` across all `2^{800}` states!)**, **universal concrete-pair `3`-round AND `2`-round `SHA3-256` collision impossibility bridges** (ALL `50/50` `2`-bit `ker(θ)` `ΔA_3`, `cyc[0]`, `cyc[6]`, `cyc8[17]`, `23/25` `4`-bit `1`-col `ΔA_3`; ALL `155/155` `1`-col & `250/250` `z0` `2`-bit `ΔA_4` — extended by `sha3_a4_kv_sweeper.cpp` to `272.73B` `hw(ΔA_4) ≤ 4` states!), **exact global `3r W=∞` `hw(ΔB_4)=3` floor witness (`[(1,1,0),(4,1,30),(4,4,24)]`)**, global `1/800`-branch miracle-orbit `(3,1)+(3,4)` uniqueness, symbolic `7/12r` `100%` det. & `6r` `127/256`-det + `6/24r` `SHA3-256` (`11/256`) & `SHA3-224` (`9/224`) distinguishers, `0`-axiom `χ_5` `±1/4` & `±1/2` bias, `7r` `ΔB_6` lock, same-column `θ`-cancellation, half-lane symmetry, `RC[3]` asymmetry, `χ_5` Row-0 `L4` obstruction, `0/8` (`f[1600]`) & `0/20` (`f[800]`) anti-chaining, `32,768`-branch `5r` obstruction, `800`-branch `2`-bit `ker(θ)` `5r` floor `hw ≥ 2`, magic lane `(3,1)` (`α = 16`), & witnesses (`SHA3-256` `4r` full + `5r` `249/256`; `SHAKE128`/`TurboSHAKE128` `4r` full, `5r` `160/160` + `254/256`, `6r` `224/256` & `213/256`) |
-| [`proofs/Chi5DerivativeLinearization.lean`](proofs/Chi5DerivativeLinearization.lean) | **8 checked theorems (zero `Classical.choice`):** universal `χ_5` directional-derivative linearization (`hw(dx) ≥ 2` → `100%` affine on all `5/5` output bits), universal `DDT == 4` (`3`-eq) coverage for all `31/31` nonzero `dy`, & `DDT == 4` exact `3`-constant-output-equation obstruction (`640`-dim `A_1` constant space) |
-| [`tools/README.md`](tools/README.md) + [`tools/_sat_core.py`](tools/_sat_core.py) | Cryptanalyst's Tools manual (1-table Tool Chooser, recipes, causal-control checklist) & shared constant-folding bit-vector `CNF` + `solve_and_certify` (`drat-trim`) core |
-| [`tools/blake3_arx_sat.py`](tools/blake3_arx_sat.py) | Exact Lipmaa–Moriai `xdp^+` SAT solver + exact concrete-pair `--g-audit` (`g-fold-floor`, `double-zero-*`, `g-out-floor`, **`g5g7-2r-floor`**) + `drat-trim` certifier |
-| [`tools/sha2_naf_schedule_sat.py`](tools/sha2_naf_schedule_sat.py) | Exact concrete-pair `(W, W')` signed-modular NAF SAT solver (`--require-last-nz`), `SHA256-r39` `b=31` signed-bit online-tail optimizer (`--signed-tail-opt`), cross-width `SHA-256`/`SHA-512` `r40` `--r40-L9-bit` & `--r40-L10-sparse-bit`, `R=38/39→40` `--gf2-phase-transition` auditor, & `drat-trim` certifier |
-| [`tools/sha2_tail_auditor.py`](tools/sha2_tail_auditor.py) | General `SHA256-r39` Row-20 `ΔE17` spectrum optimizer (`--spectrum`), causal unmodified FIPS 180-4 `SHA-256` tail verifier (`K_31`, `K_31*`, **`K_31-NAF5`**, **`K_31-MAX`**), `21`-round witness synthesizer, & concrete `Steps 10..17` SAT reachability tester |
-| [`tools/sha2_domino_solver.py`](tools/sha2_domino_solver.py) | Exact `GF(2)`-carry-intersection `S0Solver32`, `W`-free 4-step digest peeler, & `SHA-256`/`SHA-512` witness + distinguisher runner |
-| [`tools/sha3_bilinear_connector.py`](tools/sha3_bilinear_connector.py) + [`tools/sha3_sweeper.c`](tools/sha3_sweeper.c) | `2r` & `3r`-locked (`--ddt4` / `--max-ddt2 K`) Keccak bilinear-radical connector + OpenMP Gray-code sweeper (`HAS_DA3_L` fast path) |
-| [`tools/sha3_w_inf_auditor.py`](tools/sha3_w_inf_auditor.py) + [`tools/sha3_a4_kv_sweeper.cpp`](tools/sha3_a4_kv_sweeper.cpp) | Weight-independent (`W = ∞`) `3r`/`2r` Keccak SAT auditor (`--audit-hw`, `--audit-orbit`, `--audit-ker45-pullback`, `--audit-a4-orbit`, `--audit-a4-hw2`) + `drat-trim` certifier + **quarter-trillion-state (`272.73B`) `hw(ΔA_4) ≤ 4` C++20 OpenMP `(K, V)` sweeper** |
-| [`tools/blake3_r4_defensive_audit.py`](tools/blake3_r4_defensive_audit.py) | Calibrated `BLAKE3-r4` Rung-3 exact concrete-pair `R3` full-state re-collision `drat-trim` certifier (`0.87s` `s VERIFIED` on `{2,3,11,13}`) & BLINCS vNext `Parity-Locked TriFold` (`⊕_i rotl_bytes(c_i, 4·i)`) `W_R0 ≤ 7` `drat-trim` certifier (`4.36s` `s VERIFIED`) |
-| [`datasets/`](datasets/) | Verified JSON bounds/witnesses + **`171`** reproducible `drat-trim` receipts (`drat_receipts.tsv`) |
+| **Audit `BLAKE3` at 4 rounds** (broader collisions + 6 weakness families, unified all-width ARX theorems, 2.5r/4r coupling budget) | **[`BLAKE3_R4_WEAKNESS_AUDIT.md`](BLAKE3_R4_WEAKNESS_AUDIT.md)** & [`proofs/Blake3R4Weaknesses.lean`](proofs/Blake3R4Weaknesses.lean) |
+| **See how our 4-Rung Ladder works** (candid postmortem of Omer Goldzweig's Dec 2026 3-round BLAKE3 break & anti-overclaiming rules) | **[`POSTMORTEM_BLAKE3_R3.md`](POSTMORTEM_BLAKE3_R3.md)** |
+| **Run a SAT certifier, witness verifier, or OpenMP sweeper** | **[`tools/README.md`](tools/README.md)** (1-table Tool Chooser + recipes) |
+| **Inspect the Lean 4 defensive cover & Pareto board** | **[`FRONTIER.md`](FRONTIER.md)** & [`proofs/Frontier.lean`](proofs/Frontier.lean) |
+| **Read the full multi-family collision scorecard** (`BLAKE3-r4`, `SHA256-r39/40`, `SHA3-256-r6`) | **[`GUIDE.md`](GUIDE.md)** |
+
+---
+
+## Proof Modules (`proofs/` — Lean 4.34.1, zero `sorry`, zero `native_decide`)
+
+| Module | Unifying Scope |
+|---|---|
+| [`Blake3R4Weaknesses.lean`](proofs/Blake3R4Weaknesses.lean) | **6 unifying master theorems** covering `BLAKE3`, `BLAKE2s`, `BLAKE2b`, and `ChaCha` across all bit-widths `w` & rotation tuples: quarter-round rigidity, all-16-word single-round message injectivity (`arx_round_msg_injective`), 4-diagonal fold-partner injectivity, 32 B fold vs. 64 B XOF hidden-state separation, and `BLAKE3-r4` diffusion/rotational/order-8-slide/truncated-coupling defenses |
+| [`SlhDsaAttacks.lean`](proofs/SlhDsaAttacks.lean) | **16 theorems across 11 symmetric families** comparing FIPS 205 `SLH-DSA` vs. `SLINCS vNext` wrappers (`SHA-3` 512-bit `ker(θ)` `PRF_msg`, 26-bit `χ_0`-independent hedged `ADRS`, and SLINCS 15-clique Pigeonhole proof `α ≤ 15 < 17` over all $2^{58}$ subsets; plus `Ascon`, `ChaCha20`, `BLAKE3`, `AES`, `SHA-256`, `SHA-1`, `MD5`, `MD4`, `MD2`) |
+| [`Spec.lean`](proofs/Spec.lean) & [`Frontier.lean`](proofs/Frontier.lean) | Shared primitive specs (incl. multi-block `blakeChunkBytes` + Lean 4 Calibration Gate verifying Goldzweig's 129 B 3-round collision) and the D1–D6 defensive cover |
+| [`Blake3.lean`](proofs/Blake3.lean) | Concrete `BLAKE3` / `BLAKE2` witnesses (incl. 56.9 s 2-round `R2+R3` folded witness), D7 nonzero-message `G` laws, and `SLINCS vNext` `Parity-Locked TriFold` theorems |
+| [`Sha2ScheduleAndRecords.lean`](proofs/Sha2ScheduleAndRecords.lean) & [`Sha2DoubleClaw.lean`](proofs/Sha2DoubleClaw.lean) | All-width `SHA-256` / `SHA-512` schedule rigidity (`L_min = 9`, `q = 14`), `r39 → r40` `GF(2)` phase transition, `K_31-NAF5` tail theorems, and `24`-step / `21`-step full-collision witnesses |
+| [`Keccak.lean`](proofs/Keccak.lean) & [`Chi5DerivativeLinearization.lean`](proofs/Chi5DerivativeLinearization.lean) | All-width `Keccak` `(K, V)` affine-hull soundness, `χ_5` derivative linearization, 2r/3r `W = ∞` collision barriers, and reduced-round `SHA3-256` / `TurboSHAKE128` witnesses |
+
+---
+
+## Companion Papers & Live Portal
+
+- **Science Paper (PDF):** [*When the Weaker Assumption Breaks First*](https://devonjonte.github.io/blincs-paper/WHEN_WEAKER_BREAKS_FIRST.pdf) (`SLH-DSA` vs. `SLINCS vNext`, SHA-3 deep dive, 11-family survey)
+- **Interactive 13-Family Frontier:** [`slincs-sufficiency.html`](https://devonjonte.github.io/blincs-paper/slincs-sufficiency.html)
+- **White-Box & Symmetric Frontier PDFs:** [`BLINCS_WHITEBOX.pdf`](https://devonjonte.github.io/blincs-paper/BLINCS_WHITEBOX.pdf) · [`SYMMETRIC_FRONTIER_CRYPTO.pdf`](https://devonjonte.github.io/blincs-paper/SYMMETRIC_FRONTIER_CRYPTO.pdf)
 
 ## Requirements
-- **Lean proofs:** Lean `4.34.1` (zero external packages / zero `mathlib`).
-- **Tools:** Python `3.10+` (stdlib only); `kissat` or `cadical` (and optionally `drat-trim`) for SAT/UNSAT certification; `cc -O3 -fopenmp` for `tools/sha3_sweeper.c`.
+- **Proofs:** Lean `4.34.1` (zero external packages / zero `mathlib`).
+- **Tools:** Python `3.10+` (stdlib only); `kissat` or `cadical` + `drat-trim` for SAT/UNSAT certification; `cc`/`g++` with OpenMP for C/C++ sweepers.

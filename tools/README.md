@@ -1,8 +1,8 @@
 # Cryptanalyst's Tools Reference
 
-Zero-dependency standalone Python `3.10+` solvers, certifiers, and an OpenMP C sweeper backing every bound and witness in [`../GUIDE.md`](../GUIDE.md) and [`../datasets/drat_receipts.tsv`](../datasets/drat_receipts.tsv).
+**What this toolkit does (in 30 seconds):** These zero-dependency Python `3.10+` and OpenMP C/C++ tools let you test reduced-round `BLAKE3`, `SHA-256`/`SHA-512`, and `SHA-3`/`Keccak` against collisions, near-collisions, related-key/tweak leaks, cube/integral zero-sums, and signature-wrapper shortcuts. Every SAT/UNSAT script shares one constant-folding CNF builder and automatic `drat-trim` proof checker ([`_sat_core.py`](_sat_core.py)), so every certifier accepts the same `--solver`, `--drat-out`, `--drat-trim`, and `--tlim` flags and comes with an offline `--self-test` needing no SAT solver.
 
-All four SAT/UNSAT tools share one constant-folding bit-vector CNF builder and `drat-trim` runner ([`_sat_core.py`](_sat_core.py)), so every certifier accepts the same `--solver`, `--drat-out`, `--drat-trim`, and `--tlim` flags.
+> **Quick note on `σ` in empirical tests (`blake3_r4_empirical_audit.cpp`):** When testing `N` random input pairs, each of the 256 output bits has a z-score $Z_b = (2 \cdot \text{zeros}_b - N)/\sqrt{N}$ measuring how many standard deviations (`σ`) its 0/1 balance sits from a fair coin flip. Reporting `max|Z|` across 256 bits naturally yields random noise around `2.5σ–3.7σ` (taking the maximum of 256 standard Gaussians), while leaks like `13σ` ($p < 10^{-37}$), `331σ`, or `1024σ` are unmistakable non-random biases.
 
 ---
 

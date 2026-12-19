@@ -22,11 +22,13 @@ All four SAT/UNSAT tools share one constant-folding bit-vector CNF builder and `
 | Certify Rung-3 `BLAKE3-r4` `{2,3,11,13}` full-512b `UNSAT` & `SLINCS vNext` `Parity-Locked TriFold` `W_R0 <= 7 UNSAT` | [`blake3_r4_defensive_audit.py`](blake3_r4_defensive_audit.py) | `python3 tools/blake3_r4_defensive_audit.py --all --drat-dir /tmp/drat` |
 | Solve exact 2-round `BLAKE3` `R2(Goldzweig ΔS_R1={0,10} -> ΔS_R2=0) + R3(Folded)` via reverse 3-stage SAT decoupling (`56.9 s`) | [`blake3_r2r3_decoupled_solver.py`](blake3_r2r3_decoupled_solver.py) | `python3 tools/blake3_r2r3_decoupled_solver.py --self-test` (or `--solve --workers 32`) |
 | Audit FIPS 205 `SLH-DSA-SHAKE-128s` (`512`-bit `ker(θ)`, `α ≥ 26` hedged `ADRS`) vs. `SLINCS vNext` (`15`-clique `α ≤ 15 < 17`) | [`slh_dsa_keccak_auditor.py`](slh_dsa_keccak_auditor.py) | `python3 tools/slh_dsa_keccak_auditor.py --report` |
+| Certify algebra-agnostic `BLAKE3-r4` min active-`G` floors (collisions, 128b truncated, 224b near-col, related-key, related-tweak + Goldzweig calibration gate) | [`blake3_r4_weakness_auditor.py`](blake3_r4_weakness_auditor.py) | `python3 tools/blake3_r4_weakness_auditor.py --all --drat-dir /tmp/drat` |
+| Run 64-core C++20 OpenMP `BLAKE3-r4` multi-weakness empirical audit (DL, cubes, `RX` rotational, 32 B fold vs. 64 B XOF) with live `HR=2,4` calibration controls | [`blake3_r4_empirical_audit.cpp`](blake3_r4_empirical_audit.cpp) | `g++ -O3 -std=c++20 -fopenmp tools/blake3_r4_empirical_audit.cpp -o /tmp/b3_mw && /tmp/b3_mw` |
 
 Run every self-test (official KATs, exact truth tables, and witness checks — zero SAT solver required):
 ```bash
 python3 tools/_sat_core.py
-for t in blake3_arx_sat blake3_r2r3_decoupled_solver slh_dsa_keccak_auditor sha2_naf_schedule_sat sha2_tail_auditor sha2_domino_solver sha3_w_inf_auditor sha3_bilinear_connector; do
+for t in blake3_arx_sat blake3_r2r3_decoupled_solver blake3_r4_weakness_auditor slh_dsa_keccak_auditor sha2_naf_schedule_sat sha2_tail_auditor sha2_domino_solver sha3_w_inf_auditor sha3_bilinear_connector; do
   python3 "tools/${t}.py" --self-test
 done
 ```

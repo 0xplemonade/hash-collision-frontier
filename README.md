@@ -6,6 +6,8 @@ A compact, zero-cruft cryptanalyst's toolkit for reduced-round **full ordinary c
 
 **[Postmortem: `@omergoldz`'s real-IV 3-round BLAKE3 collision](POSTMORTEM_BLAKE3_R3.md)** (December 17, 2026) · Independent verification (`tools/audit_omergoldz_blake3_r3.py`), theorem-by-theorem gap audit (zero proof errors; five concrete modeling gaps), the 4-Rung Ladder applied to this archive, and new rules for future defensive theorems.
 
+**[`BLAKE3-r4` Broader Collisions & Six-Weakness Defensive Audit](BLAKE3_R4_WEAKNESS_AUDIT.md)** (December 19, 2026) · 15 kernel-checked Lean 4.34.1 theorems ([`proofs/Blake3R4Weaknesses.lean`](proofs/Blake3R4Weaknesses.lean), incl. Rung-3 unconditional all-16-word `blake3_round_msg_injective`), 13 new `drat-trim` receipts (`tools/blake3_r4_weakness_auditor.py`, algebra-agnostic min active-`G` across collisions, 128b truncated, 224b near-collisions, related-key & related-tweak), and 64-core C++ empirical audit with live calibration controls (`tools/blake3_r4_empirical_audit.cpp`). Plus 16 Lean 4.34.1 theorems for FIPS 205 `SLH-DSA` vs. `SLINCS vNext` ([`proofs/SlhDsaAttacks.lean`](proofs/SlhDsaAttacks.lean)).
+
 - **Start here:** **[`GUIDE.md`](GUIDE.md)** opens with a 1-screen **Frontier Scorecard** (historical HashSmash full-ordinary-collision targets, proved dead ends, verified records grouped strictly by attack class, open attack vectors, and exact commands to run).
 - **Tools reference:** **[`tools/README.md`](tools/README.md)** gives a 1-table Tool Chooser, the shared `_sat_core.py` architecture, core recipes, and our causal-control checklist.
 - **Machine-checked proofs (`proofs/`):** shared [spec](proofs/Spec.lean), [cover](proofs/Frontier.lean) and supporting modules.

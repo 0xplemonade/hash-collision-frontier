@@ -170,3 +170,16 @@ BLAKE3-r3	HR6_folded_freeIV_freeR0_b3_0246_w16_nonMSB	UNSAT	s VERIFIED	110.18	py
 SHA3-256-r6	2r_Winf_hw_dA4_le5_zwin9_133B	UNSAT	s VERIFIED	12.71	python3 tools/sha3_w_inf_auditor.py --audit-a4-zwin 9 --max-hw 5 --drat-out /tmp/a4_hw5_zw9.drat
 BLAKE3-r4	R3_concrete_pair_omnipotent_dSR2_0_words_2_3_11_13_full512_Rung3	UNSAT	s VERIFIED	0.87	python3 tools/blake3_r4_defensive_audit.py  # sha256=132871c18cf85451... blake3=a22ee4d09088a380...
 BLINCS-vNext	ParityLocked_TriFold_rotl_bytes_4i_HR2_W_R0_le7_Rung1	UNSAT	s VERIFIED	4.36	python3 tools/blake3_r4_defensive_audit.py  # sha256=215a8452bc75efdd... blake3=60d7a047756870c2...
+BLAKE3-r4	omni_HR5_R1Diag_to_R3_all16_nonMSB_folded256_W_le_8_Rung1	UNSAT	s VERIFIED	15.76	python3 tools/blake3_r4_weakness_auditor.py  # x86-workhorse Lipmaa-Moriai xdp^+ free dS at R1_Diag, all 16 words, non-MSB
+BLAKE3-r3	cal_r3_goldzweig4_full512_alg_agnostic_G_le_10_Rung2	UNSAT	s VERIFIED	0.02	python3 tools/blake3_r4_weakness_auditor.py --all --drat-dir /tmp/drat
+BLAKE3-r4	r4_all16_full512_alg_agnostic_G_le_10_Rung2	UNSAT	s VERIFIED	0.04	python3 tools/blake3_r4_weakness_auditor.py --all --drat-dir /tmp/drat
+BLAKE3-r4	r4_all16_folded256_alg_agnostic_G_le_9_Rung2	UNSAT	s VERIFIED	0.04	python3 tools/blake3_r4_weakness_auditor.py --all --drat-dir /tmp/drat
+BLAKE3-r4	r4_1word_folded256_alg_agnostic_G_le_12_Rung2	UNSAT	s VERIFIED	0.05	python3 tools/blake3_r4_weakness_auditor.py --all --drat-dir /tmp/drat
+BLAKE3-r4	r4_2word_folded256_alg_agnostic_G_le_9_Rung2	UNSAT	s VERIFIED	0.04	python3 tools/blake3_r4_weakness_auditor.py --all --drat-dir /tmp/drat
+BLAKE3-r4	r4_omni_hr6_all16_folded256_alg_agnostic_G_le_5_Rung2	UNSAT	s VERIFIED	0.02	python3 tools/blake3_r4_weakness_auditor.py --all --drat-dir /tmp/drat
+BLAKE3-r4	r4_all16_trunc128_alg_agnostic_G_le_8_Rung2	UNSAT	s VERIFIED	0.03	python3 tools/blake3_r4_weakness_auditor.py --all --drat-dir /tmp/drat
+BLAKE3-r4	r4_all16_nearcol224_alg_agnostic_G_le_8_Rung2	UNSAT	s VERIFIED	0.03	python3 tools/blake3_r4_weakness_auditor.py --all --drat-dir /tmp/drat
+BLAKE3-r4	r4_relkey_folded256_alg_agnostic_G_le_14_Rung2	UNSAT	s VERIFIED	0.04	python3 tools/blake3_r4_weakness_auditor.py --all --drat-dir /tmp/drat
+BLAKE3-r4	r4_reltweak_folded256_alg_agnostic_G_le_14_Rung2	UNSAT	s VERIFIED	0.04	python3 tools/blake3_r4_weakness_auditor.py --all --drat-dir /tmp/drat
+BLAKE3-r4	r4_relkey_trunc128_alg_agnostic_G_le_14_Rung2	UNSAT	s VERIFIED	0.04	python3 tools/blake3_r4_weakness_auditor.py --all --drat-dir /tmp/drat
+BLAKE3-r4	r4_reltweak_trunc128_alg_agnostic_G_le_14_Rung2	UNSAT	s VERIFIED	0.04	python3 tools/blake3_r4_weakness_auditor.py --all --drat-dir /tmp/drat

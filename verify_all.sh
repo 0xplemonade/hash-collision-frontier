@@ -22,7 +22,7 @@ if [[ ${1:-} == --board ]]; then
     "$ROOT/proofs/Keccak.lean" > "$LEAN_PATH/Keccak.lean"
   "$LEAN" -j1 -R "$LEAN_PATH" -o "$LEAN_PATH/Keccak.olean" "$LEAN_PATH/Keccak.lean"
 else
-  mods+=(Keccak Chi5DerivativeLinearization Sha2DoubleClaw SlhDsaAttacks)
+  mods+=(Keccak Chi5DerivativeLinearization Sha2DoubleClaw SlhDsaAttacks Blake3R4Weaknesses)
 fi
 for m in "${mods[@]}" Spec Encoding Permutation Frontier; do
   f="$ROOT/proofs/$m.lean"
@@ -58,6 +58,7 @@ echo "=== 2. Running tool KAT, truth-table, & solver self-tests ==="
 python3 "$ROOT/tools/_sat_core.py"
 python3 "$ROOT/tools/blake3_arx_sat.py" --self-test
 python3 "$ROOT/tools/blake3_r2r3_decoupled_solver.py" --self-test
+python3 "$ROOT/tools/blake3_r4_weakness_auditor.py" --self-test
 python3 "$ROOT/tools/slh_dsa_keccak_auditor.py" --self-test
 python3 "$ROOT/tools/sha2_naf_schedule_sat.py" --self-test
 python3 "$ROOT/tools/sha2_tail_auditor.py" --self-test

@@ -19,11 +19,14 @@ All four SAT/UNSAT tools share one constant-folding bit-vector CNF builder and `
 | Build a `2r` or `3r`-locked `SHA3-256` / `TurboSHAKE128` affine collision subspace & export `subspace.h` | [`sha3_bilinear_connector.py`](sha3_bilinear_connector.py) | `python3 tools/sha3_bilinear_connector.py --profile sha3-256 --mode 3r --max-ddt2 42 --export-h /tmp/sub.h --verify-live 256` |
 | Sweep an exported Keccak affine subspace in parallel with OpenMP Gray-code enumeration | [`sha3_sweeper.c`](sha3_sweeper.c) | `cc -O3 -fopenmp -DSUBSPACE_HEADER="\"/tmp/sub.h\"" tools/sha3_sweeper.c -o /tmp/sweep -lm && /tmp/sweep` |
 | Reproduce the `272.73B`-state (`hw(ΔA_4) <= 4`) `2`-round `SHA3-256` `(K, V)` concrete-pair sweep (`2.6 s` on 64 cores) | [`sha3_a4_kv_sweeper.cpp`](sha3_a4_kv_sweeper.cpp) | `g++ -O3 -std=c++20 -fopenmp tools/sha3_a4_kv_sweeper.cpp -o /tmp/a4_sw && /tmp/a4_sw --hw 4 --dump-survivors` |
+| Certify Rung-3 `BLAKE3-r4` `{2,3,11,13}` full-512b `UNSAT` & `SLINCS vNext` `Parity-Locked TriFold` `W_R0 <= 7 UNSAT` | [`blake3_r4_defensive_audit.py`](blake3_r4_defensive_audit.py) | `python3 tools/blake3_r4_defensive_audit.py --all --drat-dir /tmp/drat` |
+| Solve exact 2-round `BLAKE3` `R2(Goldzweig ΔS_R1={0,10} -> ΔS_R2=0) + R3(Folded)` via reverse 3-stage SAT decoupling (`56.9 s`) | [`blake3_r2r3_decoupled_solver.py`](blake3_r2r3_decoupled_solver.py) | `python3 tools/blake3_r2r3_decoupled_solver.py --self-test` (or `--solve --workers 32`) |
+| Audit FIPS 205 `SLH-DSA-SHAKE-128s` (`512`-bit `ker(θ)`, `α ≥ 26` hedged `ADRS`) vs. `SLINCS vNext` (`15`-clique `α ≤ 15 < 17`) | [`slh_dsa_keccak_auditor.py`](slh_dsa_keccak_auditor.py) | `python3 tools/slh_dsa_keccak_auditor.py --report` |
 
 Run every self-test (official KATs, exact truth tables, and witness checks — zero SAT solver required):
 ```bash
 python3 tools/_sat_core.py
-for t in blake3_arx_sat sha2_naf_schedule_sat sha2_tail_auditor sha2_domino_solver sha3_w_inf_auditor sha3_bilinear_connector; do
+for t in blake3_arx_sat blake3_r2r3_decoupled_solver slh_dsa_keccak_auditor sha2_naf_schedule_sat sha2_tail_auditor sha2_domino_solver sha3_w_inf_auditor sha3_bilinear_connector; do
   python3 "tools/${t}.py" --self-test
 done
 ```
@@ -55,6 +58,18 @@ Linearized differential models (`xdp^+` for ARX, `DDT` for Keccak `χ_5`) are so
 ### C. `Keccak` `3r`-Locked Bilinear Connector + OpenMP Sweeper
 1. Run `sha3_bilinear_connector.py --profile sha3-256 --mode 3r --max-ddt2 42 --export-h /tmp/subspace.h` (or `--profile turboshake128 --ddt4`). Using `Chi5DerivativeLinearization.lean` (`hw(dx) >= 2` fibers linearize `χ_5` on all `5/5` bits), it outputs a `~112`-D (`2r`) or `~31..98`-D (`3r`) affine message subspace holding `ΔA_2` or `ΔA_3` with probability `1.000`.
 2. Compile `sha3_sweeper.c` against `/tmp/subspace.h` (`-O3 -fopenmp`); when `HAS_DA3_L` is defined, the sweeper runs only Rounds `3..R-1` (`2×` throughput, `>55M` pairs/s on 64 cores).
+
+### D. Reverse Multi-Stage Algebraic SAT Decoupling (`blake3_r2r3_decoupled_solver.py`)
+Monolithic concrete-pair CNFs spanning 8–10 ARX quarter-rounds frequently stall across 30+ parallel workers, **and a timed-out monolithic SAT run is never evidence of impossibility!** Instead, partition the dataflow graph in **reverse freedom order**:
+1. **Stage 1 (most constrained active words first):** Couple the message-sharing active `G`-calls (`R2_G2 + R2_G6 + R3_G2,G3,G5,G7`, all reading active `{2,3,11,13}`) so the solver keeps full freedom over `m[2]` and `m[11]` (`~35 s` on 32 cores).
+2. **Stage 2 (under-constrained inactive calls):** Solve the remaining `R3_G4 + R3_G6` calls with 8 completely free 32-bit words (`256` free bits vs. `128` folded target bits, `~22 s`).
+3. **Stage 3 (exact boundary polisher):** Use untouched message words (`m[7, 9, 10, 12]`, `128` free bits) to polish the boundary state (`0.03 s` → exact 2-word Goldzweig `ΔS_R1 = {0, 10}`!).
+4. **Solver extraction rule:** Always use **`kissat --sat`** when extracting concrete witnesses; `cadical --sat` omits BVE-eliminated variables from its `v` model lines, causing decoded models to violate clauses unless verified independently.
+
+### E. Wrapper-Level Keccak White-Box Auditing (`slh_dsa_keccak_auditor.py`)
+For signature/MAC wrappers built on `Keccak-f[1600]`, check BOTH Round-0 degree-1 doors before trusting a byte layout:
+- **Door 1 (`ker(θ)`):** Count stacked attacker lanes per column (`L4..L16` in FIPS 205 `SLH-DSA-SHAKE-128s` `PRF_msg` yields 8 independent co-column pairs = `512` bits).
+- **Door 2 (`χ_0`-independence):** Build the post-$(\theta+\rho+\pi)$ adjacency conflict graph over legal variable public bits. An independent set of size $\ge 17$ breaks 5 rounds (`2^{17}` cube); a clique cover of size $k < 17$ (e.g., `15` cliques on SLINCS vNext's duplicated 58-bit row-0 tweak) yields a tiny Pigeonhole certificate proving $\alpha \le k < 17$ across all $2^{58}$ subsets in Lean~4.
 
 ---
 

@@ -1609,8 +1609,53 @@ theorem blake3_r3_goldzweig_support_folded256_recollision_witness :
     (oA.v6 ^^^ oA.v14) = (oB.v6 ^^^ oB.v14) ∧ (oA.v7 ^^^ oA.v15) = (oB.v7 ^^^ oB.v15) := by
   decide
 
+/-- CONCRETE 2-ROUND GOLDZWEIG `R2(ΔS_R1={0,10} -> ΔS_R2=0) + R3(256-BIT FOLDED)` WITNESS
+    (discovered on `x86-workhorse` in 56.91 s via 3-stage reverse algebraic decoupling:
+     Stage 1 `R2_G2+R2_G6+R3_G2,G3,G5,G7` 34.97 s -> Stage 2 `R3_G4+G_6` 21.91 s ->
+     Stage 3 `m[7,9,10,12]` exact `{0,10}` polisher 0.03 s):
+    Two inputs `(sR1A, mA)` and `(sR1B, mB)` differing ONLY on Goldzweig's exact 2-word
+    Round-2 entry state `{0, 10}` (14/16 words identical) and exact 4-word message support
+    `{2, 3, 11, 13}` achieve:
+      (1) an EXACT 512-bit full-state collision after Round 2 (`sR2A = sR2B`), AND
+      (2) an EXACT 256-bit folded output re-collision after Round 3 (`yA = yB`, `oA ≠ oB`)!
+    Demonstrates constructively that the back half (`R2 + R3`) of a 4-round Goldzweig attack
+    is wide open (~57 s on 32 cores), focusing the true 4-round defensive barrier squarely
+    on full 4-round `R0 + R1` <-> `R2 + R3` joint coupling! -/
+theorem blake3_r2_goldzweig_0_10_plus_r3_folded256_witness :
+    let sR1A : St16 := ⟨0x153ecafa, 0x3eb0c002, 0x02adf11a, 0x56cf2d84,
+                        0x245bf5e0, 0x3b95f246, 0x9e51fc97, 0xf3e0696a,
+                        0x99db892c, 0xad81be53, 0x918f40d0, 0x05b8e0f7,
+                        0x5406b036, 0xb841b2b6, 0xa3f76dcc, 0xd5f5b351⟩
+    let sR1B : St16 := ⟨0x1468aabd, 0x3eb0c002, 0x02adf11a, 0x56cf2d84,
+                        0x245bf5e0, 0x3b95f246, 0x9e51fc97, 0xf3e0696a,
+                        0x99db892c, 0xad81be53, 0x50acb6c4, 0x05b8e0f7,
+                        0x5406b036, 0xb841b2b6, 0xa3f76dcc, 0xd5f5b351⟩
+    let mA   : St16 := ⟨0xa3250cbe, 0xba1f38be, 0xa86b1e18, 0x328e961e,
+                        0x88000000, 0x4cfc9f68, 0x9de6a020, 0x5516ead7,
+                        0xde8a9fe6, 0x23258e63, 0x7a00cdb7, 0xcf41711b,
+                        0xae6a84bb, 0xce039358, 0xc45af10e, 0x939519a4⟩
+    let mB   : St16 := ⟨0xa3250cbe, 0xba1f38be, 0xe38bc3d1, 0x3364b65b,
+                        0x88000000, 0x4cfc9f68, 0x9de6a020, 0x5516ead7,
+                        0xde8a9fe6, 0x23258e63, 0x7a00cdb7, 0x0e2d0c07,
+                        0xae6a84bb, 0x53f752b3, 0xc45af10e, 0x939519a4⟩
+    let mA2 := b3Perm (b3Perm mA); let mB2 := b3Perm (b3Perm mB)
+    let mA3 := b3Perm mA2;         let mB3 := b3Perm mB2
+    let sR2A := b3Round sR1A mA2;  let sR2B := b3Round sR1B mB2
+    let oA   := b3Round sR2A mA3;  let oB   := b3Round sR2B mB3
+    -- Exact Goldzweig {0, 10} entry state & {2, 3, 11, 13} message support:
+    sR1A.v0 ≠ sR1B.v0 ∧ sR1A.v10 ≠ sR1B.v10 ∧
+    mA.v2 ≠ mB.v2 ∧ mA.v3 ≠ mB.v3 ∧ mA.v11 ≠ mB.v11 ∧ mA.v13 ≠ mB.v13 ∧
+    -- Exact 512-bit collision after R2 AND exact 256-bit folded re-collision after R3:
+    sR2A = sR2B ∧ oA ≠ oB ∧
+    (oA.v0 ^^^ oA.v8) = (oB.v0 ^^^ oB.v8) ∧ (oA.v1 ^^^ oA.v9)  = (oB.v1 ^^^ oB.v9)  ∧
+    (oA.v2 ^^^ oA.v10) = (oB.v2 ^^^ oB.v10) ∧ (oA.v3 ^^^ oA.v11) = (oB.v3 ^^^ oB.v11) ∧
+    (oA.v4 ^^^ oA.v12) = (oB.v4 ^^^ oB.v12) ∧ (oA.v5 ^^^ oA.v13) = (oB.v5 ^^^ oB.v13) ∧
+    (oA.v6 ^^^ oA.v14) = (oB.v6 ^^^ oB.v14) ∧ (oA.v7 ^^^ oA.v15) = (oB.v7 ^^^ oB.v15) := by
+  decide
+
 #print axioms blake_G_fixed_state_msg_injective
 #print axioms blake3_r3_goldzweig_support_folded256_recollision_witness
+#print axioms blake3_r2_goldzweig_0_10_plus_r3_folded256_witness
 #print axioms blake_G_nonzero_mx_annihilation_iff
 #print axioms blake_G_nonzero_my_annihilation_iff
 #print axioms blake3_fold_preimage_unique

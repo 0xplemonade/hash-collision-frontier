@@ -57,6 +57,8 @@ if [[ ${1:-} == --board ]]; then exit 0; fi
 echo "=== 2. Running tool KAT, truth-table, & solver self-tests ==="
 python3 "$ROOT/tools/_sat_core.py"
 python3 "$ROOT/tools/blake3_arx_sat.py" --self-test
+python3 "$ROOT/tools/blake3_r2r3_decoupled_solver.py" --self-test
+python3 "$ROOT/tools/slh_dsa_keccak_auditor.py" --self-test
 python3 "$ROOT/tools/sha2_naf_schedule_sat.py" --self-test
 python3 "$ROOT/tools/sha2_tail_auditor.py" --self-test
 python3 "$ROOT/tools/sha2_domino_solver.py" --self-test

@@ -1,6 +1,6 @@
-# Defensive Postmortem: `@omergoldz`'s Real-IV Full Collision on 3-Round BLAKE3
+# Postmortem & Lessons Learned: Omer Goldzweig's (`@omergoldz`) Real-IV Full Collision on 3-Round BLAKE3
 
-**Event.** On December 17, 2026, `@omergoldz` published two distinct 129-byte messages (`m1`, `m2`) that produce an exact real-IV full 256-bit collision on 3-round BLAKE3 ([post `2133592917159629282`](https://x.com/omergoldz/status/2133592917159629282)).
+**Event.** On December 17, 2026, Omer Goldzweig (`@omergoldz`) published two distinct 129-byte messages (`m1`, `m2`) that produce an exact real-IV full 256-bit collision on 3-round BLAKE3 ([post `2133592917159629282`](https://x.com/omergoldz/status/2133592917159629282)).
 
 **Independent check.** Run `python3 tools/audit_omergoldz_blake3_r3.py`. Both messages hash under 3-round official BLAKE3 (standard IV, chunk counter 0, official flags) to:
 
@@ -24,8 +24,15 @@ Every machine-checked proof in this repository remains mathematically true: **ze
 | **72 BLAKE3 `drat-trim` receipts** (`datasets/drat_receipts.tsv`, `GUIDE.md`) | **All 72 satisfied** (0 contradictions) | Every single receipt missed `(m1, m2)` through one or more of four modeling gates: **weight cap** (63 receipts), **word-subset restriction** omitting `{2, 3, 11, 13}` (51 receipts), **MSB-only** `0x80000000` restriction (16 receipts), or **`HR = 5` (`2.5r`)** target instead of `HR = 6` (`3.0r`) (2 receipts). |
 
 This separates two questions that defenders must keep distinct:
-1. *Were our formal proofs sound?* Yes.
-2. *Did our `GUIDE.md` `drat-trim` "walls" measure collision resistance on 3-round BLAKE3?* **No.** The bridge from those bounds to collision cost failed through five concrete modeling gaps.
+1. *Were our formal proofs logically sound?* Yes.
+2. *Did we overclaim what those proofs established about real-IV collision resistance on 3-round BLAKE3?* **Yes — seriously.**
+
+### Candid Overclaiming Audit
+Sound proofs do not prevent overstated prose. Looking back at our own repository and companion notes, we made two concrete overclaiming errors:
+- **Calling Rung-1 single-block XOR bounds "walls."** In `GUIDE.md` we presented single-block Lipmaa–Moriai XOR `xdp^+` SAT bounds (`W ≤ 128`) as broad 3-round collision barriers without placing their hypothesis gates (1-block `cv = IV`, XOR differential model, Markov independence past Round 0, word subsets, MSB-only) directly beside every headline.
+- **Overclaiming on 64-byte `QuadFold` in our BLINCS white-box draft.** Our pre-break `BLINCS_WHITEBOX` draft claimed that 64-byte 4-ary `QuadFold` dominated 3-ary folding across tested cryptanalytic metrics. Those tests covered single-block XOR models and missed 64-byte cross-half signed-modular resonance (`{m[2], m[3], m[11], m[13]}`).
+
+**What changed immediately in our engineering.** Goldzweig's break is already changing both our signature design and our analysis workflow: in our **SLINCS / BLINCS vNext** upgrade (`servil-software-factory/blincs-paper` milestone #1), we are replacing 64-byte `QuadFold` with **Parity-Locked `TriFold`** and strengthening low-volume non-tree calls with fixed-key **`Double`**; and in our proof workflow we adopted the 4-Rung Ladder, Escape-Hatch Ledger, and Known-Attack Calibration Gate below.
 
 ---
 
@@ -67,7 +74,7 @@ Every high-weight DRAT receipt (`W ≤ 64..128`) restricted `--active-words` to 
 `Spec.H3` restricted BLAKE3 to `≤ 64` B (`cv = IV`, `flags = 11`). Real BLAKE3 allows arbitrary chaining prefixes. Here Block 0 (`m0[0..3]` nonzero, with `q1 - q0 = 128,407,127 ≈ 2^{26.94}` as `uint64`s) turns any chosen-CV / `flags = 0` middle-block collision on Block 1 into a full real-IV ordinary collision with one trailing byte (`0x00`). Restricting defensive specs to single-block fixed-IV targets misses real-IV attacks whenever prefix randomization buys freedom in Round 0.
 
 ### Gap 4 · MSB-only restrictions (`0x80000000`) exclude signed-binary duality
-Every `--msb-only` bound used `0x80000000` because MSB never carries out of bit 31. Omergoldz's differences (`0x2230`, `0x1dd0`, `0x2210`) contain **no MSB bit** and rely on non-MSB bit-sign duality (`+` vs. `-` on bits `4, 5, 9, 13`).
+Every `--msb-only` bound used `0x80000000` because MSB never carries out of bit 31. Goldzweig's differences (`0x2230`, `0x1dd0`, `0x2210`) contain **no MSB bit** and rely on non-MSB bit-sign duality (`+` vs. `-` on bits `4, 5, 9, 13`).
 
 ### Gap 5 · Bounding `HR = 5` (`2.5r`) leaves the final half-round cancellation open
 The `r2col_msb_freeR0_W128` receipts required zero difference at `HR = 5`, while `(m1, m2)` keeps `v[2]` nonzero through `R2_Col` and cancels it for free in `R2_Diag G_6` at `HR = 6`.
@@ -90,7 +97,7 @@ Defenders cannot put an honest percentage on *unknown* attacks. What we can give
 ## 4. Rules Adopted for Future Defensive Theorems
 
 1. **Mandatory Escape-Hatch Ledger at the top of every theorem.** Equal in prominence to the theorem statement, list every assumption an attacker must break to beat it (difference algebra, independence, block count, word subset, round window, flags).
-2. **Known-Attack Calibration Gate.** Before presenting any new defensive bound on `r` rounds of a hash, test it against the strongest known real-IV collisions on `r` or `r - 1` rounds (starting with `@omergoldz`'s 3-round BLAKE3 witness here). If the theorem's hypotheses don't even capture the known collisions one round below, label it Rung 1 explicitly.
+2. **Known-Attack Calibration Gate.** Before presenting any new defensive bound on `r` rounds of a hash, test it against the strongest known real-IV collisions on `r` or `r - 1` rounds (starting with `@omergoldz`'s 3-round BLAKE3 witness here). If the theorem's hypotheses do not even capture the known collisions one round below, label it Rung 1 explicitly. And when a cryptanalyst next surprises us with a new break, treat that break as a live audit of both the Escape-Hatch Ledger and this gate.
 3. **Grant an omnipotent oracle on controllable rounds, and bound the residual in the right algebra.** For ARX hashes, exempting `R0` in XOR `xdp^+` failed. Future tail bounds must (a) allow arbitrary state after the attacker's message-freedom horizon (here at least `R1_Col` and arbitrary `cv` / `flags = 0`), and (b) use **signed-modular / NAF** or exact concrete-pair equations rather than XOR `xdp^+` alone.
 4. **Publish falsifiable two-sided brackets and track margin per round.** Never read a Rung-1 reduced-round bound as a certificate. Pair best known real-IV attack (`BLAKE3`: now **3.0 rounds full real-IV** via `@omergoldz`, plus **3.5 rounds `201/256` near-collision** on Block 1) against the defensive barrier, and judge full **7-round BLAKE3** by how fast the *slowest-dying* mechanism closes as rounds increase.
 

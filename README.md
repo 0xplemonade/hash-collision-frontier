@@ -1,6 +1,6 @@
 # `hash-collision-frontier`
 
-A compact, zero-cruft cryptanalyst's toolkit for four open reduced-round **full ordinary collision** targets (`hw = 0`, real fixed IV): **`BLAKE3-r3`**, **`SHA256-r39`**, **`SHA256-r40`**, and **`SHA3-256-r6`** (plus their `64`-bit `SHA-512`, `BLAKE2`, and `TurboSHAKE128` generalizations).
+A compact, zero-cruft cryptanalyst's toolkit for reduced-round **full ordinary collision** targets (`hw = 0`, real fixed IV): **`BLAKE3-r4`** (after Omer Goldzweig's Dec 17, 2026 real-IV full collision broke `BLAKE3-r3`), **`SHA256-r39`**, **`SHA256-r40`**, and **`SHA3-256-r6`** (plus their `64`-bit `SHA-512`, `BLAKE2`, and `TurboSHAKE128` generalizations).
 
 **[Defensive Pareto board](FRONTIER.md)** · What can you rule out now that you couldn't before? Check the cover with `./verify_all.sh --board` (Lean 4.34.1 only).
 

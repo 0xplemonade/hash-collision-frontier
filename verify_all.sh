@@ -22,7 +22,7 @@ if [[ ${1:-} == --board ]]; then
     "$ROOT/proofs/Keccak.lean" > "$LEAN_PATH/Keccak.lean"
   "$LEAN" -j1 -R "$LEAN_PATH" -o "$LEAN_PATH/Keccak.olean" "$LEAN_PATH/Keccak.lean"
 else
-  mods+=(Keccak Chi5DerivativeLinearization Sha2DoubleClaw SlhDsaAttacks Blake3R4Weaknesses)
+  mods+=(Keccak Chi5DerivativeLinearization Sha2DoubleClaw SlhDsaAttacks Blake3R4Weaknesses BigThreeSafety)
 fi
 for m in "${mods[@]}" Spec Encoding Permutation Frontier; do
   f="$ROOT/proofs/$m.lean"
@@ -59,6 +59,8 @@ python3 "$ROOT/tools/_sat_core.py"
 python3 "$ROOT/tools/blake3_arx_sat.py" --self-test
 python3 "$ROOT/tools/blake3_r2r3_decoupled_solver.py" --self-test
 python3 "$ROOT/tools/blake3_r4_weakness_auditor.py" --self-test
+python3 "$ROOT/tools/blake3_multiblock_chaining_auditor.py" --self-test
+python3 "$ROOT/tools/blake3_signed_naf_auditor.py" --self-test
 python3 "$ROOT/tools/slh_dsa_keccak_auditor.py" --self-test
 python3 "$ROOT/tools/sha2_naf_schedule_sat.py" --self-test
 python3 "$ROOT/tools/sha2_tail_auditor.py" --self-test

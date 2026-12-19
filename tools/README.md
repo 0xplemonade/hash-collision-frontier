@@ -24,11 +24,14 @@
 | Audit FIPS 205 `SLH-DSA-SHAKE-128s` (`512`-bit `ker(θ)`, `α ≥ 26` hedged `ADRS`) vs. `SLINCS vNext` (`15`-clique `α ≤ 15 < 17`) | [`slh_dsa_keccak_auditor.py`](slh_dsa_keccak_auditor.py) | `python3 tools/slh_dsa_keccak_auditor.py --report` |
 | Certify algebra-agnostic `BLAKE3-r4` min active-`G` floors (collisions, 128b truncated, 224b near-col, related-key, related-tweak + Goldzweig calibration gate) | [`blake3_r4_weakness_auditor.py`](blake3_r4_weakness_auditor.py) | `python3 tools/blake3_r4_weakness_auditor.py --all --drat-dir /tmp/drat` |
 | Run 64-core C++20 OpenMP `BLAKE3-r4` multi-weakness empirical audit (DL, cubes, `RX` rotational, 32 B fold vs. 64 B XOF) with live `HR=2,4` calibration controls | [`blake3_r4_empirical_audit.cpp`](blake3_r4_empirical_audit.cpp) | `g++ -O3 -std=c++20 -fopenmp tools/blake3_r4_empirical_audit.cpp -o /tmp/b3_mw && /tmp/b3_mw` |
+| Score `BLAKE3` pairs in exact signed-modular (`adp^xor` + `adp^rotr`) vs. XOR (`xdp^+`) algebra (calibrated on Goldzweig `0x1dd0`: `52.2 b` vs. `114.0 b`) | [`blake3_signed_naf_auditor.py`](blake3_signed_naf_auditor.py) | `python3 tools/blake3_signed_naf_auditor.py --self-test --report` |
+| Certify algebra-agnostic `BLAKE3` `3r..10r` round scaling, 2-block differential chaining (`min max(G0,G1)`), & Merkle parent-node bottlenecks | [`blake3_multiblock_chaining_auditor.py`](blake3_multiblock_chaining_auditor.py) | `python3 tools/blake3_multiblock_chaining_auditor.py --all --drat-dir /tmp/drat` |
+| Run head-to-head 64-core `BLAKE3` vs. `SHA-256` vs. `SHA3-256` DL/SAC/16-D-cube decay audit (with official empty-string KAT self-checks) | [`big_three_decay_audit.cpp`](big_three_decay_audit.cpp) | `g++ -O3 -std=c++20 -fopenmp tools/big_three_decay_audit.cpp -o /tmp/b3_dec && /tmp/b3_dec` |
 
 Run every self-test (official KATs, exact truth tables, and witness checks — zero SAT solver required):
 ```bash
 python3 tools/_sat_core.py
-for t in blake3_arx_sat blake3_r2r3_decoupled_solver blake3_r4_weakness_auditor slh_dsa_keccak_auditor sha2_naf_schedule_sat sha2_tail_auditor sha2_domino_solver sha3_w_inf_auditor sha3_bilinear_connector; do
+for t in blake3_arx_sat blake3_r2r3_decoupled_solver blake3_r4_weakness_auditor blake3_multiblock_chaining_auditor blake3_signed_naf_auditor slh_dsa_keccak_auditor sha2_naf_schedule_sat sha2_tail_auditor sha2_domino_solver sha3_w_inf_auditor sha3_bilinear_connector; do
   python3 "tools/${t}.py" --self-test
 done
 ```

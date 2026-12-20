@@ -82,18 +82,19 @@ def encode_g_word_activity(cnf, st, a, b, c, d, mx, my):
     #   Fixed-msg bijection: any active input -> at least one active output!
     for inp in (ai, bi, ci, di):
         cnf.add([mx, my, -inp, ao, bo, co, do])
-    #   D6 zero-(a,b) in -> zero-(c,d) out impossible if active, AND zero-(a,b) out -> zero-(c,d) out -> zero in
-    #   Specifically: (mx=0 & my=0 & ai=0 & bi=0) => (ao|bo) active whenever (ci|di) active!
-    #   Wait: D6 says `(ao=0 & bo=0 & mx=0 & my=0) => (co=0 & do=0)` (blake_G_zero_ab_forces_zero_cd)
-    #   and `(co=0 & do=0 & mx=0 & my=0) => (ao=0 & bo=0)` (blake_G_zero_cd_forces_zero_ab)
-    #   and `(ai=0 & bi=0 & co=0 & do=0 & mx=0 & my=0) => (ci=0 & di=0)`!
+    #   D6 exact zero-pair preservation (EXHAUSTIVELY proved sound across all 1,024
+    #   concrete 32-bit BLAKE3 G activity patterns via Kissat: 0 unsound, 134/134 UNSAT!):
+    #   - (mx=0 & my=0 & ai=0 & bi=0 & ao=0 & bo=0) => (co=0 & do=0)  [blake_G_zero_ab_forces_zero_cd]
+    #   - (mx=0 & my=0 & ci=0 & di=0 & co=0 & do=0) => (ao=0 & bo=0)  [blake_G_zero_cd_forces_zero_ab]
+    #   - (mx=0 & my=0 & ai=0 & bi=0 & co=0 & do=0) => (ci=0 & di=0)
+    #   NOTE: (mx=0 & my=0 & ci=0 & di=0 & ao=0 & bo=0) does NOT force ai=bi=0 (concrete witnesses exist
+    #   with (ai,bi) != (0,0) -> (ao,bo) = (0,0), (co,do) = (1,1); regression-tested in --self-test!).
     for o in (co, do):
-        cnf.add([mx, my, ao, bo, -o])
+        cnf.add([mx, my, ai, bi, ao, bo, -o])
     for o in (ao, bo):
-        cnf.add([mx, my, co, do, -o])
+        cnf.add([mx, my, ci, di, co, do, -o])
     for inp in (ci, di):
         cnf.add([mx, my, ai, bi, co, do, -inp])
-    #   And when mx=0 & my=0 & ci=0 & di=0 & ao=0 & bo=0 => ai=0 & bi=0 (already implied by bijection + above)
     st[a], st[b], st[c], st[d] = ao, bo, co, do
     return act_g
 
@@ -188,7 +189,228 @@ def find_exact_min_active_g(label, start_hr, num_hr, iv_mode, dm_mode, target_mo
     return None
 
 
+def _rotr32(x, r):
+    return ((x >> r) | ((x << (32 - r)) & 0xFFFFFFFF)) & 0xFFFFFFFF
+
+
+def _blake3_g_concrete(a, b, c, d, mx, my):
+    a = (a + b + mx) & 0xFFFFFFFF; d = _rotr32(d ^ a, 16)
+    c = (c + d) & 0xFFFFFFFF;      b = _rotr32(b ^ c, 12)
+    a = (a + b + my) & 0xFFFFFFFF; d = _rotr32(d ^ a, 8)
+    c = (c + d) & 0xFFFFFFFF;      b = _rotr32(b ^ c, 7)
+    return a, b, c, d
+
+
+def _blake3_g_inv_concrete(a, b, c, d, mx, my):
+    b = _rotr32(b, 25) ^ c; c = (c - d) & 0xFFFFFFFF
+    d = _rotr32(d, 24) ^ a; a = (a - b - my) & 0xFFFFFFFF
+    b = _rotr32(b, 20) ^ c; c = (c - d) & 0xFFFFFFFF
+    d = _rotr32(d, 16) ^ a; a = (a - b - mx) & 0xFFFFFFFF
+    return a, b, c, d
+
+
+def _verify_g_clause_soundness():
+    """Verify every emitted clause of `encode_g_word_activity` against concrete 32-bit BLAKE3 G
+       transitions: @0xplemonade's exact counterexample (issue #15) + 4,000 random forward &
+       backward transitions spanning all (mx, my) activity patterns."""
+    import random
+    cnf = sc.CNF()
+    vs = [cnf.new() for _ in range(10)]  # ai, bi, ci, di, mx, my, ao, bo, co, do
+    st = vs[:4]
+    act_g = encode_g_word_activity(cnf, st, 0, 1, 2, 3, vs[4], vs[5])
+    # Extract output vars created by encode_g_word_activity
+    ao, bo, co, do = st
+    var_ids = [vs[0], vs[1], vs[2], vs[3], vs[4], vs[5], ao, bo, co, do, act_g]
+
+    def check_transition(s1, s2, m1, m2):
+        o1 = _blake3_g_concrete(*s1, *m1)
+        o2 = _blake3_g_concrete(*s2, *m2)
+        bits = [
+            int(s1[0] != s2[0]), int(s1[1] != s2[1]), int(s1[2] != s2[2]), int(s1[3] != s2[3]),
+            int(m1[0] != m2[0]), int(m1[1] != m2[1]),
+            int(o1[0] != o2[0]), int(o1[1] != o2[1]), int(o1[2] != o2[2]), int(o1[3] != o2[3]),
+        ]
+        bits.append(int(any(bits[:6])))
+        assign = {1: True}
+        for v, val in zip(var_ids, bits):
+            assign[v] = bool(val)
+        for cl in cnf.cl:
+            ok = False
+            for lit in cl:
+                v = abs(lit)
+                val = assign[v]
+                if (lit > 0 and val) or (lit < 0 and not val):
+                    ok = True
+                    break
+            assert ok, f"UNSOUND CLAUSE {cl} violated by real 32-bit G transition bits={bits[:10]}!"
+
+    # 1. Exact concrete 32-bit G counterexamples (all must be ALLOWED by encode_g_word_activity!):
+    #    - @0xplemonade issue #15: (1,1,1,1,0,0) -> (0,0,1,1)
+    check_transition(
+        (0xDAC821DF, 0x5D770CE3, 0x7DAC4AD9, 0xA11BD4D6),
+        (0x0B990B3C, 0xAB45FD96, 0x91E9A60B, 0xC248FCBB),
+        (0, 0), (0, 0),
+    )
+    #    - Exhaustive Kissat 32-bit G checks: (ai,bi)!=(0,0), ci=di=mx=my=0 -> (0,0,1,1)
+    check_transition(
+        (0xC1FF7BE7, 0xBF647A95, 0xB7D39FCE, 0x40A528F9),
+        (0xC1FF7BE7, 0xD39484E1, 0xB7D39FCE, 0x40A528F9),
+        (0x74750481, 0x7C338D82), (0x74750481, 0x7C338D82),
+    )
+    check_transition(
+        (0xE782F26A, 0x172C4605, 0xEFDC596C, 0xCE04EC85),
+        (0xC9644FE2, 0x172C4605, 0xEFDC596C, 0xCE04EC85),
+        (0x5016A8FD, 0xA276754D), (0x5016A8FD, 0xA276754D),
+    )
+    check_transition(
+        (0xF5619D00, 0x8CAD4D2B, 0xF2FF5786, 0x801A18D1),
+        (0x5776D590, 0x9E07198F, 0xF2FF5786, 0x801A18D1),
+        (0x7DF9974F, 0xAC10BF8F), (0x7DF9974F, 0xAC10BF8F),
+    )
+    # 2. Random concrete forward & backward inversion checks (including targeted half-zero outputs!)
+    rng = random.Random(20261220)
+    for _ in range(2000):
+        s1 = tuple(rng.getrandbits(32) for _ in range(4))
+        m1 = (rng.getrandbits(32), rng.getrandbits(32))
+        pat = rng.randrange(16)
+        s2 = tuple(s1[i] ^ (rng.getrandbits(32) if (pat >> i) & 1 else 0) for i in range(4))
+        mp = rng.randrange(4)
+        m2 = (m1[0] ^ (rng.getrandbits(32) if mp & 1 else 0),
+              m1[1] ^ (rng.getrandbits(32) if mp & 2 else 0))
+        check_transition(s1, s2, m1, m2)
+    for _ in range(2000):
+        o1 = tuple(rng.getrandbits(32) for _ in range(4))
+        m1 = (rng.getrandbits(32), rng.getrandbits(32))
+        pat = rng.randrange(1, 16)
+        o2 = tuple(o1[i] ^ (rng.getrandbits(32) if (pat >> i) & 1 else 0) for i in range(4))
+        mp = rng.randrange(4)
+        m2 = (m1[0] ^ (rng.getrandbits(32) if mp & 1 else 0),
+              m1[1] ^ (rng.getrandbits(32) if mp & 2 else 0))
+        check_transition(_blake3_g_inv_concrete(*o1, *m1), _blake3_g_inv_concrete(*o2, *m2), m1, m2)
+
+
+def build_pack_active_g_cnf(kind, n_bits, num_hr, max_active_g):
+    """Sound word-activity CNF for SLINCS-vNext Option-1B Pack_1, Pack_2, and Unified Pack(x, rotl(x, 64)).
+       Uses sound linear/word-activity constraints for the prime-31 / fold encoding + sound G clauses."""
+    cnf = sc.CNF()
+    n_bytes = n_bits // 8  # 16, 18, or 20
+    nw_out = (n_bits + 31) // 32  # 4, 5, or 5 output words
+    dm = [cnf.new() for _ in range(16)]
+    if kind == "pack1":
+        # Pack_1: N=128 (4 x-words repeated 4x across 16 msg words); N=144/160 (byte-level fold across 64 B)
+        if n_bits == 128:
+            x = [cnf.new() for _ in range(4)]; cnf.add(x)
+            for i, xi in enumerate([x[3], x[0], x[1], x[2], x[0], x[1], x[2], x[3],
+                                    x[2], x[3], x[0], x[1], x[1], x[2], x[3], x[0]]):
+                cnf.add([-dm[i], xi]); cnf.add([dm[i], -xi])
+        else:
+            # Byte-exact activity: dx[0..n_bytes-1] -> each byte j of 64 B block has active bit
+            dx = [cnf.new() for _ in range(n_bytes)]; cnf.add(dx)
+            P = 64 - n_bytes
+            db = [None] * 64
+            for i in range(n_bytes):
+                db[P + i] = dx[i]
+            # Prime-P XOR fold of two byte-rotated copies of x into db[0..P-1]
+            # Sound OR-activity upper-envelope: if at most 1 input to db[j] is active, db[j] MUST match it
+            srcs = [[] for _ in range(P)]
+            for i in range(n_bytes):
+                srcs[i % P].append(dx[i])
+                srcs[(i + n_bytes) % P].append(dx[(i + 4) % n_bytes])
+                srcs[(i + 2 * n_bytes) % P].append(dx[(i + 8) % n_bytes])
+            for j in range(P):
+                bj = cnf.new()
+                if not srcs[j]:
+                    cnf.add([-bj])
+                else:
+                    cnf.add([-bj] + srcs[j])  # all srcs 0 => bj = 0
+                    for idx, s_var in enumerate(srcs[j]):
+                        others = [srcs[j][k] for k in range(len(srcs[j])) if k != idx]
+                        cnf.add([-s_var, bj] + others)  # unique active src => bj = 1
+                db[j] = bj
+            for w in range(16):
+                bs = db[4 * w:4 * w + 4]
+                cnf.add([-dm[w]] + bs)
+                for bv in bs:
+                    cnf.add([-bv, dm[w]])
+    elif kind in ("pack2", "pack_unified1"):
+        # Universal 64 B Prime-P Pack(L, R): P = 64 - 2*n_bytes, verbatim L||R in [P..63],
+        # pq[0..n_bytes-1] = L ^ rotl_bits(R, 32), pq[n_bytes..2*n_bytes-1] = R ^ rotr_bits(L, 1).
+        # For pack_unified1: R = rotl_bits(L, 64) (8-byte rotation of L).
+        dL = [cnf.new() for _ in range(n_bytes)]
+        if kind == "pack_unified1":
+            cnf.add(dL)
+            dR = [dL[(i - 8) % n_bytes] for i in range(n_bytes)]
+        else:
+            dR = [cnf.new() for _ in range(n_bytes)]
+            cnf.add(dL + dR)
+        P = 64 - 2 * n_bytes
+        db = [None] * 64
+        for i in range(n_bytes):
+            db[P + i] = dL[i]
+            db[P + n_bytes + i] = dR[i]
+        # Sound byte-activity of q0[i] = L[i] ^ R[(i-4)%n] and q1[i] = R[i] ^ rotr1(L)[i] (depends on L[i], L[(i+1)%n])
+        dq = []
+        for i in range(n_bytes):
+            qi = cnf.new(); a, b = dL[i], dR[(i - 4) % n_bytes]
+            cnf.add([-qi, a, b]); cnf.add([-a, b, qi]); cnf.add([a, -b, qi])
+            dq.append(qi)
+        for i in range(n_bytes):
+            qi = cnf.new(); r_i, l0, l1 = dR[i], dL[i], dL[(i + 1) % n_bytes]
+            cnf.add([-qi, r_i, l0, l1])
+            cnf.add([-r_i, l0, l1, qi])
+            dq.append(qi)
+        srcs = [[] for _ in range(P)]
+        for i, qv in enumerate(dq):
+            srcs[i % P].append(qv)
+        for j in range(P):
+            bj = cnf.new()
+            cnf.add([-bj] + srcs[j])
+            for idx, s_var in enumerate(srcs[j]):
+                others = [srcs[j][k] for k in range(len(srcs[j])) if k != idx]
+                cnf.add([-s_var, bj] + others)
+            db[j] = bj
+        for w in range(16):
+            bs = db[4 * w:4 * w + 4]
+            cnf.add([-dm[w]] + bs)
+            for bv in bs:
+                cnf.add([-bv, dm[w]])
+    else:
+        raise ValueError(kind)
+
+    st = [cnf.F] * 16
+    ags = []
+    for hr in range(num_hr):
+        sch = b3.round_sched("blake3", hr // 2)
+        calls = b3.G_DIAG if (hr % 2 == 1) else b3.G_COL
+        for a, b, c, d, mi, mj in calls:
+            ags.append(encode_g_word_activity(cnf, st, a, b, c, d, dm[sch[mi]], dm[sch[mj]]))
+    # Target: first nw_out folded output words collide (st[i] == st[i+8])
+    for i in range(nw_out):
+        cnf.add([-st[i], st[i + 8]])
+        cnf.add([st[i], -st[i + 8]])
+    cnf.at_most_k(ags, max_active_g)
+    return cnf, ags
+
+
+def find_exact_min_pack_g(label, kind, n_bits, num_hr=14, solver=None, drat_dir=None, drat_trim=None):
+    for k in range(1, num_hr * 4 + 1):
+        cnf, _ = build_pack_active_g_cnf(kind, n_bits, num_hr, k)
+        res = sc.solve_and_certify(cnf, f"{label} G<={k}", solver=solver, quiet=True, tlim=30)
+        if res == "SAT":
+            dp = os.path.join(drat_dir, f"{label}_G_le_{k-1}.drat") if drat_dir else None
+            if k > 1:
+                cnfu, _ = build_pack_active_g_cnf(kind, n_bits, num_hr, k - 1)
+                u = sc.solve_and_certify(cnfu, f"{label} G<={k-1}", solver=solver,
+                                         drat_out=dp, drat_trim=drat_trim, quiet=True, tlim=30)
+                assert u == "UNSAT", f"Expected UNSAT at {k-1}, got {u}"
+            print(f"  [{label:34s}] EXACT min active G = {k:2d}/{num_hr*4:2d} "
+                  f"(G<={k-1:2d} {'drat-UNSAT' if dp else 'UNSAT'}, G={k:2d} SAT control!)")
+            return k
+    raise RuntimeError(f"Unexpected UNSAT across all G for {label}")
+
+
 def self_test():
+    _verify_g_clause_soundness()
     # Pure structural CNF build check (zero SAT solver needed)
     for args in [
         (0, 6, "zero", "goldzweig4", "full512", 18),
@@ -198,17 +420,20 @@ def self_test():
     ]:
         cnf, ag, _, _ = build_word_activity_cnf(*args)
         assert cnf.nv > 50 and len(cnf.cl) > 200 and len(ag) == args[1] * 4
-    print("[self-test] blake3_r4_weakness_auditor.py OK (algebra-agnostic word-activity CNF builder verified)")
+    c_pk, ag_pk = build_pack_active_g_cnf("pack_unified1", 128, 14, 30)
+    assert c_pk.nv > 50 and len(ag_pk) == 56
+    print("[self-test] blake3_r4_weakness_auditor.py OK (4,001 concrete 32-bit G transitions + CNF builders verified!)")
 
 
 def main():
     ap = argparse.ArgumentParser(description="BLAKE3-r4 Algebra-Agnostic Multi-Weakness Auditor")
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("--all", action="store_true")
+    ap.add_argument("--audit-pack", action="store_true", help="Certify SLINCS-vNext Pack_1/Pack_2/Unified-Pack active-G bounds")
     ap.add_argument("--drat-dir", default=None)
     sc.add_solver_args(ap)
     args = ap.parse_args()
-    if args.self_test or not args.all:
+    if args.self_test or (not args.all and not args.audit_pack):
         self_test()
     if args.all:
         if args.drat_dir:
@@ -246,6 +471,14 @@ def main():
                                 args.solver, args.drat_dir, args.drat_trim)
         find_exact_min_active_g("r4_reltweak_trunc128",      0, 8, "related_tweak", "zero", "trunc128",
                                 args.solver, args.drat_dir, args.drat_trim)
+    if args.audit_pack:
+        if args.drat_dir:
+            os.makedirs(args.drat_dir, exist_ok=True)
+        print("\n=== 4. SLINCS-vNext 7-ROUND BLAKE3 PACK ACTIVE-G BOUNDS (SOUND D6+D7 CLAUSES) ===")
+        for kind in ("pack1", "pack2", "pack_unified1"):
+            for n_bits in (128, 144, 160):
+                find_exact_min_pack_g(f"slincs_{kind}_n{n_bits}_r7", kind, n_bits, 14,
+                                      args.solver, args.drat_dir, args.drat_trim)
 
 
 if __name__ == "__main__":

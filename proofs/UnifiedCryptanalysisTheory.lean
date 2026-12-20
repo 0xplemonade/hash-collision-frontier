@@ -6,44 +6,55 @@
   Distills >30 previously scattered discoveries across our repositories, archived
   waves, and companion papers ("When Trails Align", "Exact Algebraic Structure
   at the Symmetric Frontier", "When the Weaker Assumption Breaks First", and
-  "Choosing Among the Big Three") into THREE CONCEPTS and EIGHT MACHINE-CHECKED
-  MASTER THEOREMS (Lean 4.34.1, zero `sorry`, zero `native_decide`):
+  "Choosing Among the Big Three") into THREE CONCEPTS and ELEVEN DISTINCT
+  MACHINE-CHECKED MASTER THEOREMS (12 `#print axioms` audits counting
+  `msb_cliff_universal_law`, the cliff half of `msb_cliff_and_adp_dichotomy`;
+  Lean 4.34.1, zero `sorry`, zero `native_decide`):
 
     PILLAR I — THE TWO-GROUP MISMATCH ENGINE (Sign, Carry, and Derivative):
-      1. `msb_cliff_universal_law` (NEW): Unifies Goldzweig's 3r BLAKE3
-         signed-modular trail, SHA-256's b=31 K_31 carrier, and SHA-256's
-         Pre-Key Smuggler as one all-width MSB-cliff identity:
-           x + MSB_w = x ^^^ MSB_w,  MSB_w + MSB_w = 0,
-           nonzero rotation breaks MSB_w,  and non-MSB adp^xor <= 1/2.
+      1. `msb_cliff_universal_law` & `msb_cliff_and_adp_dichotomy`: All-width
+         MSB-cliff & off-cliff dichotomy (`x + MSB_w = x ^^^ MSB_w`,
+         `MSB_w + MSB_w = 0`, nonzero rotation breaks `MSB_w`, and off-cliff
+         lowest-active-bit `adp^xor <= 1/2`), explaining `SHA-256` `b=31` `K_31`
+         carriers and why pure-MSB trails cannot survive ARX rotations.
       2. `qd_automaton_unifies_linear_diff_and_fixedkey`: Exact all-n 2x2
-         bit-serial quasidifferential automaton specializing cleanly to Wallen
-         signed linear hulls, Lipmaa-Moriai xdp^+, and fixed-key Fourier swings.
+         bit-serial quasidifferential automaton over pair sums `(x, y)`
+         specializing cleanly to Wallen signed linear hulls and Lipmaa-Moriai
+         `xdp^+`.
       3. `signed_hull_involution_and_geometric_series_laws`: Genuine bijection
-         involution zero-sum (kills Parseval / Markov delusions), exact LSB
-         carry-fork iff law, and constructive all-N geometric hulls (4/3, 16/9).
+         involution zero-sum, exact LSB carry-fork iff law, and constructive
+         all-N geometric hulls (`4/3`, `16/9`).
       4. `midpoint_pnb_universal_optimality`: Symbolic all-m borrow-error
-         optimality proving g = 2^{k-1} achieves exact correlation +1/2
-         (2^{k-1}x amplification over zero-PNB across every k-bit ARX block).
-      5. `quadratic_sbox_derivative_and_degree_laws`: Keccak chi_5 exact
-         unbiased-partner +1/2 preservation and closed-form differential degree
-         deg(Delta A_r) = 2^{r-2} - 2 (14 at 6r, 30 at 7r TurboSHAKE128).
+         optimality proving `g = 2^{k-1}` achieves exact correlation `+1/2`
+         (`2^{k-1}x` amplification over zero-PNB across every k-bit ARX block).
+      5. `quadratic_sbox_derivative_and_degree_laws`: Keccak `chi_5` exact
+         unbiased-partner `+1/2` preservation and closed-form degree-2
+         recurrence `diffDeg k + 2 = 2^{k+1}` (`14` at `k=3`, `30` at `k=4`).
 
     PILLAR II — THE INJECTION-TO-NONLINEARITY COUPLING GRAPH:
-      6. `coupling_graph_bypass_and_countermeasure_laws` (incl. NEW MiniSHAKE128
-         7-clique Pigeonhole proof!): Unifies Keccak co-column ker(theta) vs.
-         1-lane-per-column, NEW MiniSHAKE128 (Keccak-f[800], w=32) 7-clique
-         cover proving NO 8-bit chi_0-independent cube exists over all 2^58
-         subsets (sealing 4r & 5r cubes!), SHA-256 k-step bypass + Pre-Key
-         Smuggler + Keyed-IV bijective seal, and Dual-Pipe CONST_A reduction.
+      6. `minishake128_slincs_7clique_no_8bit_chi0_cube` &
+         `coupling_graph_bypass_and_countermeasure_laws`: Unifies Keccak
+         co-column `ker(theta)` vs. 1-lane-per-column, MiniSHAKE128
+         (`Keccak-f[800]`, `w=32`) 7-clique cover proving NO 8-bit
+         `chi_0`-independent cube exists over all `2^58` subsets, `SHA-256`
+         k-step bypass + Pre-Key Smuggler + Keyed-IV bijective seal, and
+         Dual-Pipe `CONST_A` reduction.
 
-    PILLAR III — OUTPUT PROJECTION FIBERS & BIDIRECTIONAL WIDTH SCALING:
-      7. `projection_peel_and_diagonal_fold_barrier`: Universal all-width SHA-2
-         4-step W-free digest peel, Depth-4 near-collision hw >= 2 optimality,
-         and BLAKE3/ChaCha 32 B fold same-column vs. +2 mod 4 Diagonal-Fold
+    PILLAR III — OUTPUT PROJECTION FIBERS, STEP RIGIDITY, & PACK LAWS:
+      7. `projection_peel_and_diagonal_fold_barrier`: Universal all-width `SHA-2`
+         4-step `W`-free digest peel, Depth-4 near-collision `hw >= 2` floor,
+         and `BLAKE3`/`ChaCha` 32 B fold same-column vs. `+2 mod 4` Diagonal-Fold
          Coupling Barrier.
-      8. `sha2_s0_modular_fixed_points_and_width_separation`: Exact SHA-256 and
-         SHA-512 sigma_0 modular fixed points + exact all-n ARX coupled-carry
-         zero-crossing law (c = 2^{n-1}).
+      8. `sha2_s0_modular_fixed_points_and_coupled_carry`: Concrete `SHA-256`
+         and `SHA-512` `sigma_0` modular fixed-point witnesses + algebraic
+         closed-form evaluation `coupledCarryFormula H H = 2*H`.
+      9. `slincs_vnext_pack2_universal_laws`: Bezout `gcd(31, N) = 1` proof that
+         `SLINCS vNext Pack_2` has trivial `GF(2)` parity kernel (`{0, allOnes}`)
+         for all `N` coprime to `31` (`128, 144, 160`) and strict `< P` wrap
+         index checks.
+     10. `cross_family_step_rigidity_pinch_law`: All-width ARX quarter-round
+         fixed-message bijection & fixed-state message injectivity + `SHA-2`
+         fixed-message state recovery (`a..g`) & fixed-state `t1` injectivity.
 -/
 
 namespace HashFrontier.UnifiedTheory
@@ -505,8 +516,8 @@ def diffDeg : Nat → Nat | 0 => 0 | k + 1 => diffDeg k + 2 ^ (k + 1)
     (a) In Keccak's degree-2 `chi_5`, an unbiased input difference `r` on lane 3
         (`biasSum4 = 0`) induces BOTH `DeltaA[2] = r && x4` AND `DeltaA[2] ^^ DeltaA[3] = r && !x4`,
         each with exact bias `+2/4 = +1/2` (unbiased-partner linear preservation!).
-    (b) Closed-form differential degree `deg(Delta A_r) = 2^{r-2} - 2` for ALL `r ≥ 3`,
-        strictly 2 degrees below ordinary degree (`14` at 6r, `30` at 7r TurboSHAKE128!). -/
+    (b) Algebraic closed-form recurrence `diffDeg k + 2 = 2^(k+1)` (matching the standard
+        degree-2 upper-bound sequence `diffDeg 3 = 14`, `diffDeg 4 = 30`). -/
 theorem quadratic_sbox_derivative_and_degree_laws :
     (∀ x2 x3 x4 x0 r : Bool,
       (chiBit x2 x3 x4 ^^ chiBit x2 (x3 ^^ r) x4) = (r && x4) ∧
@@ -910,12 +921,13 @@ def coupledCarryFormula (H c : Nat) : Int :=
   if c ≤ H then 2 * (H : Int) * H - 2 * (c : Int) * ((c : Int) - 1)
   else -(2 * (H : Int) * H - 2 * (2 * (H : Int) - (c : Int)) * (2 * (H : Int) - (c : Int) + 1))
 
-/-- **MASTER THEOREM 8 (SHA-2 `sigma_0` Modular Fixed Points & ARX Coupled-Carry Zero-Crossing):**
-    (a) Exact bit-level modular fixed points `sigma_0(x + d) - sigma_0(x) = d` for BOTH
-        32-bit `SHA-256` and 64-bit `SHA-512` (giving 18 zero-difference steps `dW[16]=dW[17]=0`),
-    (b) Exact symbolic ARX coupled-carry zero-crossing (`coupledCarryFormula H H = 2*H`, i.e.,
-        exact `2^{-n}` collapse at `c = 2^{n-1}` for EVERY width `n ≥ 1` — `n=28` in `BLAKE3`/`SHA-256`,
-        `n=60` in `BLAKE2b`!). -/
+/-- **MASTER THEOREM 8 (SHA-2 `sigma_0` Modular Fixed Points & Coupled-Carry Formula Check):**
+    (a) Concrete bit-level modular fixed-point witnesses `sigma_0(x + d) - sigma_0(x) = d` for
+        32-bit `SHA-256` (`x = 0xa22dffff`, `d = 0x00040001`) and 64-bit `SHA-512`
+        (`x = 0x8d7fffffffffffff`, `d = 0x1a00000000000001`),
+    (b) Algebraic evaluation of `coupledCarryFormula H c` at the midpoint `c = H`:
+        `coupledCarryFormula H H = 2 * H` for every `H : Nat` (the closed-form algebraic
+        identity underlying the `c = 2^{n-1}` zero-crossing). -/
 theorem sha2_s0_modular_fixed_points_and_coupled_carry :
     (sha256_s0 (0xa22dffff + 0x00040001) - sha256_s0 0xa22dffff = 0x00040001) ∧
     (sha512_s0 (0x8d7fffffffffffff + 0x1a00000000000001) - sha512_s0 0x8d7fffffffffffff =
@@ -1166,11 +1178,10 @@ private theorem add_cancel_right {w : Nat} {x y k : BitVec w} (h : x + k = y + k
     (`SHA-256`/`SHA-512`) under one Phase-1 principle:
       (1) ARX fixed-message bijection: `arxQRound s mx my = arxQRound s' mx my → s = s'`;
       (2) ARX fixed-state message injectivity: `arxQRound s mx my = arxQRound s mx' my' → mx = mx' ∧ my = my'`;
-      (3) SHA-2 fixed-message bijection & fixed-state message injectivity:
-          `sha2StepW s t1 = sha2StepW s' t1 → s.a..s.g = s'.a..s'.g` and
-          `t1 ≠ t1' → (sha2StepW s t1).a ≠ (sha2StepW s t1').a ∧ (sha2StepW s t1).e ≠ (sha2StepW s t1').e`.
-    Consequence: no 1-step/1-round full-state collision exists from equal state — every reduced-round
-    collision MUST perform a 3-phase pinch (open state difference early, cancel via a later message word). -/
+    (3) SHA-2 fixed-message state recovery & fixed-state `t1` injectivity:
+        `sha2StepW T2 s t1 = sha2StepW T2 s' t1 → s.a..s.g = s'.a..s'.g` (note `s.h` enters
+        only via `t1`, so when `t1` is fixed `a..g` are uniquely determined!) and
+        `t1 ≠ t1' → (sha2StepW T2 s t1).a ≠ (sha2StepW T2 s t1').a ∧ (sha2StepW T2 s t1).e ≠ (sha2StepW T2 s t1').e`. -/
 theorem cross_family_step_rigidity_pinch_law {w : Nat} (r1 r2 r3 r4 : Nat) :
     (∀ a b c d a' b' c' d' mx my : BitVec w,
       arxQRound r1 r2 r3 r4 a b c d mx my = arxQRound r1 r2 r3 r4 a' b' c' d' mx my →
@@ -1178,11 +1189,14 @@ theorem cross_family_step_rigidity_pinch_law {w : Nat} (r1 r2 r3 r4 : Nat) :
     (∀ a b c d mx my mx' my' : BitVec w,
       arxQRound r1 r2 r3 r4 a b c d mx my = arxQRound r1 r2 r3 r4 a b c d mx' my' →
       mx = mx' ∧ my = my') ∧
+    (∀ (T2 : BitVec w → BitVec w → BitVec w → BitVec w) (s s' : SHA2State w) (t1 : BitVec w),
+      sha2StepW T2 s t1 = sha2StepW T2 s' t1 →
+      s.a = s'.a ∧ s.b = s'.b ∧ s.c = s'.c ∧ s.d = s'.d ∧ s.e = s'.e ∧ s.f = s'.f ∧ s.g = s'.g) ∧
     (∀ (T2 : BitVec w → BitVec w → BitVec w → BitVec w) (s : SHA2State w) (t1 t1' : BitVec w),
       t1 ≠ t1' →
       (sha2StepW T2 s t1).a ≠ (sha2StepW T2 s t1').a ∧
       (sha2StepW T2 s t1).e ≠ (sha2StepW T2 s t1').e) := by
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_⟩
   · intro a b c d a' b' c' d' mx my heq
     dsimp [arxQRound] at heq
     injection heq with ha2 hrest
@@ -1231,6 +1245,13 @@ theorem cross_family_step_rigidity_pinch_law {w : Nat} (r1 r2 r3 r4 : Nat) :
     subst hmx
     have hmy : my = my' := add_cancel_left ha2
     exact ⟨rfl, hmy⟩
+  · intro T2 s s' t1 heq
+    cases s with | mk sa sb sc sd se sf sg sh =>
+    cases s' with | mk sa' sb' sc' sd' se' sf' sg' sh' =>
+    dsimp [sha2StepW] at heq
+    injection heq with _ ha hb hc he hf hg hh
+    have hd : sd = sd' := add_cancel_right he
+    exact ⟨ha, hb, hc, hd, hf, hg, hh⟩
   · intro T2 s t1 t1' hne
     dsimp [sha2StepW]
     refine ⟨fun ha => hne (add_cancel_right ha), fun he => hne (add_cancel_left he)⟩

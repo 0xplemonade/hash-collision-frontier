@@ -217,9 +217,10 @@ def main():
     w_r12 = w_r1 + w_r2
     w_tot = w_r0 + w_r12
     assert (w_r0, w_r1, w_r2, w_r12, w_tot) == (485, 374, 51, 425, 910)
-    print(f"   TOTALS : W(R0)={w_r0}, W(R1)={w_r1}, W(R2)={w_r2}, W(R1+R2)={w_r12}, W_total={w_tot}")
-    print("   NOTE   : Exact signed-modular cost of R2 is 12 bits (vs W_xdp(R2)=51),")
-    print("            and R1_Diag + R2 is 38 bits (vs W_xdp(R1_Diag+R2)=114).")
+    print(f"   TOTALS : W_split(R0)={w_r0}, W_split(R1)={w_r1}, W_split(R2)={w_r2}, W_split(R1+R2)={w_r12}, W_split_total={w_tot}")
+    print("   NOTE   : Exact 9-state xdp3^+ on (a+b+m) is 705.60b (split (a+b)+m overcounts by +204.40b; R2_Diag 6.00b vs 12.00b).")
+    print("            Random-state Monte Carlo with the witness's exact additive diffs (@0xplemonade, issue #15):")
+    print("            R2 = 2^-11.37, R1_Diag = 2^-37.6 (combined ~49b, 95% CI 47.1-52.0b; NAF marginal sum = 52.21b).")
 
     # 4. Mechanical audit against D3, D6, Spec.H3, and all 81 BLAKE DRAT receipts
     def pnz(sa, sb, i, j):
@@ -255,6 +256,7 @@ def main():
     b3_count = 0
     b2_count = 0
     micro_count = 0
+    r4_other_count = 0
     hatch_counts = {"msb_only": 0, "word_subset": 0, "weight_cap": 0, "hr5_only": 0}
     with open(tsv_path) as f:
         for line in f:
@@ -265,6 +267,9 @@ def main():
             if "BLAKE2" in target.upper():
                 b2_count += 1
                 continue
+            if "blake3_arx_sat.py" not in cmd:
+                r4_other_count += 1
+                continue
             b3_count += 1
             if "--g-audit" in cmd:
                 micro_count += 1
@@ -273,8 +278,9 @@ def main():
             if "--msb-only" in cmd:
                 hatch_counts["msb_only"] += 1
                 hit = True
-            if "--active-words" in cmd:
-                aw = set(int(x) for x in cmd.split("--active-words")[1].strip().split()[0].split(","))
+            if "--active-words" in cmd or "--words" in cmd:
+                flag = "--active-words" if "--active-words" in cmd else "--words"
+                aw = set(int(x) for x in cmd.split(flag)[1].strip().split()[0].split(","))
                 if not active_words.issubset(aw):
                     hatch_counts["word_subset"] += 1
                     hit = True
@@ -289,7 +295,7 @@ def main():
                     hit = True
             assert hit, f"UNEXPLAINED CONTRADICTION on receipt {name}: {cmd}"
 
-    print(f"   DRAT receipts checked   : {b3_count} BLAKE3 + {b2_count} BLAKE2s ({micro_count} single-G/2r micro-audits), 0 contradictions")
+    print(f"   DRAT receipts checked   : {b3_count} BLAKE3-r3 xdp + {b2_count} BLAKE2s ({micro_count} micro-audits; {r4_other_count} Rung-2/3/4r+ receipts audited separately), 0 contradictions")
     print(f"   Escape hatches hit      : weight_cap={hatch_counts['weight_cap']}, word_subset={hatch_counts['word_subset']}, msb_only={hatch_counts['msb_only']}, hr5_only={hatch_counts['hr5_only']}")
 
     # 5. Higher round counts

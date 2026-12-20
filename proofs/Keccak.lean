@@ -1291,7 +1291,7 @@ set_option maxHeartbeats 4000000 in
 /-- WAVE 101/102 THEOREM (ZERO `Classical.choice`!): Across ALL `50` `2`-bit `ker(θ)` `ΔA_3` states
     in `Keccak-f[1600]` and ALL `4^2 = 16` valid `χ_3` outputs per state (`800` total branches!),
     EVERY branch produces `≥ 2` differing digest bits at Round 5 (`minDigWeight5r ≥ 2`) — certifying
-    that our `254 / 256` (`hw = 2`) `5`-round `TurboSHAKE128` record (`turboshake128_5r_254bit_hw2_near_collision`)
+    that our `254 / 256` (`hw = 2`) `5`-round `TurboSHAKE128` record (`fips202_shake128_5r_160full_and_254bit_hw2`)
     hits the **EXACT GLOBAL THEORETICAL FLOOR** of all `2`-bit `ker(θ)` trails! -/
 theorem keccak_f1600_2bit_ker_5r_exact_floor_2 :
     twoBitKerPairs50.length = 50 ∧

@@ -172,9 +172,10 @@ theorem big_three_hidden_state_and_xof_fibers {w : Nat} :
 -- MASTER THEOREM 4: EXACT INTEGER-RATIO SAFETY-MARGIN ORDERINGS (ZERO ROUNDING)
 -- ============================================================================
 
-/-- **MASTER THEOREM 4 (Exact Integer-Ratio Unbroken-Margin Orderings of the Big Three):**
-    Verifies using exact cross-multiplication (no floating-point rounding) how the
-    relative remaining security margin flips across deployment models:
+/-- **MASTER THEOREM 4 (Exact Integer-Ratio Arithmetic Check on Published Scorecard Orderings):**
+    Machine-checks via exact cross-multiplication (zero floating-point rounding) the
+    integer-ratio orderings of the published unbroken-round fractions from the
+    2026 scorecard table (`BIG_THREE_SAFETY_REPORT.md` §1):
       - **Raw Collision Resistance (2026):**
           `SHA-3` (18/24 = 75.0%) > `BLAKE3` (4/7 = 57.1%) > `SHA-256` (25/64 = 39.1%)
       - **FIPS 205 `SLH-DSA-128s`:**
@@ -274,14 +275,12 @@ def hmacMD {S B : Type} (F : S → B → S) (iv : S) (k_in k_out : B)
   let inner := mdIter F iv (k_in :: msg)
   mdIter F iv [k_out, embed inner]
 
-/-- **MASTER THEOREM 7 (HMAC Eliminates Length Extension — Fair to `SHA-256`, Zero Axioms):**
-    Unlike raw `MD(K || M)` (Master Theorem 1), `HMAC` breaks the naive
-    length-extension identity `MD(tag, suffix) = MAC(M || suffix)` whenever the
-    outer compression `F(F(iv, k_out), embed ·)` does not coincide with continuing
-    the inner state — AND we verify the exact compression-call overhead on a
-    single-block message (`|msg| = 1`):
-      - `HMAC-SHA-256`: `3` compressions uncached (`2` with precomputed `k_in/k_out` states),
-      - `BLAKE3 KEYED_HASH` (`v[15] = 0x10`) and keyed `SHA-3` sponge: `1` call! -/
+/-- **MASTER THEOREM 7 (HMAC Outer-Pass Call Count & Conditional Non-Extension, Zero Axioms):**
+    Proves: (a) the exact compression-call overhead `msg.length + 3` for uncached `HMAC-MD`
+    (`3` extra calls vs. `1` call for native `BLAKE3 KEYED_HASH` or keyed `SHA-3`), and
+    (b) the conditional non-extension unfolding: whenever continuing the inner `MD` state
+    from `tag` does not coincide with the outer compression pass `F(F(iv, k_out), embed ·)`
+    (hypothesis `hne`), `mdIter F tag suffix ≠ hmacMD ... (msg ++ suffix)`. -/
 theorem hmac_eliminates_length_extension_with_outer_pass_cost
     {S B : Type} (F : S → B → S) (iv : S) (k_in k_out : B) (embed : S → B) :
     (∀ msg : List B, (k_in :: msg).length + [k_out, embed (mdIter F iv (k_in :: msg))].length = msg.length + 3) ∧

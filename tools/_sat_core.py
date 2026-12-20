@@ -13,9 +13,16 @@ Single source of truth for all SAT/UNSAT cryptanalysis tools in `tools/`:
 import os, shutil, subprocess, tempfile, time
 
 def find_bin(explicit, names):
-    """Locate an executable by explicit path, PATH lookup, or workhorse fallback."""
-    cands = ([explicit] if explicit else []) + [shutil.which(n) for n in names]
-    cands += [f"/home/devon/arx-sat-bin/{n}" for n in names]
+    """Locate an executable by explicit path, env var, or PATH lookup (zero hardcoded user paths)."""
+    cands = [explicit] if explicit else []
+    for n in names:
+        env_v = os.environ.get(n.upper().replace("-", "_"))
+        if env_v:
+            cands.append(env_v)
+    bin_dir = os.environ.get("ARX_SAT_BIN")
+    if bin_dir:
+        cands += [os.path.join(bin_dir, n) for n in names]
+    cands += [shutil.which(n) for n in names]
     for c in cands:
         if c and os.path.isfile(c) and os.access(c, os.X_OK):
             return c
@@ -234,27 +241,45 @@ def solve_and_certify(cnf, label, solver=None, drat_out=None, drat_trim=None,
             cmd.append(f"--seed={seed}")
         if tlim is not None:
             cmd.append(f"--time={tlim}")
+    elif "cadical" in base:
+        if not return_model:
+            cmd.append("-q")
+        if return_model:
+            cmd.append("--no-elim")  # prevent BVE from truncating v-line witness recovery
+        if seed is not None:
+            cmd.append(f"--seed={seed}")
+        if tlim is not None:
+            cmd.extend(["-t", str(int(tlim))])
     cmd.append(fn)
     if drat_out:
         cmd.append(drat_out)
     t0 = time.time()
     try:
-        res = subprocess.run(cmd, capture_output=True, text=True)
+        sub_to = (tlim + 15) if tlim is not None else None
+        try:
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=sub_to)
+            rc, out = res.returncode, res.stdout
+        except subprocess.TimeoutExpired:
+            rc, out = -1, ""
         dt = time.time() - t0
-        status = "SAT" if res.returncode == 10 else ("UNSAT" if res.returncode == 20 else f"RC={res.returncode}")
+        status = "SAT" if rc == 10 else ("UNSAT" if rc == 20 else ("TIMEOUT" if rc == -1 else f"RC={rc}"))
         if not quiet:
             print(f"[{label}] {status} in {dt:.2f}s ({cnf.nv} vars, {len(cnf.cl)} cls)")
         if status == "UNSAT" and drat_out:
             dt_bin = find_bin(drat_trim, ["drat-trim"])
-            if dt_bin:
-                vr = subprocess.run([dt_bin, fn, drat_out], capture_output=True, text=True)
-                ok = "s VERIFIED" in vr.stdout
-                if not quiet:
-                    print(f"  [drat-trim] {'s VERIFIED!' if ok else 'FAILED!'}")
-                if not ok:
-                    raise RuntimeError(f"drat-trim verification FAILED for {label}")
+            if not dt_bin:
+                raise FileNotFoundError(
+                    f"drat-trim required to certify --drat-out={drat_out} for {label}; "
+                    "install drat-trim in PATH or set DRAT_TRIM / --drat-trim"
+                )
+            vr = subprocess.run([dt_bin, fn, drat_out], capture_output=True, text=True)
+            ok = vr.returncode == 0 and "s VERIFIED" in vr.stdout
+            if not quiet:
+                print(f"  [drat-trim] {'s VERIFIED!' if ok else 'FAILED!'}")
+            if not ok:
+                raise RuntimeError(f"drat-trim verification FAILED for {label}: {vr.stdout.strip()}")
         if return_model:
-            return status, (parse_model(res.stdout) if status == "SAT" else None), dt
+            return status, (parse_model(out) if status == "SAT" else None), dt
         return status
     finally:
         if os.path.exists(fn):

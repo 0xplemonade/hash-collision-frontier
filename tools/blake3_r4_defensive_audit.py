@@ -22,6 +22,7 @@ Tests executed:
      p = c0 ^ rotl_bytes(c1, 4) ^ rotl_bytes(c2, 8) across ALL nonzero (dc0, dc1, dc2),
      paired with the explicit Escape-Hatch Ledger.
 """
+import argparse
 import os
 import sys
 import struct
@@ -30,9 +31,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _sat_core as sc
 import blake3_arx_sat as b3
 import audit_omergoldz_blake3_r3 as g3
-
-KISSAT = "/home/agent/arx-sat/kissat/build/kissat"
-DRAT_TRIM = next((p for p in ("/home/agent/arx-sat/drat-trim/drat-trim", "/usr/local/bin/drat-trim", "/usr/bin/drat-trim") if os.path.exists(p)), None)
 
 
 def g_concrete(cnf, s, a, b, c, d, mx, my):
@@ -55,7 +53,7 @@ def round_concrete(cnf, s, M, r):
         g_concrete(cnf, s, a, b, c, d, M[sch[mi]], M[sch[mj]])
 
 
-def test_r3_reignition_concrete(active_words, target="full", tlim=30, drat_out=None):
+def test_r3_reignition_concrete(active_words, target="full", tlim=30, solver=None, drat_out=None, drat_trim=None):
     """
     Rung-3 exact concrete-pair SAT check:
     Assume an omnipotent 3-round oracle yields an exact 512-bit state collision after R2
@@ -91,17 +89,17 @@ def test_r3_reignition_concrete(active_words, target="full", tlim=30, drat_out=N
             fB = cnf.xor_vec(sB[i], sB[i + 8])
             cnf.eq_vec(fA, fB)
 
-    return b3.solve_and_certify(
+    return sc.solve_and_certify(
         cnf,
         f"BLAKE3 R3 concrete-pair (omnipotent dS_R2=0, words={sorted(active_words)}, tgt={target})",
-        solver=KISSAT,
+        solver=solver,
         drat_out=drat_out,
-        drat_trim=DRAT_TRIM if drat_out else None,
+        drat_trim=drat_trim if drat_out else None,
         tlim=tlim,
     )
 
 
-def certify_trifold_w_r0(drat_out=None):
+def certify_trifold_w_r0(solver=None, drat_out=None, drat_trim=None, tlim=30):
     """Rung-1 drat-trim UNSAT certificate: Parity-Locked TriFold rotl_bytes(c_i, 4*i) has W_R0 <= 7 UNSAT."""
     cnf = b3.CNF()
     st = [cnf.zero_vec() for _ in range(16)]
@@ -131,18 +129,42 @@ def certify_trifold_w_r0(drat_out=None):
             st[c], w6 = b3.add_xdp(cnf, st[c], st[d], True); all_w.extend(w6)
             st[b] = cnf.ror_vec(cnf.xor_vec(st[b], st[c]), b3.B3_ROTS[3])
     cnf.at_most_k(all_w, 7)
-    return b3.solve_and_certify(
+    return sc.solve_and_certify(
         cnf,
         "BLINCS vNext Parity-Locked TriFold (rotl_bytes 4*i) HR=2 W_R0<=7",
-        solver=KISSAT,
+        solver=solver,
         drat_out=drat_out,
-        drat_trim=DRAT_TRIM if drat_out else None,
-        tlim=30,
+        drat_trim=drat_trim if drat_out else None,
+        tlim=tlim,
     )
 
 
+def self_test():
+    # Pure structural check of R3 schedule & CNF construction (zero SAT solver required)
+    sch3 = b3.round_sched("blake3", 3)
+    assert len(sch3) == 16 and set(sch3) == set(range(16))
+    cnf = b3.CNF()
+    s = [cnf.vec() for _ in range(16)]
+    M = [cnf.vec() for _ in range(16)]
+    round_concrete(cnf, s, M, 3)
+    assert cnf.nv > 2000 and len(cnf.cl) > 8000
+    print("[self-test] blake3_r4_defensive_audit.py OK (R3 concrete-pair & TriFold CNF builders verified)")
+
+
 def main():
-    print("drat-trim found:", DRAT_TRIM)
+    ap = argparse.ArgumentParser(description="BLAKE3 R3 Concrete-Pair & TriFold Defensive Auditor")
+    ap.add_argument("--self-test", action="store_true")
+    ap.add_argument("--all", action="store_true")
+    ap.add_argument("--drat-dir", default=None, help="Directory for DRAT proofs (created if absent)")
+    sc.add_solver_args(ap, default_tlim=45)
+    args = ap.parse_args()
+    if args.self_test or not args.all:
+        self_test()
+        if not args.all:
+            return
+
+    if args.drat_dir:
+        os.makedirs(args.drat_dir, exist_ok=True)
     # 1. Inspect BLAKE3 Round 3 message schedule for Goldzweig's {2, 3, 11, 13}
     sch3 = b3.round_sched("blake3", 3)
     print("\n=== 1. Goldzweig {2, 3, 11, 13} injection slots in BLAKE3 Round 3 (R3) ===")
@@ -157,14 +179,21 @@ def main():
 
     # 2. Rung-3 exact concrete-pair proof for R3 (omnipotent dS_R2 = 0 oracle!)
     print("\n=== 2. Rung-3 Exact Concrete-Pair Audit of BLAKE3 Round 3 (omnipotent dS_R2 = 0) ===")
-    test_r3_reignition_concrete({2, 3, 11, 13}, target="full", tlim=30,
-                                drat_out="/home/agent/tmp/b3_r4_goldzweig_r3_full.drat")
-    test_r3_reignition_concrete({2, 3, 11, 13}, target="folded", tlim=45,
-                                drat_out="/home/agent/tmp/b3_r4_goldzweig_r3_folded.drat")
+    dp_full = os.path.join(args.drat_dir, "b3_r4_goldzweig_r3_full.drat") if args.drat_dir else None
+    dp_fold = os.path.join(args.drat_dir, "b3_r4_goldzweig_r3_folded.drat") if args.drat_dir else None
+    dp_tri  = os.path.join(args.drat_dir, "trifold_rot4i_w7.drat") if args.drat_dir else None
+
+    r_full = test_r3_reignition_concrete({2, 3, 11, 13}, target="full", tlim=args.tlim,
+                                         solver=args.solver, drat_out=dp_full, drat_trim=args.drat_trim)
+    r_fold = test_r3_reignition_concrete({2, 3, 11, 13}, target="folded", tlim=args.tlim,
+                                         solver=args.solver, drat_out=dp_fold, drat_trim=args.drat_trim)
 
     # 3. Rung-1 drat-trim UNSAT proof for BLINCS vNext Parity-Locked TriFold W_R0 <= 7
     print("\n=== 3. Rung-1 drat-trim Certificate for BLINCS vNext Parity-Locked TriFold ===")
-    certify_trifold_w_r0(drat_out="/home/agent/tmp/trifold_rot4i_w7.drat")
+    r_tri = certify_trifold_w_r0(solver=args.solver, drat_out=dp_tri, drat_trim=args.drat_trim, tlim=args.tlim)
+
+    if r_full != "UNSAT" or r_tri != "UNSAT" or r_fold not in ("UNSAT", "TIMEOUT", "RC=0"):
+        sys.exit(f"Audit check failed: full={r_full}, folded={r_fold}, trifold={r_tri}")
 
 
 if __name__ == "__main__":

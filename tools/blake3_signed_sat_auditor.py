@@ -101,12 +101,17 @@ def c_rotr(cnf, x, y):
                 cnf.add([(-v if val else v) for v, val in ((x[0], xl), (x[1], xh), (y[0], yl), (y[1], yh))])
 
 
-def build_blake3_signed_cnf(hr, free_cv=False, fold_out=True, r0_free=False):
+def build_blake3_signed_cnf(hr, free_cv=False, fold_out=True, r0_free=False, free_meta=False):
     cnf = sc.CNF()
     z = (cnf.F, cnf.F)
-    s = [new_st(cnf) if (free_cv and i < 8) else z for i in range(16)]
+    # s[0..7]=cv, s[8..11]=IV[0..3] (fixed constants), s[12..15]=counter_lo, counter_hi, block_len, flags
+    s = [
+        new_st(cnf) if ((free_cv and i < 8) or (free_meta and i >= 12)) else z
+        for i in range(16)
+    ]
     m = [new_st(cnf) for _ in range(16)]
-    cnf.add([v for st in (m + (s[:8] if free_cv else [])) for v in st if v != cnf.F])
+    nz = list(m) + (s[:8] if free_cv else []) + (s[12:] if free_meta else [])
+    cnf.add([v for st in nz for v in st if v != cnf.F])
     cb = []
     cm = list(m)
     for h in range(hr):
@@ -251,14 +256,36 @@ def self_test():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--self-test", action="store_true")
-    ap.add_argument("--audit", action="store_true")
-    ap.add_argument("--audit-vnext", action="store_true")
-    ap.add_argument("--solver", default="/home/agent/arx-sat/kissat/build/kissat")
-    ap.add_argument("--drat-trim", default="/home/agent/arx-sat/drat-trim/drat-trim")
+    ap.add_argument("--audit", action="store_true", help="Rung-1 r0-charged full-block bounds + r0-free calibration")
+    ap.add_argument("--audit-r0free", action="store_true", help="Honest Rung-2 r0-free bounds (incl. free d_blen/d_flags/d_ctr)")
+    ap.add_argument("--audit-vnext", action="store_true", help="Rung-1 r0-charged 2-block, Merkle, & SLINCS Pack bounds")
+    sc.add_solver_args(ap, default_tlim=65)
     ap.add_argument("--drat-dir", default=None)
     args = ap.parse_args()
-    if args.self_test or (not args.audit and not args.audit_vnext):
+    if args.self_test or (not args.audit and not args.audit_r0free and not args.audit_vnext):
         self_test()
+    if args.audit_r0free:
+        if args.drat_dir:
+            os.makedirs(args.drat_dir, exist_ok=True)
+        for name, hr, fcv, fmeta, k_unsat in [
+            ("b3_r3_r0free_samelen_signed_le_4",   6, False, False,  4),
+            ("b3_r3_r0free_freemeta_signed_le_4",  6, False, True,   4),
+            ("b3_r3_r0free_freeCV_meta_le_4",      6, True,  True,   4),
+            ("b3_r3p5_r0free_freemeta_le_7",       7, False, True,   7),
+            ("b3_r3p5_r0free_samelen_le_9",        7, False, False,  9),
+            ("b3_r4_r0free_freeCV_meta_le_11",     8, True,  True,  11),
+            ("b3_r4_r0free_freemeta_le_11",        8, False, True,  11),
+            ("b3_r4_r0free_freeCV_samelen_le_11",  8, True,  False, 11),
+            ("b3_r4_r0free_samelen_le_14",         8, False, False, 14),
+        ]:
+            cnf, cb = build_blake3_signed_cnf(hr, free_cv=fcv, fold_out=True, r0_free=True, free_meta=fmeta)
+            cnf.at_most_k(cb, k_unsat)
+            dp = os.path.join(args.drat_dir, f"{name}.drat") if args.drat_dir else None
+            st = sc.solve_and_certify(cnf, name, solver=args.solver, drat_out=dp,
+                                      drat_trim=args.drat_trim, quiet=True, tlim=args.tlim)
+            assert st == "UNSAT", f"{name} returned {st}"
+            tag = "s VERIFIED" if dp else "no drat-trim"
+            print(f"  [{name:42s}] UNSAT ({tag}; Rung-2 r0_free min non-MSB adp^xor >= {k_unsat + 1} bits)")
     if args.audit:
         if args.drat_dir:
             os.makedirs(args.drat_dir, exist_ok=True)
@@ -276,9 +303,11 @@ def main():
             cnf.at_most_k(cb, k_unsat)
             dp = os.path.join(args.drat_dir, f"{name}.drat") if args.drat_dir else None
             st = sc.solve_and_certify(cnf, name, solver=args.solver, drat_out=dp,
-                                      drat_trim=args.drat_trim, quiet=True, tlim=65)
+                                      drat_trim=args.drat_trim, quiet=True, tlim=args.tlim)
             assert st == "UNSAT", f"{name} returned {st}"
-            print(f"  [{name:42s}] UNSAT (s VERIFIED; min non-MSB adp^xor >= {k_unsat + 1} bits)")
+            tag = "s VERIFIED" if dp else "no drat-trim"
+            rung = "Rung-2 r0_free" if r0f else "Rung-1 r0_charged"
+            print(f"  [{name:42s}] UNSAT ({tag}; {rung} min non-MSB adp^xor >= {k_unsat + 1} bits)")
     if args.audit_vnext:
         if args.drat_dir:
             os.makedirs(args.drat_dir, exist_ok=True)
@@ -299,9 +328,10 @@ def main():
             cnf = build_vnext_signed_cnf(kind, hr, k_unsat)
             dp = os.path.join(args.drat_dir, f"{name}.drat") if args.drat_dir else None
             st = sc.solve_and_certify(cnf, name, solver=args.solver, drat_out=dp,
-                                      drat_trim=args.drat_trim, quiet=True, tlim=65)
+                                      drat_trim=args.drat_trim, quiet=True, tlim=args.tlim)
             assert st == "UNSAT", f"{name} returned {st}"
-            print(f"  [{name:42s}] UNSAT (s VERIFIED; min non-MSB adp^xor >= {k_unsat + 1} bits)")
+            tag = "s VERIFIED" if dp else "no drat-trim"
+            print(f"  [{name:42s}] UNSAT ({tag}; Rung-1 r0_charged min non-MSB adp^xor >= {k_unsat + 1} bits)")
 
 
 if __name__ == "__main__":

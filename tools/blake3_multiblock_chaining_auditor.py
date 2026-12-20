@@ -122,8 +122,10 @@ def exact_min_g(label, mode, num_hr, solver=None, drat_dir=None, drat_trim=None)
         res = sc.solve_and_certify(cnf, f"{label} G<={mid}", solver=solver, quiet=True, tlim=30)
         if res == "SAT":
             hi = mid
-        else:
+        elif res == "UNSAT":
             lo = mid + 1
+        else:
+            raise RuntimeError(f"Solver did not decide {label} G<={mid}: status={res} (never treat timeout as UNSAT!)")
     k = lo
     # Verify SAT at k and drat-trim UNSAT at k-1
     cnf_s, _ = build_multiblock_cnf(mode, num_hr, k)

@@ -274,7 +274,7 @@
       "ddt4_linB1_dim": 367,
       "ddt4_locked_3r_dim": 240,
       "prob_4r": 1.0,
-      "phase_transition_note": "DDT>=4 (exact 3 eqs/row via chi5_every_nonzero_dy_has_ddt4_affine_preimage) lifts 2^75 -> 2^240 (+165 bits!) and SHA3-224 2^8 -> 2^98 (+90 bits!); 2^238 4-round TurboSHAKE128 witness reproduced in 4.67 s by tools/sha3_bilinear_connector.py --turboshake-4r"
+      "phase_transition_note": "DDT>=4 (exact 3 eqs/row via chi5_every_nonzero_dy_has_ddt4_affine_preimage) lifts 2^75 -> 2^240 (+165 bits!) and SHA3-224 2^8 -> 2^98 (+90 bits!); 2^238 4-round TurboSHAKE128 witness reproduced in 4.67 s by tools/sha3_bilinear_connector.py --profile turboshake128 --mode 3r --ddt4"
     },
     "sha3_512": {
       "rate_bits": 576,

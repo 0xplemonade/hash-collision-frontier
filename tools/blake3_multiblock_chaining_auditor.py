@@ -137,8 +137,9 @@ def exact_min_g(label, mode, num_hr, solver=None, drat_dir=None, drat_trim=None)
         u = sc.solve_and_certify(cnf_u, f"{label} G<={k-1}", solver=solver,
                                  drat_out=dp, drat_trim=drat_trim, quiet=True, tlim=30)
         assert u == "UNSAT"
-        drat_ok = True
-    print(f"  [{label:34s}] min active G = {k:2d}/{tot:2d} ({100.0*k/tot:5.1f}%) | G<={k-1:2d} drat-UNSAT={drat_ok}, G={k:2d} SAT")
+        drat_ok = bool(dp)
+    tag = "drat-UNSAT" if drat_ok else "UNSAT (no drat-trim)"
+    print(f"  [{label:34s}] min active G = {k:2d}/{tot:2d} ({100.0*k/tot:5.1f}%) | G<={k-1:2d} {tag}, G={k:2d} SAT")
     return k, tot
 
 

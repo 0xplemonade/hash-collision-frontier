@@ -232,3 +232,7 @@ SLINCS-vNext	slincs_pack2_n160_r7_activeG_le_16_Rung2	UNSAT	s VERIFIED	0.02	pyth
 SLINCS-vNext	slincs_pack_unified1_n128_r7_activeG_le_30_Rung2	UNSAT	s VERIFIED	0.02	python3 tools/blake3_r4_weakness_auditor.py --audit-pack --drat-dir /tmp/drat
 SLINCS-vNext	slincs_pack_unified1_n144_r7_activeG_le_24_Rung2	UNSAT	s VERIFIED	0.02	python3 tools/blake3_r4_weakness_auditor.py --audit-pack --drat-dir /tmp/drat
 SLINCS-vNext	slincs_pack_unified1_n160_r7_activeG_le_28_Rung2	UNSAT	s VERIFIED	0.02	python3 tools/blake3_r4_weakness_auditor.py --audit-pack --drat-dir /tmp/drat
+BLAKE3-r3	b3_r3_r1colfree_samelen_signed_adpxor_le_1_Rung2	UNSAT	s VERIFIED	0.05	python3 tools/blake3_signed_sat_auditor.py --audit-r1col-free --drat-dir /tmp/drat
+BLAKE3-r3.5	b3_r3p5_r1colfree_samelen_signed_adpxor_le_3_Rung2	UNSAT	s VERIFIED	0.15	python3 tools/blake3_signed_sat_auditor.py --audit-r1col-free --drat-dir /tmp/drat
+BLAKE3-r4	b3_r4_r1colfree_freeCV_meta_signed_adpxor_le_7_Rung2	UNSAT	s VERIFIED	0.45	python3 tools/blake3_signed_sat_auditor.py --audit-r1col-free --drat-dir /tmp/drat
+BLAKE3-r4	b3_r4_r1colfree_samelen_signed_adpxor_le_8_Rung2	UNSAT	s VERIFIED	0.80	python3 tools/blake3_signed_sat_auditor.py --audit-r1col-free --drat-dir /tmp/drat

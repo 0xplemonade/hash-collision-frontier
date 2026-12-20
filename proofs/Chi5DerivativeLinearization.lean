@@ -101,7 +101,7 @@ theorem chi5_dx0_all5_bits_nonlinear :
       bit5 (chi5 (e1 ^^^ e2)) i.val ≠ bit5 ((chi5 0 ^^^ chi5 e1) ^^^ chi5 e2) i.val := by
   decide
 
-set_option maxRecDepth 4096 in
+set_option maxRecDepth 16384 in
 set_option maxHeartbeats 2000000 in
 theorem chi5_exact_fiber_linearization_census :
     countNonemptyFibers = 317 ∧
@@ -109,8 +109,9 @@ theorem chi5_exact_fiber_linearization_census :
     countFibers 8  1 = 20 ∧
     countFibers 4  0 = 120 ∧
     countFibers 2  0 = 176 := by
-  decide
+  refine ⟨by decide, by decide, by decide, by decide, by decide⟩
 
+set_option maxRecDepth 16384 in
 set_option maxHeartbeats 2000000 in
 /-- THEOREM 5 (0 AXIOMS!): Every nonempty fiber `S(dx, dy)` is closed under affine triple sums `a ⊕ b ⊕ c`
     (i.e. `S(dx, dy)` is an affine subspace of `GF(2)^5`, because `deg(χ_5) = 2`!). -/

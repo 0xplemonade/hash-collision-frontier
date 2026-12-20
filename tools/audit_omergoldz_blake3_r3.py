@@ -176,38 +176,69 @@ def main():
     s2 = list(cv1) + IV[:4] + [0, 0, 64, 0]
     mw1, mw2 = list(w1), list(w2)
 
+    def xdp3_weight(da, db, dm, dz):
+        """Exact 9-state bit-serial DP for -log2(xdp3^+(da, db, dm -> dz)) on (a + b + m) mod 2^32."""
+        import math
+        dp = {(0, 0): 1.0}  # carry state (c1, c2) in {0,1,2}^2
+        for bit in range(32):
+            ba, bb, bm, bz = (da >> bit) & 1, (db >> bit) & 1, (dm >> bit) & 1, (dz >> bit) & 1
+            ndp = {}
+            for (c1, c2), cnt in dp.items():
+                if ((c1 ^ c2) & 1) != (ba ^ bb ^ bm ^ bz):
+                    continue
+                for a in (0, 1):
+                    for b in (0, 1):
+                        for m in (0, 1):
+                            nc1 = (a + b + m + c1) >> 1
+                            nc2 = ((a ^ ba) + (b ^ bb) + (m ^ bm) + c2) >> 1
+                            key = (nc1, nc2)
+                            ndp[key] = ndp.get(key, 0.0) + cnt / 8.0
+            dp = ndp
+            if not dp:
+                return float("inf")
+        p = sum(dp.values())
+        return -math.log2(p)
+
     def step_add(x1, x2, y1, y2):
         z1, z2 = (x1 + y1) & M32, (x2 + y2) & M32
         return z1, z2, xdp_weight(x1 ^ x2, y1 ^ y2, z1 ^ z2)
 
     half_w = {}
-    print("\n2. BLOCK 1 HALF-ROUND ANATOMY & EXACT xdp^+ WEIGHT ((a+b)+m)")
+    half_w3 = {}
+    print("\n2. BLOCK 1 HALF-ROUND ANATOMY & EXACT xdp^+ WEIGHT ((a+b)+m split vs exact 3-input xdp3^+)")
     for r in range(3):
         for hname, calls in [(f"R{r}_Col", G_COL), (f"R{r}_Diag", G_DIAG)]:
             if hname == "R2_Diag":
                 r2_pre1, r2_pre2 = list(s1), list(s2)
                 r2_m1, r2_m2 = list(mw1), list(mw2)
             tot = 0
+            tot3 = 0.0
             act_g = []
             for gi, (a, b, c, d, ix, iy) in enumerate(calls):
+                da0, db0, dm0 = s1[a] ^ s2[a], s1[b] ^ s2[b], mw1[ix] ^ mw2[ix]
                 t1, t2, e1 = step_add(s1[a], s2[a], s1[b], s2[b])
                 s1[a], s2[a], e2 = step_add(t1, t2, mw1[ix], mw2[ix])
+                w3_1 = xdp3_weight(da0, db0, dm0, s1[a] ^ s2[a])
                 s1[d], s2[d] = rotr32(s1[d] ^ s1[a], 16), rotr32(s2[d] ^ s2[a], 16)
                 s1[c], s2[c], e3 = step_add(s1[c], s2[c], s1[d], s2[d])
                 s1[b], s2[b] = rotr32(s1[b] ^ s1[c], 12), rotr32(s2[b] ^ s2[c], 12)
+                da1, db1, dm1 = s1[a] ^ s2[a], s1[b] ^ s2[b], mw1[iy] ^ mw2[iy]
                 t1, t2, e4 = step_add(s1[a], s2[a], s1[b], s2[b])
                 s1[a], s2[a], e5 = step_add(t1, t2, mw1[iy], mw2[iy])
+                w3_2 = xdp3_weight(da1, db1, dm1, s1[a] ^ s2[a])
                 s1[d], s2[d] = rotr32(s1[d] ^ s1[a], 8), rotr32(s2[d] ^ s2[a], 8)
                 s1[c], s2[c], e6 = step_add(s1[c], s2[c], s1[d], s2[d])
                 s1[b], s2[b] = rotr32(s1[b] ^ s1[c], 7), rotr32(s2[b] ^ s2[c], 7)
                 gw = e1 + e2 + e3 + e4 + e5 + e6
                 tot += gw
+                tot3 += w3_1 + e3 + w3_2 + e6
                 if gw > 0:
                     gidx = gi + (4 if "Diag" in hname else 0)
                     act_g.append(f"G_{gidx}(W={gw})")
             half_w[hname] = tot
+            half_w3[hname] = tot3
             act_words_out = [i for i in range(16) if s1[i] != s2[i]]
-            print(f"   {hname:7s}: W_xdp={tot:3d} | active calls: {', '.join(act_g):35s} | out active words ({len(act_words_out)}): {act_words_out}")
+            print(f"   {hname:7s}: W_split={tot:3d} (xdp3={tot3:6.2f}) | active: {', '.join(act_g):35s} | out ({len(act_words_out)}): {act_words_out}")
         if r < 2:
             mw1, mw2 = permute(mw1), permute(mw2)
 
@@ -216,11 +247,12 @@ def main():
     w_r2 = half_w["R2_Col"] + half_w["R2_Diag"]
     w_r12 = w_r1 + w_r2
     w_tot = w_r0 + w_r12
+    w3_tot = sum(half_w3.values())
     assert (w_r0, w_r1, w_r2, w_r12, w_tot) == (485, 374, 51, 425, 910)
+    assert abs(w3_tot - 705.60) < 0.02 and abs(half_w3["R2_Diag"] - 6.0) < 1e-9
     print(f"   TOTALS : W_split(R0)={w_r0}, W_split(R1)={w_r1}, W_split(R2)={w_r2}, W_split(R1+R2)={w_r12}, W_split_total={w_tot}")
-    print("   NOTE   : Exact 9-state xdp3^+ on (a+b+m) is 705.60b (split (a+b)+m overcounts by +204.40b; R2_Diag 6.00b vs 12.00b).")
-    print("            Random-state Monte Carlo with the witness's exact additive diffs (@0xplemonade, issue #15):")
-    print("            R2 = 2^-11.37, R1_Diag = 2^-37.6 (combined ~49b, 95% CI 47.1-52.0b; NAF marginal sum = 52.21b).")
+    print(f"   EXACT  : 9-state xdp3^+ derived live = {w3_tot:.2f}b (split overcounts by +{w_tot - w3_tot:.2f}b; R2_Diag={half_w3['R2_Diag']:.2f}b vs 12.00b).")
+    print("            Random-state Monte Carlo (@0xplemonade, issue #15): R2=2^-11.37, R1_Diag=2^-37.6 (combined ~49b, 95% CI 47.1-52.0b; NAF sum=52.21b).")
 
     # 4. Mechanical audit against D3, D6, Spec.H3, and all 81 BLAKE DRAT receipts
     def pnz(sa, sb, i, j):

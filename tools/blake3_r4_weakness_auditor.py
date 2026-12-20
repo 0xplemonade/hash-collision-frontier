@@ -182,8 +182,9 @@ def find_exact_min_active_g(label, start_hr, num_hr, iv_mode, dm_mode, target_mo
                 u_res = sc.solve_and_certify(cnf_u, f"{label} G<={k-1}", solver=solver,
                                              drat_out=drat_path, drat_trim=drat_trim, quiet=True, tlim=30)
                 assert u_res == "UNSAT", f"Expected UNSAT at {k-1}, got {u_res}"
+            tag = "drat-UNSAT" if drat_path else "UNSAT (no drat-trim)"
             print(f"  [{label:30s}] EXACT min active G = {k:2d}/{num_hr*4:2d} "
-                  f"(G<={k-1:2d} drat-UNSAT, G={k:2d} SAT control!)")
+                  f"(G<={k-1:2d} {tag}, G={k:2d} SAT control!)")
             return k
     print(f"  [{label:30s}] IMPOSSIBLE (UNSAT even at all {num_hr*4} G-calls!)")
     return None
@@ -425,16 +426,66 @@ def self_test():
     print("[self-test] blake3_r4_weakness_auditor.py OK (4,001 concrete 32-bit G transitions + CNF builders verified!)")
 
 
+def verify_g_exhaustive_32bit(solver=None, workers=8, tlim=8):
+    """Exhaustive 1,024-pattern soundness proof: verify that EVERY pattern forbidden by
+       `encode_g_word_activity` is UNSAT on exact concrete 32-bit BLAKE3 G (0 unsound)."""
+    import itertools
+    from concurrent.futures import ThreadPoolExecutor
+
+    cnf_abs = sc.CNF()
+    vs = [cnf_abs.new() for _ in range(10)]
+    st = vs[:4]
+    act_g = encode_g_word_activity(cnf_abs, st, 0, 1, 2, 3, vs[4], vs[5])
+    var_ids = vs[:6] + list(st) + [act_g]
+    forbidden = []
+    for bits in itertools.product((0, 1), repeat=10):
+        assign = {1: True}
+        for v, b in zip(var_ids, list(bits) + [int(any(bits[:6]))]):
+            assign[v] = bool(b)
+        if any(not any((l > 0 and assign[abs(l)]) or (l < 0 and not assign[abs(l)]) for l in cl) for cl in cnf_abs.cl):
+            forbidden.append(bits)
+
+    def chk(bits):
+        ai, bi, ci, di, mx, my, ao, bo, co, do = bits
+        cnf = sc.CNF()
+        s1, s2 = [cnf.vec(32) for _ in range(4)], [cnf.vec(32) for _ in range(4)]
+        m1, m2 = [cnf.vec(32) for _ in range(2)], [cnf.vec(32) for _ in range(2)]
+        for i, b in enumerate((ai, bi, ci, di)):
+            (cnf.eq_vec if b == 0 else cnf.neq_vec)(s1[i], s2[i])
+        for i, b in enumerate((mx, my)):
+            (cnf.eq_vec if b == 0 else cnf.neq_vec)(m1[i], m2[i])
+        def gw(s, m):
+            a, b, c, d = s
+            a = cnf.add_mod(cnf.add_mod(a, b), m[0]); d = cnf.ror_vec(cnf.xor_vec(d, a), 16)
+            c = cnf.add_mod(c, d);                    b = cnf.ror_vec(cnf.xor_vec(b, c), 12)
+            a = cnf.add_mod(cnf.add_mod(a, b), m[1]); d = cnf.ror_vec(cnf.xor_vec(d, a), 8)
+            c = cnf.add_mod(c, d);                    b = cnf.ror_vec(cnf.xor_vec(b, c), 7)
+            return [a, b, c, d]
+        o1, o2 = gw(s1, m1), gw(s2, m2)
+        for i, b in enumerate((ao, bo, co, do)):
+            (cnf.eq_vec if b == 0 else cnf.neq_vec)(o1[i], o2[i])
+        return sc.solve_and_certify(cnf, "g_pat", solver=solver, quiet=True, tlim=tlim)
+
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        res = list(ex.map(chk, forbidden))
+    bad = [(b, r) for b, r in zip(forbidden, res) if r != "UNSAT"]
+    assert not bad, f"Unsound/undecided forbidden patterns on 32-bit BLAKE3 G: {bad[:5]}"
+    print(f"[EXHAUSTIVE SOUNDNESS PASS] {len(forbidden)}/{len(forbidden)} forbidden patterns UNSAT on exact 32-bit BLAKE3 G (0 unsound, 0 timeouts)!")
+
+
 def main():
     ap = argparse.ArgumentParser(description="BLAKE3-r4 Algebra-Agnostic Multi-Weakness Auditor")
     ap.add_argument("--self-test", action="store_true")
+    ap.add_argument("--verify-g-exhaustive", action="store_true", help="Exhaustively prove all forbidden G patterns UNSAT on 32-bit BLAKE3 G")
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--audit-pack", action="store_true", help="Certify SLINCS-vNext Pack_1/Pack_2/Unified-Pack active-G bounds")
     ap.add_argument("--drat-dir", default=None)
     sc.add_solver_args(ap)
     args = ap.parse_args()
-    if args.self_test or (not args.all and not args.audit_pack):
+    if args.self_test or (not args.all and not args.audit_pack and not args.verify_g_exhaustive):
         self_test()
+    if args.verify_g_exhaustive:
+        verify_g_exhaustive_32bit(solver=args.solver)
     if args.all:
         if args.drat_dir:
             os.makedirs(args.drat_dir, exist_ok=True)

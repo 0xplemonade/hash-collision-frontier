@@ -101,9 +101,11 @@ def c_rotr(cnf, x, y):
                 cnf.add([(-v if val else v) for v, val in ((x[0], xl), (x[1], xh), (y[0], yl), (y[1], yh))])
 
 
-def build_blake3_signed_cnf(hr, free_cv=False, fold_out=True, r0_free=False, free_meta=False):
+def build_blake3_signed_cnf(hr, free_cv=False, fold_out=True, r0_free=False, free_meta=False, exempt_hr=None):
     cnf = sc.CNF()
     z = (cnf.F, cnf.F)
+    if exempt_hr is None:
+        exempt_hr = 2 if r0_free else 0
     # s[0..7]=cv, s[8..11]=IV[0..3] (fixed constants), s[12..15]=counter_lo, counter_hi, block_len, flags
     s = [
         new_st(cnf) if ((free_cv and i < 8) or (free_meta and i >= 12)) else z
@@ -133,7 +135,7 @@ def build_blake3_signed_cnf(hr, free_cv=False, fold_out=True, r0_free=False, fre
             c2 = new_st(cnf); c_addxor(cnf, c1, d2, c2)
             x4 = new_st(cnf); c_addxor(cnf, b1, c2, x4)
             b2 = new_st(cnf); c_rotr(cnf, x4, b2)
-            if not (r0_free and h < 2):
+            if h >= exempt_hr:
                 for u, v, w in ((s[id_], a1, x1), (s[ib], c1, x2), (d1, a2, x3), (b1, c2, x4)):
                     b = cnf.new()
                     cnf.add([-u[0], b]); cnf.add([-v[0], b]); cnf.add([-w[0], b])
@@ -257,13 +259,31 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("--audit", action="store_true", help="Rung-1 r0-charged full-block bounds + r0-free calibration")
-    ap.add_argument("--audit-r0free", action="store_true", help="Honest Rung-2 r0-free bounds (incl. free d_blen/d_flags/d_ctr)")
+    ap.add_argument("--audit-r0free", action="store_true", help="Rung-2 R0-exempt-only bounds (incl. free d_blen/d_flags/d_ctr)")
+    ap.add_argument("--audit-r1col-free", action="store_true", help="Rung-2 R0+R1_Col-exempt bounds (POSTMORTEM Rule #3, incl. free meta)")
     ap.add_argument("--audit-vnext", action="store_true", help="Rung-1 r0-charged 2-block, Merkle, & SLINCS Pack bounds")
     sc.add_solver_args(ap, default_tlim=65)
     ap.add_argument("--drat-dir", default=None)
     args = ap.parse_args()
-    if args.self_test or (not args.audit and not args.audit_r0free and not args.audit_vnext):
+    if args.self_test or (not args.audit and not args.audit_r0free and not args.audit_r1col_free and not args.audit_vnext):
         self_test()
+    if args.audit_r1col_free:
+        if args.drat_dir:
+            os.makedirs(args.drat_dir, exist_ok=True)
+        for name, hr, fcv, fmeta, k_unsat in [
+            ("b3_r3_r1colfree_samelen_le_1",        6, False, False, 1),
+            ("b3_r3p5_r1colfree_samelen_le_3",      7, False, False, 3),
+            ("b3_r4_r1colfree_freeCV_meta_le_7",    8, True,  True,  7),
+            ("b3_r4_r1colfree_samelen_le_8",        8, False, False, 8),
+        ]:
+            cnf, cb = build_blake3_signed_cnf(hr, free_cv=fcv, fold_out=True, free_meta=fmeta, exempt_hr=3)
+            cnf.at_most_k(cb, k_unsat)
+            dp = os.path.join(args.drat_dir, f"{name}.drat") if args.drat_dir else None
+            st = sc.solve_and_certify(cnf, name, solver=args.solver, drat_out=dp,
+                                      drat_trim=args.drat_trim, quiet=True, tlim=args.tlim)
+            assert st == "UNSAT", f"{name} returned {st}"
+            tag = "s VERIFIED" if dp else "no drat-trim"
+            print(f"  [{name:42s}] UNSAT ({tag}; Rung-2 R0+R1_Col-exempt min non-MSB adp^xor >= {k_unsat + 1} bits)")
     if args.audit_r0free:
         if args.drat_dir:
             os.makedirs(args.drat_dir, exist_ok=True)

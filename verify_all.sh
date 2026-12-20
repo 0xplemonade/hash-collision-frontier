@@ -23,7 +23,7 @@ if [[ ${1:-} == --board ]]; then
   "$LEAN" -j1 -R "$LEAN_PATH" -o "$LEAN_PATH/Keccak.olean" "$LEAN_PATH/Keccak.lean"
 else
   mods+=(Keccak Chi5DerivativeLinearization Sha2DoubleClaw SlhDsaAttacks Blake3R4Weaknesses BigThreeSafety UnifiedCryptanalysisTheory)
-  mods+=(Blake3FoldAndParityObstructions Blake3R2MsbEraserAndFactP Blake3ArxC3Algebra)
+  mods+=(Blake3FoldAndParityObstructions Blake3R2MsbEraserAndFactP Blake3ArxC3Algebra Blake3R3RotSlideAndSignLaws)
   mods+=(Sha256ExpansionBijectionAndExtensionBarriers Sha2WeirdTransformationsAndClaws Sha256KShiftSameCVBarriers Sha256RotationEquivarianceAndBidirectionalInvariants Gc2BitSound Sha256QuotientAndGaugeBijection Sha256R40QuotientAndObstructions Sha256NoetherMod15 Sha256R39Q2bAlgebra)
 fi
 for m in "${mods[@]}" Spec Encoding Permutation Frontier; do

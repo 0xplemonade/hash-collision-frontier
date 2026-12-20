@@ -71,6 +71,19 @@ Even assuming an ideal compression function or permutation, mode geometry create
 
 ## 3. Head-to-Head Reduced-Round Cryptanalysis & New `BLAKE3` Scaling Evidence
 
+### Comparative Summary: Apparent Strength & Weak Spots of Each Internal Structure
+Head-to-head reduced-round testing and scaling bounds show that **each internal design fails in a fundamentally different way** rather than one being uniformly stronger:
+
+- **`SHA-3` / `SHA3-256` (`Keccak`, 24 rounds) — Fastest differential diffusion & largest raw CR margin (`75.0%`), slowest algebraic-degree growth:**
+  - Linear mixing (`θ, ρ, π`) eliminates differential-linear bias earliest of all three (`4/24 = 16.7%` of rounds), its unbroken raw collision share is the largest (**`18/24 = 75.0%`**), and its 512-bit hidden capacity provably outperforms both `BLAKE3` and `SHA-256` on Joux multi-collisions and arbitrary-length XOF.
+  - **Structural weak spot:** low algebraic degree (degree-2 `χ`) + `ker(θ)`. 16-D `ker(θ)` cubes remain exact zero (`0/256`, `4/4` keys) at `4/24`, and that same quadratic structure powers keyed `PRF`/`PRF_msg` cube breaks through **`7/24` (`29.2%`)** in FIPS 205 `SLH-DSA-SHAKE-128s` (inverting collision resistance) unless wrappers avoid co-column `ker(θ)` and duplicate Row-0 tweaks.
+- **`BLAKE3` (ARX, 7 rounds) — Sharpest algebraic-degree explosion & native mode geometry, vulnerable to signed-modular carry cancellation at low rounds:**
+  - Carry-driven modular addition shatters 16-D cubes by **`2/7` (`28.6%`)** and clears differential-linear bias by **`3/7` (`42.9%`)**. Every added round forces `+3` minimum active quarter-rounds under *any* difference algebra (`3r: 6G → 7r: 19G`, **>3×** growth), every rotation pushes the zero-carry MSB strictly below bit 31 (`adp^⊕ ≤ 1/2` per active non-MSB XOR, yielding `drat-trim` 3-state signed-modular bounds of `4r ≥ 23b`, `4.5r = 26b`, `5r ≥ 26b`, and Merkle 1-child `4r ≥ 46b`), and 2-block differential chaining saves at most `1` active `G`-call.
+  - **Structural weak spot:** signed-modular carry cancellation at low rounds (Goldzweig's 3-round real-IV collision collapses `R2_Diag` from `12.0` bits XOR to `0.00` bits signed-modular and `R1_Diag + R2` from `114.0` to `52.21` bits), leaving **`4/7` (`57.1%`)** unbroken collision rounds (vs. **`85.7%`** inside single-block folded `SLINCS vNext`), fewer total rounds (`7`), `6` years of direct cryptanalysis (`14` for `BLAKE2`), and `0` hidden state if unfolded 64 B XOF output is exposed directly (`331.6σ` vs. `13.05σ` folded at 2r).
+- **`SHA-256` (ARX-Boolean Davies–Meyer, 64 steps) — Deepest 25-year maturity wall, slowest early mixing & zero hidden state:**
+  - Late message-word entry (`W[15]`) lets deterministic `1448σ` differential-linear bias survive through **`20/64` (`31.2%`)** and 16-D cube zeros through **`16/64` (`25.0%`)**, clearing to noise at **`24/64` (`37.5%`)**.
+  - **Structural weak spot:** smallest unbroken raw collision share (**`25/64 = 39.1%`**, broken to `39/64` `< 2^{128}` / `31/64` practical), `0` hidden state bits (enabling our 4-step schedule-free digest peel), and Merkle–Damgård mode weaknesses — offset by **25 years of battle-tested resistance** at the steep 40-step recursive `σ_0/σ_1` schedule cliff.
+
 ### A. Apples-to-Apples Diffusion & Algebraic-Degree Decay (`tools/big_three_decay_audit.cpp`, 64 cores)
 Running the exact same KAT-verified test battery (`N = 2^{21}` DL/SAC pairs + 16-D cubes) across all three primitives reveals why they fail differently:
 - **`BLAKE3` (`7r`):** Carry-driven ARX nonlinearity shatters 16-D cubes by **`2/7` (`28.6%`, `minHW = 117/256`)** and eliminates DL bias by **`3/7` (`42.9%`, `2.71σ`)**.

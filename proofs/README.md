@@ -1,6 +1,6 @@
 # Lean 4.34.1 Proof Modules (`proofs/`)
 
-All **25 Lean 4.34.1 modules** in this directory compile with **zero `sorry`**, **zero `native_decide`**, and **zero external packages (`mathlib`-free)**, using only standard Lean core axioms (`propext`, `Quot.sound`, `Classical.choice`).
+All **28 Lean 4.34.1 modules** in this directory compile with **zero `sorry`**, **zero `native_decide`**, and **zero external packages (`mathlib`-free)**, using only standard Lean core axioms (`propext`, `Quot.sound`, `Classical.choice`).
 
 Verify any single file in seconds:
 ```bash
@@ -15,7 +15,7 @@ Or verify the baseline defensive cover (`D1`–`D6`) and calibration gate:
 
 | If you want to verify... | Command |
 |---|---|
-| **All 12 unified cross-family collision laws** (MSB Cliff + `adp^⊕≤1/2`, ARX/SHA-2 Pinch Law, 2×2 QD automaton, involution zero-sum, $\chi_5$ degree, 4-step peel, Diagonal-Fold Barrier) | `lean proofs/UnifiedCryptanalysisTheory.lean` |
+| **All 11 distinct unified cross-family collision laws** (MSB Cliff + `adp^⊕≤1/2`, ARX/SHA-2 Pinch Law, 2×2 QD automaton, involution zero-sum, $\chi_5$ degree, 4-step peel, Diagonal-Fold Barrier) | `lean proofs/UnifiedCryptanalysisTheory.lean` |
 | **Goldzweig's 3-round `BLAKE3` collision & 4-round structural barriers** (`arx_round_msg_injective`, `R2+R3` folded witness, `D3`/`D6` covers) | `lean proofs/Spec.lean && lean proofs/Blake3R4Weaknesses.lean && python3 tools/blake3_signed_sat_auditor.py --self-test` |
 | **`SHA-256` 39-step MSB carrier tail & 40-step `L = 9, 10` walls** (`L_min = 9`, `q = 14`, `GF(2)` transition, `K_31-NAF5` witness) | `lean proofs/Sha2ScheduleAndRecords.lean && python3 tools/sha2_tail_auditor.py --self-test` |
 | **`SHA3-256` / `TurboSHAKE128` 3-round concrete-pair impossibility & 7r distinguisher** (`(K, V)` affine hull, `χ_5` linearization, `50/50` 2-bit `ker(θ)` orbits) | `lean proofs/Chi5DerivativeLinearization.lean && lean proofs/Keccak.lean && python3 tools/sha3_w_inf_auditor.py --self-test` |
@@ -58,15 +58,19 @@ Or verify the baseline defensive cover (`D1`–`D6`) and calibration gate:
 
 ---
 
-## 5. Community Contributions (12 Modules by `@0xplemonade`, PRs `#3`–`#10`)
+## 5. Community Contributions (15 Modules by `@0xplemonade`, PRs `#3`–`#14`)
 
-All 12 modules below were contributed by `@0xplemonade` and kernel-verified under pinned Lean 4.34.1 (zero `sorry`, zero `native_decide`):
+All 15 modules below were contributed by `@0xplemonade` and kernel-verified under pinned Lean 4.34.1 (zero `sorry`, zero `native_decide`):
 
 | Family | Module | Theorems | Scope |
 |---|---|---:|---|
+| `BLAKE3` | [`Blake3R3RotSlideAndSignLaws.lean`](Blake3R3RotSlideAndSignLaws.lean) | 58 | `r = 3` cyclic column-rotation schedule consistency, slide/`cv[7]` invariants, and `w10` 4-sign laws (PR `#12`). |
 | `BLAKE3` | [`Blake3R2MsbEraserAndFactP.lean`](Blake3R2MsbEraserAndFactP.lean) | 10 | All-even-width ($w = 2r_1$) probability-1 Round-2 full-state MSB eraser across all 8 `G`-calls (`512/512` at $w=32$; `1024/1024` at $w=64$). |
 | `BLAKE3` | [`Blake3FoldAndParityObstructions.lean`](Blake3FoldAndParityObstructions.lean) | 5 | Exact fold-parity obstructions on 32-byte folded `BLAKE3`. |
 | `BLAKE3` | [`Blake3ArxC3Algebra.lean`](Blake3ArxC3Algebra.lean) | 14 | Exact ARX `C3` modular/XOR algebraic identities. |
+| `SHA-256` | [`Sha256R39SuperconductorBit13AndD11.lean`](Sha256R39SuperconductorBit13AndD11.lean) | 117 | `R = 39` `b = 31` 9-word closure, `GF(2)` `|S17*|` rank-cap certificates, Superconductor, `xA10 = 0x2000`, and `D11` algebra (PR `#13`). |
+| `SHA-256` | [`Sha256R39M9AdjointAndE8HyperAlgebra.lean`](Sha256R39M9AdjointAndE8HyperAlgebra.lean) | 21 | `R = 39` `M9/REV3` adjoint and `E8-HYPER` differential algebra (PR `#13`). |
+| `SHA-256` | [`Sha256R39Q2bAlgebra.lean`](Sha256R39Q2bAlgebra.lean) | 17 | 39-step `Q2b` message-schedule algebraic relations (paired with [`docs/Q2B_R39_OPEN_PROBLEM.md`](../docs/Q2B_R39_OPEN_PROBLEM.md) & [`datasets/q2b_r39_and_dead_ends.json`](../datasets/q2b_r39_and_dead_ends.json), PR `#14`). |
 | `SHA-256` | [`Sha256R40QuotientAndObstructions.lean`](Sha256R40QuotientAndObstructions.lean) | 16 | 40-step `SHA-256` quotient obstructions. |
 | `SHA-256` | [`Sha256QuotientAndGaugeBijection.lean`](Sha256QuotientAndGaugeBijection.lean) | 11 | Quotient & gauge bijections on `SHA-256` round transitions. |
 | `SHA-256` | [`Sha256ExpansionBijectionAndExtensionBarriers.lean`](Sha256ExpansionBijectionAndExtensionBarriers.lean) | 15 | Message-expansion bijections and extension barriers. |
@@ -74,7 +78,6 @@ All 12 modules below were contributed by `@0xplemonade` and kernel-verified unde
 | `SHA-256` | [`Sha256RotationEquivarianceAndBidirectionalInvariants.lean`](Sha256RotationEquivarianceAndBidirectionalInvariants.lean) | 22 | Rotation equivariance and bidirectional step invariants. |
 | `SHA-256` | [`Sha256KShiftSameCVBarriers.lean`](Sha256KShiftSameCVBarriers.lean) | 7 | Same-CV round-constant shift barriers. |
 | `SHA-256` | [`Sha256NoetherMod15.lean`](Sha256NoetherMod15.lean) | 20 | Exact `mod 15` conserved algebraic invariants on `SHA-256`. |
-| `SHA-256` | [`Sha256R39Q2bAlgebra.lean`](Sha256R39Q2bAlgebra.lean) | 17 | 39-step `Q2b` message-schedule algebraic relations. |
 | Shared | [`Gc2BitSound.lean`](Gc2BitSound.lean) | 11 | Bit-soundness lemmas for 2-bit modular/XOR gate covers. |
 
 ---

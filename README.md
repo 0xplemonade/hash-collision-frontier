@@ -59,7 +59,7 @@ Following our candid postmortem of `@omergoldz`'s 3-round `BLAKE3` break ([`POST
 ### Track 2 — Machine-Checked Proofs, Tools, & Datasets
 | Path | What You Get |
 |---|---|
-| **[`proofs/README.md`](proofs/README.md)** | Categorized index of all **25 Lean 4.34.1 modules** (core theory, per-family proofs, and **12 community modules** contributed by `@0xplemonade` across PRs `#3`–`#10`). |
+| **[`proofs/README.md`](proofs/README.md)** | Categorized index of all **28 Lean 4.34.1 modules** (core theory, per-family proofs, and **15 community modules** contributed by `@0xplemonade` across PRs `#3`–`#14`, plus [`docs/Q2B_R39_OPEN_PROBLEM.md`](docs/Q2B_R39_OPEN_PROBLEM.md)). |
 | **[`tools/README.md`](tools/README.md)** | One-table **Tool Chooser** + cryptanalytic recipes (`_sat_core.py`, ARX/SHA-2/Keccak SAT certifiers, reverse decoupled solvers, bilinear connectors, OpenMP sweepers). |
 | **[`datasets/drat_receipts.tsv`](datasets/drat_receipts.tsv)** & `datasets/*.json` | **233 independently checked `drat-trim` `s VERIFIED` certificates** with exact reproducible commands, plus machine-readable bound/witness JSON archives. |
 

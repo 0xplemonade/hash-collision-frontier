@@ -4,7 +4,7 @@ A self-contained, reproducible cryptanalysis workbench for testing **reduced-rou
 
 Every result in this repository separates three tiers of evidence and never blurs them:
 1. **Machine-checked algebraic proofs (Lean 4.34.1, zero external packages):** exact structural laws that hold across all inputs, bit-widths, and difference algebras (`proofs/`).
-2. **Independently checked SAT/UNSAT proofs (`drat-trim`):** 184 reproducible certificates (`datasets/drat_receipts.tsv`), each paired with a causal `SAT` control and an explicit scope ledger (`tools/`).
+2. **Independently checked SAT/UNSAT proofs (`drat-trim`):** 222 reproducible certificates (`datasets/drat_receipts.tsv`), each paired with a causal `SAT` control and an explicit scope ledger (`tools/`).
 3. **Live empirical benchmarks & calibration controls (C/C++/Python):** fast statistical, cube, and differential-linear tests that verify every detector catches real reduced-round leaks before reporting a higher round quiet.
 
 ---
@@ -15,7 +15,7 @@ Every result in this repository separates three tiers of evidence and never blur
 # 1. Verify the core Lean 4.34.1 defensive cover (no SAT solver needed):
 ./verify_all.sh --board
 
-# 2. Run all 9 standalone Python tool self-tests (KATs, truth tables, verified witnesses):
+# 2. Run all 13 standalone Python tool self-tests (KATs, truth tables, verified witnesses):
 ./verify_all.sh
 
 # 3. Optional: replay live drat-trim UNSAT proofs (requires kissat/cadical + drat-trim):
@@ -28,7 +28,8 @@ python3 tools/blake3_r4_weakness_auditor.py --all --drat-dir /tmp/drat
 
 | If you want to... | Read this |
 |---|---|
-| **Learn the Unified Theory (3 concepts → 30+ results across `BLAKE2/3`, `SHA-256/512`, & `SHA-3`/`TurboSHAKE128`/`MiniSHAKE128`)** | **[`UNIFIED_THEORY.md`](UNIFIED_THEORY.md)** & [`proofs/UnifiedCryptanalysisTheory.lean`](proofs/UnifiedCryptanalysisTheory.lean) |
+| **Pre-freeze Red-Team of `SLINCS vNext` (Option 1B)** across `BLAKE3`, `SHA-512/256`, & `SHA-3`/`TurboSHAKE128`/`MiniSHAKE128` (`N ∈ {128, 144, 160}`) | **[`SLINCS_VNEXT_REDTEAM_REPORT.md`](SLINCS_VNEXT_REDTEAM_REPORT.md)** & [`tools/slincs_vnext_ref_audit.py`](tools/slincs_vnext_ref_audit.py) |
+| **Learn the Unified Theory (3 mechanisms → 30+ results across `BLAKE2/3`, `SHA-256/512`, & `SHA-3`/`TurboSHAKE128`/`MiniSHAKE128`)** | **[`UNIFIED_THEORY.md`](UNIFIED_THEORY.md)** · **[8-page PDF](https://devonjonte.github.io/blincs-paper/UNIFIED_CRYPTANALYSIS_THEORY.pdf)** · [`proofs/UnifiedCryptanalysisTheory.lean`](proofs/UnifiedCryptanalysisTheory.lean) |
 | **Compare the Big Three (`BLAKE3` vs `SHA-256` vs `SHA-3`)** (objective safety, mode proofs, multi-block scaling, RAPL energy, & 7-machine speed tradeoffs) | **[`BIG_THREE_SAFETY_REPORT.md`](BIG_THREE_SAFETY_REPORT.md)** · **[8-page PDF](https://devonjonte.github.io/blincs-paper/THE_BIG_THREE_SAFETY_AND_SPEED.pdf)** · [`proofs/BigThreeSafety.lean`](proofs/BigThreeSafety.lean) |
 | **Audit `BLAKE3` at 4 rounds** (broader collisions + 6 weakness families, unified all-width ARX theorems, 2.5r/4r coupling budget) | **[`BLAKE3_R4_WEAKNESS_AUDIT.md`](BLAKE3_R4_WEAKNESS_AUDIT.md)** & [`proofs/Blake3R4Weaknesses.lean`](proofs/Blake3R4Weaknesses.lean) |
 | **See how our 4-Rung Ladder works** (candid postmortem of Omer Goldzweig's Dec 2026 3-round BLAKE3 break & anti-overclaiming rules) | **[`POSTMORTEM_BLAKE3_R3.md`](POSTMORTEM_BLAKE3_R3.md)** |
@@ -42,7 +43,7 @@ python3 tools/blake3_r4_weakness_auditor.py --all --drat-dir /tmp/drat
 
 | Module | Unifying Scope |
 |---|---|
-| [`UnifiedCryptanalysisTheory.lean`](proofs/UnifiedCryptanalysisTheory.lean) | **9 grand-unification master theorems** teaching 30+ discoveries from 3 concepts (Two-Group Mismatch, Coupling Graph, Output Fiber/Width): **NEW all-width MSB-Cliff law**, all-$n$ $2\times 2$ quasidifferential automaton (Wallén + Lipmaa–Moriai), bijection involution zero-sum & $4/3$, $16/9$ geometric hulls, Midpoint-PNB $2^{k-1}\times$ optimality, $\chi_5$ unbiased-partner & $\deg(\Delta A_r) = 2^{r-2}-2$, **NEW `MiniSHAKE128` 7-clique Pigeonhole seal (`α ≤ 7` over $2^{58}$ subsets!)**, `SHA-256` Pre-Key Smuggler & Keyed-IV, 4-step `W`-free peel, Diagonal-Fold Coupling Barrier, & $\sigma_0$ fixed points |
+| [`UnifiedCryptanalysisTheory.lean`](proofs/UnifiedCryptanalysisTheory.lean) | **10 grand-unification master theorems** teaching 30+ discoveries from 3 concepts (Two-Group Mismatch, Coupling Graph, Output Fiber/Width): all-width MSB-Cliff law, all-$n$ $2\times 2$ quasidifferential automaton (Wallén + Lipmaa–Moriai), bijection involution zero-sum & $4/3$, $16/9$ geometric hulls, Midpoint-PNB $2^{k-1}\times$ optimality, $\chi_5$ unbiased-partner & $\deg(\Delta A_r) = 2^{r-2}-2$, `MiniSHAKE128` 7-clique Pigeonhole seal (`α ≤ 7` over $2^{58}$ subsets), `SHA-256` Pre-Key Smuggler & Keyed-IV, 4-step `W`-free peel, Diagonal-Fold Coupling Barrier, $\sigma_0$ fixed points, & **all-width Prime-31 `SLINCS vNext` Option-1B `Pack_2` kernel & zero-cancellation fold laws** |
 | [`BigThreeSafety.lean`](proofs/BigThreeSafety.lean) | **8 unifying mode & comparison theorems** for `BLAKE3`, `SHA-256`, and `SHA-3`: Merkle–Damgård length-extension & Kelsey–Schneier cycle expanders, `HMAC` fix + outer-pass cost, BLAKE3 flag/counter separation, Merkle/Bao depth & subtree independence, unified hidden-state & XOF fibers (`0 b` / `256 b` / `512 b`), `git-bolt` dual-hash combiners, universal `adp^xor ≤ 1/2`, and exact integer-ratio margin orderings |
 | [`Blake3R4Weaknesses.lean`](proofs/Blake3R4Weaknesses.lean) | **6 unifying master theorems** covering `BLAKE3`, `BLAKE2s`, `BLAKE2b`, and `ChaCha` across all bit-widths `w` & rotation tuples: quarter-round rigidity, all-16-word single-round message injectivity (`arx_round_msg_injective`), 4-diagonal fold-partner injectivity, 32 B fold vs. 64 B XOF hidden-state separation, and `BLAKE3-r4` diffusion/rotational/order-8-slide/truncated-coupling defenses |
 | [`SlhDsaAttacks.lean`](proofs/SlhDsaAttacks.lean) | **16 theorems across 11 symmetric families** comparing FIPS 205 `SLH-DSA` vs. `SLINCS vNext` wrappers (`SHA-3` 512-bit `ker(θ)` `PRF_msg`, 26-bit `χ_0`-independent hedged `ADRS`, and SLINCS 15-clique Pigeonhole proof `α ≤ 15 < 17` over all $2^{58}$ subsets; plus `Ascon`, `ChaCha20`, `BLAKE3`, `AES`, `SHA-256`, `SHA-1`, `MD5`, `MD4`, `MD2`) |
@@ -56,6 +57,7 @@ python3 tools/blake3_r4_weakness_auditor.py --all --drat-dir /tmp/drat
 
 ## Companion Papers & Live Portal
 
+- **Unified Theory Monograph (PDF):** [*A Unified Theory of Symmetric Hash Cryptanalysis*](https://devonjonte.github.io/blincs-paper/UNIFIED_CRYPTANALYSIS_THEORY.pdf) (8 pp., 10 Lean 4 Master Theorems, 222 `drat-trim` receipts, pre-freeze `SLINCS vNext` red-team)
 - **Science Paper (PDF):** [*When the Weaker Assumption Breaks First*](https://devonjonte.github.io/blincs-paper/WHEN_WEAKER_BREAKS_FIRST.pdf) (`SLH-DSA` vs. `SLINCS vNext`, SHA-3 deep dive, 11-family survey)
 - **Interactive 13-Family Frontier:** [`slincs-sufficiency.html`](https://devonjonte.github.io/blincs-paper/slincs-sufficiency.html)
 - **White-Box & Symmetric Frontier PDFs:** [`BLINCS_WHITEBOX.pdf`](https://devonjonte.github.io/blincs-paper/BLINCS_WHITEBOX.pdf) · [`SYMMETRIC_FRONTIER_CRYPTO.pdf`](https://devonjonte.github.io/blincs-paper/SYMMETRIC_FRONTIER_CRYPTO.pdf)

@@ -927,6 +927,166 @@ theorem sha2_s0_modular_fixed_points_and_coupled_carry :
   simp only [Nat.le_refl, ↓reduceIte]
   grind
 
+-- ============================================================================
+-- PILLAR III.9: SLINCS vNext OPTION-1B UNIVERSAL PACK_2 PRIME-31 KERNEL & FOLD LAWS
+-- ============================================================================
+
+def rotlFn {N : Nat} (hN : 0 < N) (f : Fin N → Bool) (k : Nat) : Fin N → Bool :=
+  fun i => f ⟨(i.val + N - k % N) % N, Nat.mod_lt _ hN⟩
+
+private def egcd (a b : Nat) : Int × Int :=
+  if _hb : b = 0 then (1, 0)
+  else
+    let p := egcd b (a % b)
+    (p.2, p.1 - ((a / b : Nat) : Int) * p.2)
+termination_by b
+decreasing_by exact Nat.mod_lt a (Nat.pos_of_ne_zero (by assumption))
+
+private theorem egcd_spec (a b : Nat) :
+    (a : Int) * (egcd a b).1 + (b : Int) * (egcd a b).2 = (Nat.gcd a b : Int) := by
+  unfold egcd
+  split
+  · rename_i hb; subst hb; simp
+  · rename_i hb
+    have ih := egcd_spec b (a % b)
+    have hgcd : Nat.gcd a b = Nat.gcd b (a % b) := by
+      rw [Nat.gcd_comm, Nat.gcd_rec]; exact Nat.gcd_comm _ _
+    have hdiv : (a : Int) = (b : Int) * ((a / b : Nat) : Int) + ((a % b : Nat) : Int) := by
+      exact_mod_cast (Nat.div_add_mod a b).symm
+    rw [hgcd, ← ih]
+    dsimp only
+    rw [hdiv]
+    grind
+termination_by b
+decreasing_by exact Nat.mod_lt a (Nat.pos_of_ne_zero (by assumption))
+
+private theorem bool_eq_of_xor_false {x y : Bool} (h : (x ^^ y) = false) : x = y := by
+  cases x <;> cases y <;> simp_all
+
+private theorem const_along_31_steps {N : Nat} (hN : 0 < N) (f : Fin N → Bool)
+    (hstep : ∀ i : Fin N, f ⟨(i.val + 31) % N, Nat.mod_lt _ hN⟩ = f i) :
+    ∀ m : Nat, f ⟨(31 * m) % N, Nat.mod_lt _ hN⟩ = f ⟨0, hN⟩ := by
+  intro m
+  induction m with
+  | zero => simp
+  | succ k ih =>
+    have hmod : (31 * (k + 1)) % N = ((31 * k) % N + 31) % N := by
+      have h1 : 31 * (k + 1) = 31 * k + 31 := by omega
+      rw [h1, Nat.add_mod, Nat.add_mod (31 * k % N) 31 N, Nat.mod_mod]
+    have heq : (⟨(31 * (k + 1)) % N, Nat.mod_lt _ hN⟩ : Fin N) =
+        ⟨((31 * k) % N + 31) % N, Nat.mod_lt _ hN⟩ := Fin.ext hmod
+    rw [heq, hstep ⟨(31 * k) % N, Nat.mod_lt _ hN⟩, ih]
+
+private theorem exists_mul31_mod {N : Nat} (hN : 0 < N) (hg : Nat.gcd 31 N = 1) (j : Nat) (hj : j < N) :
+    ∃ m : Nat, (31 * m) % N = j := by
+  have hbez := egcd_spec 31 N
+  rw [hg] at hbez
+  let a : Int := (egcd 31 N).1
+  let b : Int := (egcd 31 N).2
+  let Nz : Int := (N : Int)
+  have hNz : (0 : Int) < Nz := by omega
+  let invI : Int := (a % Nz + Nz) % Nz
+  have hinv_nn : 0 ≤ invI := Int.emod_nonneg _ (by omega)
+  let inv : Nat := invI.toNat
+  have hinv_eq : (inv : Int) = invI := Int.toNat_of_nonneg hinv_nn
+  refine ⟨inv * j, ?_⟩
+  have h31a : (31 * a) % Nz = 1 % Nz := by
+    have hsub : 31 * a = 1 + Nz * (-b) := by grind
+    rw [hsub, Int.add_mul_emod_self_left]
+  have ha_eq : invI % Nz = a % Nz := by
+    dsimp [invI]
+    rw [Int.emod_emod, Int.add_emod, Int.emod_self, Int.add_zero, Int.emod_emod, Int.emod_emod]
+  have h31inv : (31 * invI) % Nz = 1 % Nz := by
+    calc (31 * invI) % Nz = ((31 % Nz) * (invI % Nz)) % Nz := Int.mul_emod 31 invI Nz
+      _ = ((31 % Nz) * (a % Nz)) % Nz := by rw [ha_eq]
+      _ = (31 * a) % Nz := (Int.mul_emod 31 a Nz).symm
+      _ = 1 % Nz := h31a
+  have hcast : (((31 * (inv * j)) % N : Nat) : Int) = (j : Int) := by
+    have hnat : (((31 * (inv * j)) % N : Nat) : Int) = ((31 * invI) * (j : Int)) % Nz := by
+      have h1 : (((31 * (inv * j)) % N : Nat) : Int) = ((31 * (inv * j) : Nat) : Int) % Nz := by
+        exact Int.natCast_emod (31 * (inv * j)) N
+      rw [h1]
+      have h2 : ((31 * (inv * j) : Nat) : Int) = (31 * invI) * (j : Int) := by
+        push_cast; rw [hinv_eq]; grind
+      rw [h2]
+    rw [hnat, Int.mul_emod, h31inv, ← Int.mul_emod, Int.one_mul]
+    exact Int.emod_eq_of_lt (by omega) (by omega)
+  exact Int.ofNat.inj hcast
+
+/-- **MASTER THEOREM 9 (ALL-WIDTH SLINCS vNext Option-1B Prime-31 `Pack_2` Kernel & Zero-Cancellation Fold Law):**
+    For EVERY bit-width `N ≥ 33` with `gcd(31, N) = 1` (instantiated to `N = 128, 144, 160, 192, 256`),
+    the dual-parity equations `q0(L, R) = L ⊕ rotl_N(R, 32)` and `q1(L, R) = R ⊕ rotl_N(L, N - 1)`
+    have **EXACTLY TWO** kernel vectors out of `2^{2N}` pairs: `(0, 0)` and `(allOnes, allOnes)`!
+    Furthermore, for every `n ∈ {16, 18, 20}` (`P = 64 - 2n ∈ {32, 28, 24}`), plain XOR-folding
+    `blk[i % P] ^= pq[i]` (with verbatim `L || R` in `blk[P..63]`) places every byte of `L` and `R`
+    into **two strictly distinct** parity byte slots inside `R0_Col` (`0..31`) with **ZERO self-cancellation**. -/
+theorem slincs_vnext_pack2_universal_laws :
+    (∀ (N : Nat) (_hN : 33 ≤ N), Nat.gcd 31 N = 1 → ∀ (L R : Fin N → Bool),
+      (∀ i : Fin N, (L i ^^ rotlFn (by omega) R 32 i) = false) →
+      (∀ i : Fin N, (R i ^^ rotlFn (by omega) L (N - 1) i) = false) →
+      (∀ i : Fin N, L i = R ⟨0, by omega⟩ ∧ R i = R ⟨0, by omega⟩)) ∧
+    (Nat.gcd 31 128 = 1 ∧ Nat.gcd 31 144 = 1 ∧ Nat.gcd 31 160 = 1 ∧ Nat.gcd 31 192 = 1 ∧ Nat.gcd 31 256 = 1) ∧
+    (∀ n : Nat, (n = 16 ∨ n = 18 ∨ n = 20) →
+      let P := 64 - 2 * n
+      P ≤ 32 ∧
+      (∀ j : Nat, j < n →
+        (j % P ≠ (n + j) % P) ∧
+        (((j + 4) % n) % P ≠ (n + j) % P))) := by
+  refine ⟨?_, by decide, ?_⟩
+  · intro N hN hg L R hq0 hq1
+    have hpos : 0 < N := by omega
+    have hL_eq : ∀ i : Fin N, L i = R ⟨(i.val + N - 32) % N, Nat.mod_lt _ hpos⟩ := by
+      intro i
+      have h := bool_eq_of_xor_false (hq0 i)
+      unfold rotlFn at h
+      have hfin : (⟨(i.val + N - 32 % N) % N, Nat.mod_lt _ hpos⟩ : Fin N) =
+          ⟨(i.val + N - 32) % N, Nat.mod_lt _ hpos⟩ := by
+        apply Fin.ext; simp only [Nat.mod_eq_of_lt (show 32 < N by omega)]
+      rw [hfin] at h; exact h
+    have hR_eq : ∀ i : Fin N, R i = L ⟨(i.val + 1) % N, Nat.mod_lt _ hpos⟩ := by
+      intro i
+      have h := bool_eq_of_xor_false (hq1 i)
+      unfold rotlFn at h
+      have hfin : (⟨(i.val + N - (N - 1) % N) % N, Nat.mod_lt _ hpos⟩ : Fin N) =
+          ⟨(i.val + 1) % N, Nat.mod_lt _ hpos⟩ := by
+        apply Fin.ext; dsimp only
+        rw [Nat.mod_eq_of_lt (show N - 1 < N by omega)]; congr 1; omega
+      rw [hfin] at h; exact h
+    have hstep : ∀ i : Fin N, R ⟨(i.val + 31) % N, Nat.mod_lt _ hpos⟩ = R i := by
+      intro i
+      have h1 := hR_eq ⟨(i.val + 31) % N, Nat.mod_lt _ hpos⟩
+      have h2 := hL_eq ⟨(((i.val + 31) % N) + 1) % N, Nat.mod_lt _ hpos⟩
+      rw [h1, h2]
+      apply congrArg R; apply Fin.ext; dsimp only
+      have hi : i.val < N := i.isLt
+      by_cases hlt1 : i.val + 31 < N
+      · rw [Nat.mod_eq_of_lt hlt1]
+        by_cases hlt2 : i.val + 32 < N
+        · rw [Nat.mod_eq_of_lt (show i.val + 31 + 1 < N by omega)]
+          have : i.val + 31 + 1 + N - 32 = i.val + N := by omega
+          rw [this, Nat.add_mod_right, Nat.mod_eq_of_lt hi]
+        · have heq : i.val + 31 + 1 = N := by omega
+          rw [heq, Nat.mod_self, Nat.zero_add]
+          have : N - 32 = i.val := by omega
+          rw [this, Nat.mod_eq_of_lt hi]
+      · have hsub1 : (i.val + 31) % N = i.val + 31 - N := by
+          calc (i.val + 31) % N = ((i.val + 31 - N) + N) % N := by congr 1; omega
+            _ = (i.val + 31 - N) % N := Nat.add_mod_right _ N
+            _ = i.val + 31 - N := Nat.mod_eq_of_lt (by omega)
+        rw [hsub1, Nat.mod_eq_of_lt (show i.val + 31 - N + 1 < N by omega)]
+        have : i.val + 31 - N + 1 + N - 32 = i.val := by omega
+        rw [this, Nat.mod_eq_of_lt hi]
+    have hRconst : ∀ i : Fin N, R i = R ⟨0, hpos⟩ := by
+      intro i
+      obtain ⟨m, hm⟩ := exists_mul31_mod hpos hg i.val i.isLt
+      have hfin : i = ⟨(31 * m) % N, Nat.mod_lt _ hpos⟩ := Fin.ext hm.symm
+      rw [hfin]
+      exact const_along_31_steps hpos R hstep m
+    intro i
+    exact ⟨by rw [hL_eq i, hRconst], hRconst i⟩
+  · intro n hn
+    rcases hn with rfl | rfl | rfl <;> refine ⟨by decide, fun j hj => ?_⟩ <;> omega
+
 #print axioms msb_cliff_universal_law
 #print axioms qd_automaton_unifies_linear_diff_and_fixedkey
 #print axioms signed_hull_involution_and_geometric_series_laws
@@ -936,5 +1096,6 @@ theorem sha2_s0_modular_fixed_points_and_coupled_carry :
 #print axioms coupling_graph_bypass_and_countermeasure_laws
 #print axioms projection_peel_and_diagonal_fold_barrier
 #print axioms sha2_s0_modular_fixed_points_and_coupled_carry
+#print axioms slincs_vnext_pack2_universal_laws
 
 end HashFrontier.UnifiedTheory

@@ -64,6 +64,7 @@ python3 "$ROOT/tools/blake3_r4_weakness_auditor.py" --self-test
 python3 "$ROOT/tools/blake3_multiblock_chaining_auditor.py" --self-test
 python3 "$ROOT/tools/blake3_signed_naf_auditor.py" --self-test
 python3 "$ROOT/tools/blake3_signed_sat_auditor.py" --self-test
+python3 "$ROOT/tools/slincs_vnext_ref_audit.py" --self-test
 python3 "$ROOT/tools/slh_dsa_keccak_auditor.py" --self-test
 python3 "$ROOT/tools/sha2_naf_schedule_sat.py" --self-test
 python3 "$ROOT/tools/sha2_tail_auditor.py" --self-test

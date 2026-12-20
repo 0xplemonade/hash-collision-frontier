@@ -149,22 +149,115 @@ def build_blake3_signed_cnf(hr, free_cv=False, fold_out=True, r0_free=False):
     return cnf, cb
 
 
+def _add_b3_block(cnf, cv_in, m, hr, out_zero=False):
+    z = (cnf.F, cnf.F)
+    s = list(cv_in) + [z] * 8
+    cb, cm = [], list(m)
+    for h in range(hr):
+        pairs = COL if h % 2 == 0 else DIAG
+        off = 0 if h % 2 == 0 else 8
+        for gi, (ia, ib, ic, id_) in enumerate(pairs):
+            mx, my = cm[off + 2 * gi], cm[off + 2 * gi + 1]
+            t1 = new_st(cnf); c_addxor(cnf, s[ia], s[ib], t1)
+            a1 = new_st(cnf); c_addxor(cnf, t1, mx, a1)
+            x1 = new_st(cnf); c_addxor(cnf, s[id_], a1, x1)
+            d1 = new_st(cnf); c_rotr(cnf, x1, d1)
+            c1 = new_st(cnf); c_addxor(cnf, s[ic], d1, c1)
+            x2 = new_st(cnf); c_addxor(cnf, s[ib], c1, x2)
+            b1 = new_st(cnf); c_rotr(cnf, x2, b1)
+            t2 = new_st(cnf); c_addxor(cnf, a1, b1, t2)
+            a2 = new_st(cnf); c_addxor(cnf, t2, my, a2)
+            x3 = new_st(cnf); c_addxor(cnf, d1, a2, x3)
+            d2 = new_st(cnf); c_rotr(cnf, x3, d2)
+            c2 = new_st(cnf); c_addxor(cnf, c1, d2, c2)
+            x4 = new_st(cnf); c_addxor(cnf, b1, c2, x4)
+            b2 = new_st(cnf); c_rotr(cnf, x4, b2)
+            for u, v, w in ((s[id_], a1, x1), (s[ib], c1, x2), (d1, a2, x3), (b1, c2, x4)):
+                b = cnf.new()
+                cnf.add([-u[0], b]); cnf.add([-v[0], b]); cnf.add([-w[0], b])
+                cnf.add([-b, u[0], v[0], w[0]])
+                cb.append(b)
+            s[ia], s[ib], s[ic], s[id_] = a2, b2, c2, d2
+        if h % 2 == 1:
+            cm = [cm[p] for p in PERM]
+    cv_out = []
+    for i in range(8):
+        o = z if out_zero else new_st(cnf)
+        c_addxor(cnf, s[i], s[i + 8], o)
+        b = cnf.new()
+        cnf.add([-s[i][0], b]); cnf.add([-s[i + 8][0], b]); cnf.add([-o[0], b])
+        cnf.add([-b, s[i][0], s[i + 8][0], o[0]])
+        cb.append(b); cv_out.append(o)
+    return cv_out, cb
+
+
+def build_vnext_signed_cnf(kind, hr, k_unsat):
+    """Build exact 3-state signed-modular CNFs for 2-block chaining, Merkle parent,
+       and SLINCS vNext Option-1B Pack_1 / Pack_2 (N=128, 4 colliding output words)."""
+    cnf = sc.CNF()
+    z = (cnf.F, cnf.F)
+    if kind == "two_block":
+        m0 = [new_st(cnf) for _ in range(16)]; cnf.add([v for st in m0 for v in st])
+        cv1, cb0 = _add_b3_block(cnf, [z] * 8, m0, hr, out_zero=False)
+        cnf.add([v for st in cv1 for v in st])
+        m1 = [new_st(cnf) for _ in range(16)]
+        _, cb1 = _add_b3_block(cnf, cv1, m1, hr, out_zero=True)
+        cnf.at_most_k(cb0 + cb1, k_unsat)
+    elif kind == "merkle_parent":
+        m0 = [new_st(cnf) for _ in range(16)]; cnf.add([v for st in m0 for v in st])
+        cvL, cb0 = _add_b3_block(cnf, [z] * 8, m0, hr, out_zero=False)
+        cnf.add([v for st in cvL for v in st])
+        _, cb1 = _add_b3_block(cnf, [z] * 8, cvL + [z] * 8, hr, out_zero=True)
+        cnf.at_most_k(cb0 + cb1, k_unsat)
+    elif kind == "pack1_n128":
+        x = [new_st(cnf) for _ in range(4)]; cnf.add([v for st in x for v in st])
+        m = [x[3], x[0], x[1], x[2], x[0], x[1], x[2], x[3], x[2], x[3], x[0], x[1], x[1], x[2], x[3], x[0]]
+        cv_out, cb = _add_b3_block(cnf, [z] * 8, m, hr, out_zero=False)
+        for i in range(4):
+            cnf.add([-cv_out[i][0]]); cnf.add([-cv_out[i][1]])
+        cnf.at_most_k(cb, k_unsat)
+    elif kind == "pack2_n128":
+        L = [new_st(cnf) for _ in range(4)]; R = [new_st(cnf) for _ in range(4)]
+        cnf.add([v for st in (L + R) for v in st])
+        rR = [R[3], R[0], R[1], R[2]]
+        q0 = [new_st(cnf) for _ in range(4)]
+        for i in range(4):
+            c_addxor(cnf, L[i], rR[i], q0[i])
+        q1 = [new_st(cnf) for _ in range(4)]
+        for i in range(4):
+            u = new_st(cnf); la, lb = L[i], L[(i + 1) % 4]
+            cnf.add([la[0], la[1], lb[0], lb[1], -u[0]])
+            cnf.add([la[0], la[1], lb[0], lb[1], -u[1]])
+            cnf.add([la[0], -la[1], lb[0], lb[1], u[0]])
+            c_addxor(cnf, R[i], u, q1[i])
+        cv_out, cb = _add_b3_block(cnf, [z] * 8, q0 + q1 + L + R, hr, out_zero=False)
+        for i in range(4):
+            cnf.add([-cv_out[i][0]]); cnf.add([-cv_out[i][1]])
+        cnf.at_most_k(cb, k_unsat)
+    else:
+        raise ValueError(kind)
+    return cnf
+
+
 def self_test():
     verify_5bit_soundness()
     cnf, cb = build_blake3_signed_cnf(6, free_cv=False, fold_out=True, r0_free=True)
     assert len(cb) == 72 and cnf.nv > 100
-    print("[self-test] blake3_signed_sat_auditor.py OK (5-bit exhaustive 3-state ADD==adp^xor + ROTR + CNF builder verified)")
+    c_p2 = build_vnext_signed_cnf("pack2_n128", 6, 17)
+    assert c_p2.nv > 100
+    print("[self-test] blake3_signed_sat_auditor.py OK (5-bit exhaustive 3-state ADD==adp^xor + ROTR + vNext/multi-block CNF builders verified)")
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("--audit", action="store_true")
+    ap.add_argument("--audit-vnext", action="store_true")
     ap.add_argument("--solver", default="/home/agent/arx-sat/kissat/build/kissat")
     ap.add_argument("--drat-trim", default="/home/agent/arx-sat/drat-trim/drat-trim")
     ap.add_argument("--drat-dir", default=None)
     args = ap.parse_args()
-    if args.self_test or not args.audit:
+    if args.self_test or (not args.audit and not args.audit_vnext):
         self_test()
     if args.audit:
         if args.drat_dir:
@@ -176,12 +269,37 @@ def main():
             ("b3_r4_folded_signed_le_22",              8, False, True,  False, 22),
             ("b3_r4_full512_signed_le_22",             8, False, False, False, 22),
             ("b3_r4_freeCV_folded_signed_le_21",       8, True,  True,  False, 21),
+            ("b3_r4p5_folded_signed_le_25",            9, False, True,  False, 25),
+            ("b3_r5_folded_signed_le_25",             10, False, True,  False, 25),
         ]:
             cnf, cb = build_blake3_signed_cnf(hr, free_cv=fcv, fold_out=fld, r0_free=r0f)
             cnf.at_most_k(cb, k_unsat)
             dp = os.path.join(args.drat_dir, f"{name}.drat") if args.drat_dir else None
             st = sc.solve_and_certify(cnf, name, solver=args.solver, drat_out=dp,
-                                      drat_trim=args.drat_trim, quiet=True, tlim=60)
+                                      drat_trim=args.drat_trim, quiet=True, tlim=65)
+            assert st == "UNSAT", f"{name} returned {st}"
+            print(f"  [{name:42s}] UNSAT (s VERIFIED; min non-MSB adp^xor >= {k_unsat + 1} bits)")
+    if args.audit_vnext:
+        if args.drat_dir:
+            os.makedirs(args.drat_dir, exist_ok=True)
+        for name, kind, hr, k_unsat in [
+            ("b3_2blk_r3_signed_adpxor_le_25",       "two_block",     6, 25),
+            ("b3_2blk_r3p5_signed_adpxor_le_32",     "two_block",     7, 32),
+            ("b3_2blk_r4_signed_adpxor_le_36",       "two_block",     8, 36),
+            ("b3_merkle_r3_signed_adpxor_le_26",     "merkle_parent", 6, 26),
+            ("b3_merkle_r3p5_signed_adpxor_le_35",   "merkle_parent", 7, 35),
+            ("b3_merkle_r4_signed_adpxor_le_45",     "merkle_parent", 8, 45),
+            ("slincs_pack1_n128_r3_signed_le_22",    "pack1_n128",    6, 22),
+            ("slincs_pack1_n128_r3p5_signed_le_29",  "pack1_n128",    7, 29),
+            ("slincs_pack1_n128_r4_signed_le_33",    "pack1_n128",    8, 33),
+            ("slincs_pack2_n128_r3_signed_le_17",    "pack2_n128",    6, 17),
+            ("slincs_pack2_n128_r3p5_signed_le_23",  "pack2_n128",    7, 23),
+            ("slincs_pack2_n128_r4_signed_le_25",    "pack2_n128",    8, 25),
+        ]:
+            cnf = build_vnext_signed_cnf(kind, hr, k_unsat)
+            dp = os.path.join(args.drat_dir, f"{name}.drat") if args.drat_dir else None
+            st = sc.solve_and_certify(cnf, name, solver=args.solver, drat_out=dp,
+                                      drat_trim=args.drat_trim, quiet=True, tlim=65)
             assert st == "UNSAT", f"{name} returned {st}"
             print(f"  [{name:42s}] UNSAT (s VERIFIED; min non-MSB adp^xor >= {k_unsat + 1} bits)")
 

@@ -201,3 +201,23 @@ BLAKE3-r4	b3_r4_full512_signed_adpxor_le_22_Rung2	UNSAT	s VERIFIED	24.59	python3
 BLAKE3-r3.5	b3_r3p5_folded256_signed_adpxor_le_20_Rung2	UNSAT	s VERIFIED	25.15	python3 tools/blake3_signed_sat_auditor.py --audit --drat-dir /tmp/drat
 BLAKE3-r4	b3_r4_folded256_signed_adpxor_le_22_Rung2	UNSAT	s VERIFIED	23.27	python3 tools/blake3_signed_sat_auditor.py --audit --drat-dir /tmp/drat
 BLAKE3-r4	b3_r4_freeCV_folded256_signed_adpxor_le_21_Rung2	UNSAT	s VERIFIED	49.39	python3 tools/blake3_signed_sat_auditor.py --audit --drat-dir /tmp/drat
+BLAKE3-r4.5	b3_r4p5_folded256_signed_adpxor_le_25_Rung2	UNSAT	s VERIFIED	51.94	python3 tools/blake3_signed_sat_auditor.py --audit --drat-dir /tmp/drat
+BLAKE3-r5	b3_r5_folded256_signed_adpxor_le_25_Rung2	UNSAT	s VERIFIED	34.01	python3 tools/blake3_signed_sat_auditor.py --audit --drat-dir /tmp/drat
+BLAKE3-r3	b3_2blk_r3_signed_adpxor_le_25_Rung2	UNSAT	s VERIFIED	9.64	python3 tools/blake3_signed_sat_auditor.py --audit-vnext --drat-dir /tmp/drat
+BLAKE3-r3.5	b3_2blk_r3p5_signed_adpxor_le_32_Rung2	UNSAT	s VERIFIED	34.20	python3 tools/blake3_signed_sat_auditor.py --audit-vnext --drat-dir /tmp/drat
+BLAKE3-r4	b3_2blk_r4_signed_adpxor_le_36_Rung2	UNSAT	s VERIFIED	56.96	python3 tools/blake3_signed_sat_auditor.py --audit-vnext --drat-dir /tmp/drat
+BLAKE3-r3	b3_merkle_r3_signed_adpxor_le_26_Rung2	UNSAT	s VERIFIED	1.99	python3 tools/blake3_signed_sat_auditor.py --audit-vnext --drat-dir /tmp/drat
+BLAKE3-r3.5	b3_merkle_r3p5_signed_adpxor_le_35_Rung2	UNSAT	s VERIFIED	9.32	python3 tools/blake3_signed_sat_auditor.py --audit-vnext --drat-dir /tmp/drat
+BLAKE3-r4	b3_merkle_r4_signed_adpxor_le_45_Rung2	UNSAT	s VERIFIED	56.58	python3 tools/blake3_signed_sat_auditor.py --audit-vnext --drat-dir /tmp/drat
+SLINCS-vNext	slincs_pack1_n128_r3_signed_adpxor_le_22_Rung2	UNSAT	s VERIFIED	1.10	python3 tools/blake3_signed_sat_auditor.py --audit-vnext --drat-dir /tmp/drat
+SLINCS-vNext	slincs_pack1_n128_r3p5_signed_adpxor_le_29_Rung2	UNSAT	s VERIFIED	3.99	python3 tools/blake3_signed_sat_auditor.py --audit-vnext --drat-dir /tmp/drat
+SLINCS-vNext	slincs_pack1_n128_r4_signed_adpxor_le_33_Rung2	UNSAT	s VERIFIED	10.15	python3 tools/blake3_signed_sat_auditor.py --audit-vnext --drat-dir /tmp/drat
+SLINCS-vNext	slincs_pack2_n128_r3_signed_adpxor_le_17_Rung2	UNSAT	s VERIFIED	2.75	python3 tools/blake3_signed_sat_auditor.py --audit-vnext --drat-dir /tmp/drat
+SLINCS-vNext	slincs_pack2_n128_r3p5_signed_adpxor_le_23_Rung2	UNSAT	s VERIFIED	34.67	python3 tools/blake3_signed_sat_auditor.py --audit-vnext --drat-dir /tmp/drat
+SLINCS-vNext	slincs_pack2_n128_r4_signed_adpxor_le_25_Rung2	UNSAT	s VERIFIED	35.36	python3 tools/blake3_signed_sat_auditor.py --audit-vnext --drat-dir /tmp/drat
+SLINCS-vNext	slincs_pack1_n128_r7_activeG_le_22_Rung2	UNSAT	s VERIFIED	0.01	bench-hashes-validation/slincs-vnext-redteam-2026-12-20/suite_a2_pack_drat.txt
+SLINCS-vNext	slincs_pack1_n144_r7_activeG_le_13_Rung2	UNSAT	s VERIFIED	0.02	bench-hashes-validation/slincs-vnext-redteam-2026-12-20/suite_a2_pack_drat.txt
+SLINCS-vNext	slincs_pack1_n160_r7_activeG_le_12_Rung2	UNSAT	s VERIFIED	0.01	bench-hashes-validation/slincs-vnext-redteam-2026-12-20/suite_a2_pack_drat.txt
+SLINCS-vNext	slincs_pack2_n128_r7_activeG_le_18_Rung2	UNSAT	s VERIFIED	0.02	bench-hashes-validation/slincs-vnext-redteam-2026-12-20/suite_a2_pack_drat.txt
+SLINCS-vNext	slincs_pack2_n144_r7_activeG_le_13_Rung2	UNSAT	s VERIFIED	0.02	bench-hashes-validation/slincs-vnext-redteam-2026-12-20/suite_a2_pack_drat.txt
+SLINCS-vNext	slincs_pack2_n160_r7_activeG_le_18_Rung2	UNSAT	s VERIFIED	0.02	bench-hashes-validation/slincs-vnext-redteam-2026-12-20/suite_a2_pack_drat.txt

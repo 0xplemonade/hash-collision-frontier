@@ -22,7 +22,7 @@ if [[ ${1:-} == --board ]]; then
     "$ROOT/proofs/Keccak.lean" > "$LEAN_PATH/Keccak.lean"
   "$LEAN" -j1 -R "$LEAN_PATH" -o "$LEAN_PATH/Keccak.olean" "$LEAN_PATH/Keccak.lean"
 else
-  mods+=(Keccak Chi5DerivativeLinearization Sha2DoubleClaw SlhDsaAttacks Blake3R4Weaknesses BigThreeSafety)
+  mods+=(Keccak Chi5DerivativeLinearization Sha2DoubleClaw SlhDsaAttacks Blake3R4Weaknesses BigThreeSafety UnifiedCryptanalysisTheory)
 fi
 for m in "${mods[@]}" Spec Encoding Permutation Frontier; do
   f="$ROOT/proofs/$m.lean"

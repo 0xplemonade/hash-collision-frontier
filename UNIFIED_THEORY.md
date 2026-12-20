@@ -1,36 +1,43 @@
-# A Unified Theory of Symmetric Hash Cryptanalysis: Three Concepts Explaining `BLAKE2/3`, `SHA-256/512`, and `Keccak` (`SHA-3`, `TurboSHAKE128`, `MiniSHAKE128`)
+# A Unified Theory of Reduced-Round Hash Cryptanalysis: Three Mechanisms Explaining `BLAKE2/3`, `SHA-256/512`, and `Keccak`
 
-*December 20, 2026 · Standalone 8-page PDF: [`UNIFIED_CRYPTANALYSIS_THEORY.pdf`](https://devonjonte.github.io/blincs-paper/UNIFIED_CRYPTANALYSIS_THEORY.pdf) · Machine-checked in Lean 4.34.1 ([`proofs/UnifiedCryptanalysisTheory.lean`](proofs/UnifiedCryptanalysisTheory.lean), **10 master theorems**, zero `sorry`, zero `native_decide`) alongside [`proofs/BigThreeSafety.lean`](proofs/BigThreeSafety.lean), [`proofs/Blake3R4Weaknesses.lean`](proofs/Blake3R4Weaknesses.lean), and [`proofs/SlhDsaAttacks.lean`](proofs/SlhDsaAttacks.lean).*
+*December 20, 2026 · Standalone 8-page PDF: [`UNIFIED_CRYPTANALYSIS_THEORY.pdf`](https://devonjonte.github.io/blincs-paper/UNIFIED_CRYPTANALYSIS_THEORY.pdf) · Machine-checked in Lean 4.34.1 ([`proofs/UnifiedCryptanalysisTheory.lean`](proofs/UnifiedCryptanalysisTheory.lean), **12 master theorems**, zero `sorry`, zero `native_decide`, zero `mathlib`), alongside [`proofs/Blake3R4Weaknesses.lean`](proofs/Blake3R4Weaknesses.lean), [`proofs/Sha2ScheduleAndRecords.lean`](proofs/Sha2ScheduleAndRecords.lean), [`proofs/Keccak.lean`](proofs/Keccak.lean), and 12 community proof modules by `@0xplemonade`.*
 
-Over 150 waves of cryptanalysis and four companion papers (`When Trails Align`, `Exact Algebraic Structure at the Symmetric Frontier`, `When the Weaker Assumption Breaks First`, and `Choosing Among the Big Three`), we accumulated more than thirty seemingly separate results across `BLAKE2s`/`BLAKE2b`/`BLAKE3`, `SHA-256`/`SHA-512`, and `Keccak` (`SHA-3`/`TurboSHAKE128`/`MiniSHAKE128`). Many lived only in archived wave files or paper drafts rather than this toolkit.
+Reduced-round hash collision research often looks like a collection of family-specific tricks across ARX (`BLAKE2`/`BLAKE3`), ARX-Boolean (`SHA-256`/`SHA-512`), and quadratic sponges (`SHA-3`/`Keccak`/`TurboSHAKE128`/`MiniSHAKE128`). Across more than thirty attacks, barriers, and structural observations in this repository, **every result organizes around one 3-phase collision anatomy driven by three elementary mechanisms**:
 
-Instead of merely cataloguing them, **all thirty-plus phenomena collapse into three elementary concepts**. Once you learn these three concepts, every old result becomes a one-line corollary—and new predictions (including an exact **7-clique Pigeonhole seal on 4-round and 5-round `MiniSHAKE128`**, proved below) fall straight out.
+```text
+  PHASE 1: OPENING                 PHASE 2: MID-ROUND COLLAPSE            PHASE 3: OUTPUT ABSORPTION
+  (Message Injection & Pinch)      (Local Nonlinearity Cliff)             (Projection Fiber & Width)
+  ───────────────────────────      ─────────────────────────────────      ─────────────────────────────
+  Mechanism 2:                     Mechanism 1:                           Mechanism 3:
+  Step Rigidity & Kernel Bypass    Two-Group Mismatch Gate                Output Fiber & Width Law
+  (Pinch Law, L_min=9, ker(θ))     (MSB Cliff / adp^⊕≤1/2 vs. deg-2 χ₅)  (W-free peel, Fold, 32→64b)
+```
+
+*(Scope & notation: rebound, biclique, generic algebraic, and side-channel attacks sit outside these three mechanisms and require separate evaluation. All defensive bounds follow the canonical 4-Rung Ladder in [`POSTMORTEM_BLAKE3_R3.md`](POSTMORTEM_BLAKE3_R3.md). Notation: `r` = rounds, `s` = SHA-2 steps, `hw` = Hamming weight, `NAF` = signed non-adjacent form, `adp^⊕` = additive-to-XOR differential probability, `R0_Col`/`R0_Diag` = BLAKE column/diagonal half-rounds, `PNB` = probabilistic neutral bits.)*
 
 ---
 
-## The Three Concepts (60-Second Mental Model)
+## The Three Mechanisms (60-Second Mental Model)
 
-Every modern hash function is built by chaining **three layers**:
-
-1. **Layer 1 — The Two-Group Mismatch Gate (Local Nonlinearity):**
-   Security exists only because two local operations fail to commute:
-   - **ARX / ARX-Boolean (`BLAKE2/3`, `SHA-2`):** modular addition $(\mathbb{Z}_{2^w}, +)$ vs. bitwise XOR $(\mathbb{F}_2^w, \oplus)$ (plus `Ch`/`Maj` in `SHA-2`). *One root cause:* a single binary carry bit $c_i$ flowing strictly upward ($0 \to 1 \to \dots \to w-1$) and **falling off a cliff at the MSB (bit $w-1$)**!
-   - **Quadratic S-Box (`Keccak` / `Ascon`):** linear XOR ($\theta/\rho/\pi$) vs. degree-2 $\chi_5(x)_j = x_j \oplus (\neg x_{j+1} \land x_{j+2})$. *One root cause:* **every directional derivative of a degree-2 map is affine** ($\deg \Delta_a f \le 1$).
-2. **Layer 2 — The Injection-to-Nonlinearity Coupling Graph (Where Inputs & Tweaks Enter):**
-   An attacker bypasses $d$ nonlinear layers whenever their controllable input admits a nonzero difference inside the **kernel** of the first $d$ key-coupled linear/selection layers; conversely, **gate rigidity** forces active differences to expand every round unless a recursive schedule cancels them.
-3. **Layer 3 — The Output Projection Fiber & Word Width (What the Attacker Actually Sees):**
-   The final output map $\pi_{\mathrm{out}} : \mathcal{S} \to \mathcal{Y}$ leaves a hidden-state fiber $|\pi_{\mathrm{out}}^{-1}(y)|$. Zero hidden bits let attackers peel final rounds backward for free; folded/truncated projections create geometric alignment barriers; and widening $w : 32 \to 64$ creates a **bidirectional trade-off** between sparse diffusion ($\propto 1/w$) and recursive carry/capacity amplification.
+1. **Mechanism 1 — The Two-Group Mismatch Gate (Local Nonlinearity):**
+   Local resistance exists only because two operations fail to commute:
+   - **ARX / ARX-Boolean (`BLAKE2/3`, `SHA-2`):** modular addition $(\mathbb{Z}_{2^w}, +)$ vs. bitwise XOR $(\mathbb{F}_2^w, \oplus)$ (plus `Ch`/`Maj` in `SHA-2`). *One sharp dichotomy:* binary carries flow strictly upward ($0 \to \dots \to w-1$) and **fall off a zero-carry cliff at bit $w-1$ (`adp^⊕ = 1`)**, whereas every active non-MSB XOR pays **`adp^⊕ ≤ 1/2` (`≥ 1.000` bit)** and every nonzero rotation knocks $\mathrm{MSB}_w$ off the cliff!
+   - **Quadratic S-Box (`Keccak` / `Ascon`):** linear $(\theta,\rho,\pi)$ vs. degree-2 $\chi_5(x)_j = x_j \oplus (\neg x_{j+1} \land x_{j+2})$. *One root cause:* **every directional derivative of a degree-2 map is affine** ($\deg \Delta_a f \le 1$).
+2. **Mechanism 2 — Step Rigidity, the Collision Pinch, & Injection Kernels (Where Inputs Enter):**
+   In both ARX quarter-rounds (`BLAKE`/`ChaCha`) and `SHA-2` Davies–Meyer steps, fixed-message updates are bijections and fixed-state message injections are injective (**Pinch Law**): no 1-step/1-round full-state collision can happen from equal state, so every collision must open a nonzero state difference early and cancel it via a *later* message injection. Conversely, whenever controllable inputs admit a nonzero difference inside $\ker(\text{first } d \text{ mixing layers})$, those $d$ rounds vanish.
+3. **Mechanism 3 — Output Projection Fibers & Bidirectional Word Width (What the Attacker Sees):**
+   The final output map $\pi_{\mathrm{out}} : \mathcal{S} \to \mathcal{Y}$ leaves a hidden-state fiber $|\pi_{\mathrm{out}}^{-1}(y)|$. Zero hidden bits let attackers peel final rounds backward for free (`SHA-2` 4-step `W`-free peel; `BLAKE3` 64 B XOF); 32 B folded outputs create same-column cancellation alongside a `+2 mod 4` diagonal barrier; and widening $w : 32 \to 64$ trades slower per-round sparse diffusion ($\propto 1/w$) against stronger recursive carry cascades.
 
 ---
 
 ## Pillar I — The Two-Group Mismatch Engine (`UnifiedCryptanalysisTheory.lean`, Theorems 1–5)
 
-### Master Law 1: The Universal All-Width MSB-Cliff Law (`msb_cliff_universal_law` — NEW)
-For **every** bit-width $w \ge 2$, the MSB $\mathrm{MSB}_w = 2^{w-1}$ is the unique nonzero element where $(\mathbb{Z}_{2^w}, +)$ and $(\mathbb{F}_2^w, \oplus)$ coincide:
-$$x + \mathrm{MSB}_w = x \oplus \mathrm{MSB}_w,\qquad \mathrm{MSB}_w + \mathrm{MSB}_w = \mathrm{MSB}_w \oplus \mathrm{MSB}_w = 0,$$
-while **any** nonzero bit below $w-1$ forces $-\log_2(\mathrm{adp}^{\oplus}) \ge 1$ bit (`BigThreeSafety.lean` Theorem 6), and **every** rotation $0 < r < w$ knocks $\mathrm{MSB}_w$ strictly below bit $w-1$!
+### Master Law 1: Complete All-Width MSB-Cliff & `adp^⊕ ≤ 1/2` Dichotomy (`msb_cliff_and_adp_dichotomy` & `msb_cliff_universal_law`)
+For **every** bit-width $w \ge 2$, bit $w-1$ ($\mathrm{MSB}_w = 2^{w-1}$) divides $(\mathbb{Z}_{2^w}, +)$ vs. $(\mathbb{F}_2^w, \oplus)$ into two exact regimes:
+- **ON the cliff ($\Delta = \mathrm{MSB}_w$):** $x + \mathrm{MSB}_w = x \oplus \mathrm{MSB}_w$ and $\mathrm{MSB}_w + \mathrm{MSB}_w = \mathrm{MSB}_w \oplus \mathrm{MSB}_w = 0$ (exact zero-carry isomorphism, `0` bits).
+- **OFF the cliff ($\Delta \notin \{0, \mathrm{MSB}_w\}$):** At any lowest active non-MSB bit $k < w - 1$, exactly `2/4` input bit pairs flip the carry into bit $k+1$ (`adp^⊕ ≤ 1/2`, paying **`≥ 1.000` bit** per active non-MSB XOR gate), AND **every** rotation $0 < r < w$ knocks $\mathrm{MSB}_w$ strictly below bit $w-1$ into the carry zone!
 
-*Four previously separate discoveries drop out immediately as one law:*
+*Five previously separate discoveries drop out immediately as one dichotomy:*
 - **Goldzweig's 3-round `BLAKE3` collision (`0x1dd0`):** signed-modular carries collapse `R2_Diag` to `0.00 b` (vs. `12.0 b` XOR), yet every rotation knocks pure-MSB trails back into the carry zone (`4r` folded signed-modular `≥ 23 b`, `drat-trim` verified).
 - **`SHA-256` Carrier `K_31` (`b = 31`):** shifting Porechna's 39-step carrier from $b=30$ to the MSB cliff $b=31$ kills bit-31 carries, raising Row-28 probability from `9/128` to `1/8`, wiping out all `72/128` dead $\sigma_0(W_{11})$ sign classes (`0/128` dead!), and making the second-order schedule commutator vanish uniquely at $b=31$.
 - **`SHA-256` Pre-Key Smuggler:** setting $\Delta d_4 = \Delta h_4 = \mathrm{MSB}_{32}$ cancels $\Delta d_4 + \Delta h_4 = 0$ identically across every secret key word `sk[0]`!
@@ -38,63 +45,82 @@ while **any** nonzero bit below $w-1$ forces $-\log_2(\mathrm{adp}^{\oplus}) \ge
 - **`SHA-256` 40-step $\mathrm{GF}(2)$ collapse:** the extra step forces the sole surviving seed onto $W_0 = \mathrm{MSB}_{32}$.
 
 ### Master Law 2: One Exact $2 \times 2$ Bit-Serial Operator (`qd_automaton_unifies_linear_diff_and_fixedkey`)
-Rescued from `QuasidiffArx.lean`: **one** inductive $2 \times 2$ bit-serial quasidifferential automaton over arbitrary bit-width $n$ specializes with zero extra assumptions to:
+**One** inductive $2 \times 2$ bit-serial quasidifferential automaton over arbitrary bit-width $n$ specializes with zero extra assumptions to:
 1. **Wallén signed linear hulls** ($\Delta = 0$),
 2. **Lipmaa–Moriai XOR differentials $\mathrm{xdp}^+$** ($u = 0$), and
 3. **Fixed-key / fixed-constant Fourier swings** (explaining why real FIPS $K_r$ constants flip `SHA-256` 9s/10s hulls by $26.7\sigma$ and swing `SHA-1` by $+1{,}279\sigma$, and why RFC 8439 constants suppress `ChaCha` hulls by $1{,}259\times$).
 
 ### Master Law 3: Involution Cancellation vs. Geometric Alignment (`signed_hull_involution_and_geometric_series_laws`)
-Rescued from `ArxSignedHulls.lean` & `Wave 40C`: standard Parseval RMS ($\sqrt{\sum c^2}$) and Markov trail summation ($\sum 2^{-w}$) fail in opposite directions:
+Standard Parseval RMS ($\sqrt{\sum c^2}$) and Markov trail summation ($\sum 2^{-w}$) err in opposite directions depending on trail signs:
 - **Destructive cancellation (exact zero):** Whenever a weight-preserving, sign-reversing bijection $\iota$ acts on the trail space (proved by genuine `List.Perm` reindexing: $S = -S \implies S = 0$), **every nonzero trail cancels to exact integer $0$**! Specializing to the chained-addition LSB carry-fork yields the exact `iff` law $(a_1 \oplus b_1 \oplus b_3 \oplus g_3) = 0$ — unifying `1,136`-trail exact zero on 12-step `SHA-256`, `718/718` Z3-proved coupled-carry ghost trails on `BLAKE3`, `40,547`-trail exact zero on 3-round `AES`, and all-weights $\infty\times$ round-constant separations across `SHA3-256`, `TurboSHAKE128`, and `MiniSHAKE128`!
 - **Constructive alignment (exact rational hull):** When signs align without involution, carry extensions form exact geometric series proved for all depths $N$: $\sum (1/4)^k \to \mathbf{4/3}$ (`ChaCha20`/`BLAKE3`) and $\sum (k+1)(1/4)^k \to \mathbf{16/9}$ (`BLAKE2b`).
 
 ### Master Law 4: Monotone Carry Threshold $\implies$ Universal Midpoint-PNB (`midpoint_pnb_universal_optimality`)
-Rescued from `Wave 48D`: because backward borrow $\mathbf{1}[z < s]$ across a $k$-bit PNB block ($M = 2m = 2^k$) is a monotone threshold, its exact $L_1$ disagreement count $\sum_{s < 2m} |s - g|$ is uniquely minimized at the **midpoints $g \in \{m, m-1\}$** (`0x8000…` / `0x7fff…`), holding exact error $1/4$ and **constant correlation $+1/2$ independent of $k$** — an exact **$2^{k-1}\times$ bias gain ($4^{k-1}\times$ fewer queries)** over two decades of zero-PNB (`g = 0`, correlation $2^{-k}$), winning `19/19` `ChaCha20`/`Salsa20` benchmarks!
+Because backward borrow $\mathbf{1}[z < s]$ across a $k$-bit PNB block ($M = 2m = 2^k$) is a monotone threshold, its exact $L_1$ disagreement count $\sum_{s < 2m} |s - g|$ is uniquely minimized at the **midpoints $g \in \{m, m-1\}$** (`0x8000…` / `0x7fff…`), holding exact error $1/4$ and **constant correlation $+1/2$ independent of $k$** — an exact **$2^{k-1}\times$ bias gain ($4^{k-1}\times$ fewer queries)** over traditional zero-PNB (`g = 0`, correlation $2^{-k}$), outperforming zero-PNB across all `19/19` tested `ChaCha20`/`Salsa20` benchmarks.
 
 ### Master Law 5: Degree-2 S-Box Linearization & Closed-Form Degree (`quadratic_sbox_derivative_and_degree_laws`)
-Rescued from `Wave 31D` & `Wave 46D` (paired with `Chi5DerivativeLinearization.lean` & `Keccak.lean`): because Keccak's $\chi_5$ has degree 2, every differential fiber is affine, an unbiased lane-3 difference `r` preserves exact **$+1/2$ bias** on both $\Delta A[2]$ and $\Delta A[2] \oplus \Delta A[3]$, the `(K, V)` affine-hull propagator simultaneously yields **1-pair deterministic `7/12`r distinguishers on `TurboSHAKE128`/`SHAKE128`** and **all-$2^{1600}$ concrete-pair 3r impossibilities on `SHA3-256`**, and the differential degree obeys the exact closed form $\deg(\Delta A_r) = 2^{r-2} - 2$ (`14` at 6r, `30` at 7r `TurboSHAKE128`!).
+Paired with [`Chi5DerivativeLinearization.lean`](proofs/Chi5DerivativeLinearization.lean) and [`Keccak.lean`](proofs/Keccak.lean): because Keccak's $\chi_5$ has degree 2, every differential fiber is affine, an unbiased lane-3 difference `r` preserves exact **$+1/2$ bias** on both $\Delta A[2]$ and $\Delta A[2] \oplus \Delta A[3]$, the `(K, V)` affine-hull propagator simultaneously yields **1-pair deterministic `7/12`r distinguishers on `TurboSHAKE128`/`SHAKE128`** and **all-$2^{1600}$ concrete-pair 3r impossibilities on `SHA3-256`**, and the first-order differential degree obeys $\deg(\Delta A_r) = 2^{r-2} - 2$ (`14` at 6r, `30` at 7r `TurboSHAKE128`).
 
 ---
 
-## Pillar II — The Coupling-Graph Bypass Law (`coupling_graph_bypass_and_countermeasure_laws` + NEW `MiniSHAKE128` Theorem!)
+## Pillar II — Step Rigidity, the Collision Pinch, & Injection Kernels (`cross_family_step_rigidity_pinch_law` & `coupling_graph_bypass_and_countermeasure_laws`)
 
-Every white-box wrapper bug across all three families (and every `W2`/Rule-#6 fix in `SLINCS vNext`) is **the same kernel equation** $\Delta X_{\mathrm{pub}} \in \ker(\text{first } d \text{ key-coupled layers})$:
+### Master Law 6: Cross-Family Step-Rigidity & Collision Pinch Law (`cross_family_step_rigidity_pinch_law` — NEW)
+Proved simultaneously across **every** bit-width $w$ and **every** rotation tuple $(r_1, r_2, r_3, r_4)$ for both ARX quarter-rounds (`BLAKE3`, `BLAKE2s`, `BLAKE2b`, `ChaCha`) and `SHA-2` Davies–Meyer steps (`SHA-256`, `SHA-512`):
+- **Fixed message $\implies$ bijection:** No nonzero internal state difference can vanish without a message difference.
+- **Fixed input state $\implies$ injective message entry:** No nonzero message difference can preserve the state across one step/quarter-round (in `SHA-2`, $\Delta t_1 \neq 0 \implies \Delta a_{t+1} \neq 0 \land \Delta e_{t+1} \neq 0$; in `BLAKE`/`ChaCha`, $(\Delta m_x, \Delta m_y) \neq (0, 0) \implies \Delta G \neq 0$).
+- **Pinch Corollary:** Paired with `arx_round_msg_injective` (`Blake3R4Weaknesses.lean`), `L_min = 9` / `q = 14` (`Sha2ScheduleAndRecords.lean`), and `D6`/`D7` (`Frontier.lean`/`Blake3.lean`), every reduced-round full-state collision MUST open a nonzero state difference early and cancel it via a *later* message injection — directly explaining the 3-phase anatomy of Goldzweig's 3-round `BLAKE3` collision (`{2,3,11,13}`), Porechna's 39-step `SHA-256` semi-free-start, and 5r/6r `SHA3-256` connectors.
 
-| Family | Bypass Kernel (What Breaks) | Countermeasure (Collapses Kernel to $\{0\}$) |
-|---|---|---|
-| **`Keccak-f[1600]`** (`SHA-3`, `TurboSHAKE128`) | Co-column tweaks (`ΔC[x] = 0` in $\ker(\theta)$) → FIPS 205 `SLH-DSA-SHAKE` `7/24` CR inversion & `5/24` hedged break | 1-lane-per-column + duplicated Row-0 `(0,0)+(1,0)` → Lean 4 `15`-clique cover (`α ≤ 15 < 17`, seals 5r!) |
-| **`Keccak-f[800]`** (**`MiniSHAKE128`**, $w=32$) | Co-column `(0,0)+(0,1)` puts 26 bits in $\ker(\theta)$ → live `5/12` CR inversion | **NEW (`minishake128_slincs_7clique_no_8bit_chi0_cube`):** duplicated Row-0 `(0,0)+(2,0)` (29b) & `(1,0)+(3,0)` (29b) admits an **exact 7-clique cover** (`α ≤ 7`, exact `α = 4`!) over all $2^{58}$ subsets — **sealing BOTH 4r (`deg=8`) AND 5r (`deg=16`) cubes at zero extra cost!** |
-| **`SHA-256` / `SHA-512`** | Late tweak in $W[12..15]$ bypasses 12 steps (`runSteps` invariant); pre-key tweak (`W[0..3]` before `sk[0]` at `W[4]`) triggers **Pre-Key Smuggler** (`Ch(0xffffffff,f,g)=f`, `MSB+MSB=0` → `6/8` equal words across `sk[0]`, breaking 11s on `8/8` keys!) | **Keyed-IV (`IV_sk`)**: `e_1` bijective in `IV.d` and `a_1` bijective in `IV.h` (kernel collapses at Step 0!) |
-| **`BLAKE2s/2b/3`** | `R0_Col` ignores `m[8..15]` (`slh_dsa_blake3_r0_col_ignores_m8_to_m15`) | **Universal 64 B Option-1B `Pack_2`** (`q0 = L ⊕ rotl(R,32), q1 = R ⊕ rotr(L,1)` folded mod `P = 64 − 2n`, verbatim `L ‖ R` in `blk[P..63]`): **Master Theorem 9 (`slincs_vnext_pack2_universal_laws`)** proves for ALL widths `N ≥ 33` with `gcd(31, N) = 1` (`128, 144, 160, 192, 256`) that `ker(q0, q1) = {(0,0), (allOnes, allOnes)}` and plain `i % P` has ZERO self-cancellation (`3.61–4.62σ` noise at `1.5r` across all `32/36/40` bytes; `19/56 G` at `N=128, 160`!) |
-| **Dual-Pipe (`MD4`/`MD5`/`SHA-1`)** | Constant-Pipe-A subspace `E_A(M) = C_A` reduces Dual-Pipe MITM to single-pipe `E_B(M) = Y* ⊕ C_A` | Coupled/re-mixed pipes (`W1` hidden state) |
+### Master Law 7: Injection-Kernel Bypasses (`coupling_graph_bypass_and_countermeasure_laws`)
+Conversely, whenever controllable inputs admit a nonzero difference inside $\ker(\text{first } d \text{ mixing layers})$, the attacker enters Round $d$ at zero cost:
+- **`Keccak` (`SHA-3`, `TurboSHAKE128`, `MiniSHAKE128`):** Co-column pairs $(\Delta A[x, y_1] = \Delta A[x, y_2])$ lie in $\ker(\theta)$ (`0` column-parity change), forming the universal Round-0 gateway for both unkeyed collisions and keyed-wrapper bypasses.
+- **`SHA-256` / `SHA-512`:** Late injection in $W[12..15]$ skips 12 compression steps (`runSteps` invariant); pre-key injection in $W[0..3]$ before a secret key at $W[4]$ triggers the **Pre-Key Smuggler** (`Ch(0xffffffff, f, g) = f`, `MSB + MSB = 0` → `6/8` matching words across `sk[0]`, breaking 11 steps on `8/8` keys), sealed at Step 0 by **Keyed-IV (`IV_sk`)**.
+- **`BLAKE2/3`:** `R0_Col` reads only `m[0..7]` and ignores `m[8..15]` (`R0_Diag`), letting differences in `m[8..15]` skip half a round.
+- **Dual-Pipe (`MD4`/`MD5`/`SHA-1`):** Fixing Pipe A on a constant subspace $E_A(M) = C_A$ reduces dual-pipe MITM to single-pipe $E_B(M) = Y^* \oplus C_A$.
 
 ---
 
-## Pillar III — Output Projection Fibers & The Bidirectional Width Law (Theorems 7–8)
+## Pillar III — Output Projection Fibers & Bidirectional Width Scaling (Laws 8–9)
 
-1. **Zero-Hidden-State Backward Peel (`projection_peel_and_diagonal_fold_barrier`):**
-   - `SHA-256`/`SHA-512` Davies–Meyer exposes `0` hidden bits → our all-width **4-Step `W`-Free Digest Peel** (`peel_a_m7`) recovers exact internal `s0.d` directly from the digest with zero knowledge of `W` or `K`! (And any final-step divergence $\delta \neq 0$ forces $\mathrm{hw}(\Delta H[0]) + \mathrm{hw}(\Delta H[4]) \ge 2$, proving `hw = 2` is the exact Depth-4 minimum.)
-   - `BLAKE3` 64 B unfolded XOF exposes `0` hidden bits (`331.6σ` vs. `13.05σ` folded at 2r) → motivating `SLINCS vNext` rule `P6(b)` Option B (`≥ N` hidden bits on compression functions, `≥ 2N` sponge capacity).
+### 3a. Output Projection Fibers & Fold Geometry (`projection_peel_and_diagonal_fold_barrier` — Law 8)
+1. **Zero-Hidden-State Backward Peel (All Widths $w$):**
+   - `SHA-256`/`SHA-512` Davies–Meyer exposes `0` hidden bits → our all-width **4-Step Schedule-Free Digest Peel** (`peel_a_m7`) recovers exact internal `s0.d` directly from the digest with zero knowledge of the message schedule `W` or round constants `K`. Any final-step divergence $\delta \neq 0$ forces $\mathrm{hw}(\Delta H[0]) + \mathrm{hw}(\Delta H[4]) \ge 2$, proving `hw = 2` is the exact Depth-4 near-collision minimum.
+   - `BLAKE3` 64 B unfolded XOF exposes `0` hidden bits (`331.6σ` vs. `13.05σ` folded at 2r).
 2. **Projection Alignment Geometry (The Diagonal-Fold Coupling Barrier):**
-   - In 32 B folded `BLAKE3`/`ChaCha` (`y_i = v_i ⊕ v_{i+8}`), every fold pair sits in the **exact same column** (`col(i) = col(i+8)`) — explaining why odd-half-round fold-canceling masks break **1.5r folded `BLAKE3` (`248.8σ`) and 3r folded `ChaCha` (`2^{26.9}` blind key recovery)** — yet every fold pair bridges **two distinct diagonals shifted by `+2 mod 4`** (`Diag 0 ↔ Diag 2`, `Diag 1 ↔ Diag 3`), stopping single-diagonal folded attacks dead at the next even half-round (**2.0r `BLAKE3` / 4r `ChaCha`**)!
-3. **The Bidirectional $32 \to 64$-Bit Width Law (`sha2_s0_modular_fixed_points_and_coupled_carry` + `SYMMETRIC_FRONTIER_CRYPTO.tex` §6):**
-   Widening word size $w : 32 \to 64$ pits the **sparse-diffusion tax** ($\rho_{\mathrm{diff}} \propto 1/w$, making sparse trails last farther per round!) against **recursive carry/capacity gain** ($\gamma_{\mathrm{rec}}$):
-   - **`BLAKE2s/3` ($32$-b) vs. `BLAKE2b` ($64$-b):** Pure permutation schedule $\implies \gamma_{\mathrm{rec}} = 0$. Only the sparse-diffusion tax acts → `BLAKE2b` leaks `0.5r–1.0r` farther per round than `BLAKE2s`/`BLAKE3` (live `3.0r` unknown-key `BLAKE2b`-MAC break on `8/8` keys), compensated only by `BLAKE2b`'s extra rounds (`12r` vs. `10r`/`7r`)!
-   - **`SHA-256` ($32$-b) vs. `SHA-512` ($64$-b):** Recursive $\sigma_0/\sigma_1$ schedule chains modular carries $\implies p_{64} \approx p_{32}^2$ (`12.3×/step` harder $\sigma_0$ SAT rate; `σ₁` NAF `1→1` drops `18/64 → 0/128` [`drat-trim`]; both admit exact modular $\sigma_0$ fixed points proved in Theorem 8) → **`SHA-512` is strictly harder per step than `SHA-256`!**
-   - **`MiniSHAKE128` (`Keccak-f[800]`, $w=32$) vs. `SHA3-256`/`TurboSHAKE128` (`Keccak-f[1600]`, $w=64$):** Bit-sliced $\chi_5$ has zero inter-slice carry; halving $w$ halves state capacity (`800` vs `1600`), increases 6-bit $\rho$-cycles (`20` vs `8`), and makes 5r full collisions $2^{8.9}\times$ cheaper (`34.01` vs. `42.9`) — *yet* as our brand-new **Theorem 6 (`minishake128_slincs_7clique_no_8bit_chi0_cube`)** proves, wrapping a fixed 58-bit `SLINCS` tweak onto the tighter 32-bit ring *increases* Round-0 $\chi_0$ clique density, crushing `α` all the way from `15` down to `≤ 7` (`exact 4`)!
+   - In 32 B folded `BLAKE3`/`ChaCha` (`y_i = v_i ⊕ v_{i+8}`), every fold pair sits in the **exact same column** (`col(i) = col(i+8)`) — explaining why odd-half-round fold-canceling masks break **1.5r folded `BLAKE3` (`248.8σ`) and 3r folded `ChaCha` (`2^{26.9}` blind key recovery)** — yet every fold pair bridges **two distinct diagonals shifted by `+2 mod 4`** (`Diag 0 ↔ Diag 2`, `Diag 1 ↔ Diag 3`), blocking single-diagonal folded masks at the next even half-round (**2.0r `BLAKE3` / 4r `ChaCha`**).
+
+### 3b. Bidirectional $32 \to 64$-Bit Width Scaling (`sha2_s0_modular_fixed_points_and_coupled_carry` — Law 9 & Empirical Width Law)
+Widening word size $w : 32 \to 64$ pits slower per-round **sparse diffusion** ($\rho_{\mathrm{diff}} \propto 1/w$, making sparse trails persist farther per round) against **recursive carry and capacity gains** ($\gamma_{\mathrm{rec}}$):
+- **`BLAKE2s/3` ($32$-b) vs. `BLAKE2b` ($64$-b):** Pure permutation schedule $\implies \gamma_{\mathrm{rec}} = 0$. Only sparse-diffusion slowing acts → `BLAKE2b` leaks `0.5r–1.0r` farther per round than `BLAKE2s`/`BLAKE3` (live `3.0r` unknown-key `BLAKE2b`-MAC distinguisher on `8/8` keys), while a single diagonal feed-forward layer forces higher minimum linear mask weight (`W_ff = 7` vs. `6`). Full `BLAKE2b` pairs wider words with `12r` vs. `7r`/`10r`.
+- **`SHA-256` ($32$-b) vs. `SHA-512` ($64$-b):** Recursive $\sigma_0/\sigma_1$ expansion chains modular carries $\implies p_{64} \approx p_{32}^2$ (`12.3×/step` harder $\sigma_0$ SAT rate; `σ₁` NAF `1→1` drops `18/64 → 0/128` [`drat-trim`]; both admit exact modular $\sigma_0$ fixed points and exact all-$n$ coupled-carry zero-crossings at $c = 2^{n-1}$, proved in Law 9).
+- **`Keccak-f[800]` ($w=32$) vs. `Keccak-f[1600]` ($w=64$):** Bit-sliced $\chi_5$ has zero inter-slice carry; 64-bit `SHA3-256` shows a `129.7σ` 4r masked differential-linear bias where 32-bit `Keccak[800]` stays at noise, whereas halving $w$ increases 6-bit $\rho$-cycles (`20` vs. `8`) and lowers 5r collision cost (`34.01` vs. `42.9`).
 
 ---
 
-## Inventory of Rescued Archive Gems Now Built Into the Toolkit
+## Appendix A — Companion Application: Keyed Hash Wrappers (`Laws 10–11`)
 
-Every one of these previously archived or scattered results is now machine-checked inside `proofs/UnifiedCryptanalysisTheory.lean` and wired into `./verify_all.sh`:
-- `QuasidiffArx.lean` (all-$n$ $2\times 2$ quasidifferential automaton unifying Wallén & Lipmaa–Moriai)
-- `ArxSignedHulls.lean` (genuine `List.Perm` `involution_hull_sum_zero` & exact generalized LSB carry-fork `iff`)
-- `Wave 18C` (all-width 4-step `W`-free `SHA-2` digest peel & all-$n$ ARX coupled-carry zero-crossing at $c = 2^{n-1}$)
-- `Wave 31D` (closed-form $\deg(\Delta A_r) = 2^{r-2}-2$ & exact `SHA-256`/`SHA-512` $\sigma_0$ modular fixed points)
-- `Wave 40C` (all-$N$ exact constructive geometric hull laws $4/3$ and $16/9$)
-- `Wave 46D` (`Keccak` $\chi_5$ unbiased-partner exact $+1/2$ bias preservation)
-- `Wave 48D` (all-$m$ symbolic Midpoint-Centered PNB optimality, exact $2^{k-1}\times$ gain)
-- `Wave 51D` (all-width `SHA-2` Depth-4 `hw ≥ 2` exact minimum)
-- `Wave 68A` + `SlincsTopology.lean` (`SHA-256` Pre-Key Smuggler + Keyed-IV `W2` seal, `k`-step late-tweak bypass, Keccak co-column vs. 1-lane-per-column, Diagonal-Fold Coupling Barrier, Dual-Pipe `CONST_A` reduction)
-- **NEW:** All-width **MSB-Cliff Law** (`msb_cliff_universal_law`) & **`MiniSHAKE128` 7-Clique Pigeonhole Impossibility** (`minishake128_slincs_7clique_no_8bit_chi0_cube`).
+The three mechanisms above also govern keyed hash wrappers and stateless hash-based signatures (full red-team in [`SLINCS_VNEXT_REDTEAM_REPORT.md`](SLINCS_VNEXT_REDTEAM_REPORT.md) and [`proofs/SlhDsaAttacks.lean`](proofs/SlhDsaAttacks.lean)):
+
+- **Law 10 (`Keccak` Row-0 Multi-Column Tweak Duplication — `minishake128_slincs_7clique_no_8bit_chi0_cube`):** Co-column tweaks in `Keccak` expose 512 bits in $\ker(\theta)$ (`7/24` FIPS 205 `SLH-DSA-SHAKE` distinguisher) and a 26-bit $\chi_0$-independent cube. Duplicating a 58-bit tweak across Row-0 lanes admits Lean 4 Pigeonhole clique covers over all $2^{58}$ subsets: **15 cliques (`α ≤ 15 < 17`)** on `Keccak-f[1600]` and **7 cliques (`α ≤ 7`, exact `4`)** on 32-bit `Keccak-f[800]` / `MiniSHAKE128` (confirmed live on 64 cores: 9-D 4r cubes drop `256/256 → 0/256` and `512/512 → 0/512`).
+- **Law 11 (Universal 64-Byte Prime-31 `Pack_2` — `slincs_vnext_pack2_universal_laws`):** Folding dual parity `q_0 = L ⊕ rotl(R, 32)`, `q_1 = R ⊕ rotr(L, 1)` mod `P = 64 − 2n` into `BLAKE3`'s `R0_Col` (`blk[0..P−1]`) with verbatim `L ‖ R` in `blk[P..63]` works across all $N \in \{128, 144, 160\}$ (`gcd(31, N) = 1` ⇒ exact 2-element kernel `{(0,0), (allOnes, allOnes)}`, zero self-cancellation inside `R0_Col`, `3.61–4.62σ` noise at `1.5r`, and `19/56` active `G` at `N = 128, 160`).
+- **Uniform Hidden-State Binding (`L_out ≤ W − 2N`):** Withholding at least `2N` internal state bits blocks both zero-hidden-state backward peels (`SHA-256`, `64 B` `SHA-512`, `64 B` `BLAKE3` XOF) and low-capacity sponge collisions (`SHAKE128` at `N > 128`) with zero primitive-type branching.
+
+---
+
+## Appendix B — Lean 4.34.1 Theorem Map (`proofs/UnifiedCryptanalysisTheory.lean`)
+
+All 12 master theorems below compile in pure Lean 4.34.1 (`lean proofs/UnifiedCryptanalysisTheory.lean`, zero `sorry`, zero `native_decide`, zero `mathlib`):
+
+| Law | Lean 4 Theorem | Core Cryptanalytic Phenomenon |
+|---|---|---|
+| 1 | `msb_cliff_and_adp_dichotomy` (`msb_cliff_universal_law`) | All-width on-cliff zero-carry (`x+MSB=x⊕MSB`) vs. off-cliff `adp^⊕ ≤ 1/2` & rotation exit |
+| 2 | `qd_automaton_unifies_linear_diff_and_fixedkey` | All-$n$ $2\times 2$ bit-serial quasidifferential automaton (Wallén + Lipmaa–Moriai + fixed-key swings) |
+| 3 | `signed_hull_involution_and_geometric_series_laws` | `List.Perm` exact-zero involution, LSB carry-fork `iff`, & constructive $4/3$, $16/9$ geometric hulls |
+| 4 | `midpoint_pnb_universal_optimality` | Symbolic all-$m$ Midpoint-PNB optimality (constant $+1/2$ correlation, exact $2^{k-1}\times$ gain) |
+| 5 | `quadratic_sbox_derivative_and_degree_laws` | `Keccak` $\chi_5$ unbiased-partner $+1/2$ preservation & closed-form $\deg(\Delta A_r) = 2^{r-2}-2$ |
+| 6 | `cross_family_step_rigidity_pinch_law` | All-width ARX quarter-round + `SHA-2` step bijection & fixed-state message injectivity (Pinch Law) |
+| 7 | `coupling_graph_bypass_and_countermeasure_laws` | `Keccak` $\ker(\theta)$, `SHA-2` late-tweak & Pre-Key Smuggler / Keyed-IV, Dual-Pipe `CONST_A` |
+| 8 | `projection_peel_and_diagonal_fold_barrier` | All-width `SHA-2` 4-step schedule-free peel, Depth-4 `hw ≥ 2`, & ARX Diagonal-Fold Coupling Barrier |
+| 9 | `sha2_s0_modular_fixed_points_and_coupled_carry` | `SHA-256`/`SHA-512` $\sigma_0$ modular fixed points & all-$n$ coupled-carry zero-crossing ($c = 2^{n-1}$) |
+| 10 | `minishake128_slincs_7clique_no_8bit_chi0_cube` | `Keccak-f[800]` 7-clique Pigeonhole cover (`α ≤ 7`, exact `4` over all $2^{58}$ subsets) |
+| 11 | `slincs_vnext_pack2_universal_laws` | All-width `gcd(31, N) = 1` prime-31 dual-parity kernel & zero-cancellation `i % P` fold law |

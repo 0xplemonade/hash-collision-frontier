@@ -58,7 +58,7 @@ Executed on 64-core `x86-workhorse` (`N = 2^{21}` random pairs per test unless n
 
 ## 4. Suites A2 & C: `drat-trim` Certified Rung-2 Bounds (`20` New Receipts; `222` Total)
 
-All bounds below are **Rung 2** (sound over-approximations certified `UNSAT` by `kissat` + `drat-trim` `s VERIFIED`). Escape-Hatch Ledger: Rung-2 word/3-state bounds exclude sparse single-characteristic trails; multi-trail hulls, bicliques, and algebraic degree drops are evaluated separately via Rungs 1 & 4.
+All bounds below are **Rung 2** on the canonical 4-Rung Ladder (`POSTMORTEM_BLAKE3_R3.md`: sound over-approximations certified `UNSAT` by `kissat` + `drat-trim` `s VERIFIED`). Escape-Hatch Ledger: Rung-2 word/3-state bounds exclude sparse single-characteristic trails; multi-trail hulls, bicliques, and algebraic degree drops are evaluated separately via exact concrete-pair SAT (Rung 3) and calibrated empirical sweeps.
 
 ### A. Algebra-Agnostic Exact Minimum Active `G` Across Full `7r` (`56 G`, Truncated `N`-Bit Collision)
 

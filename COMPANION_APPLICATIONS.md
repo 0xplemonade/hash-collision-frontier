@@ -1,0 +1,9 @@
+# Companion Applications & Further Reading
+
+The core of `hash-collision-frontier` is reduced-round collision cryptanalysis of `BLAKE3`/`BLAKE2`, `SHA-256`/`SHA-512`, and `SHA-3`/`Keccak` (see [`README.md`](README.md) and [`UNIFIED_THEORY.md`](UNIFIED_THEORY.md)). The documents below build on those core proofs for mode selection, structural-cover tracking, and keyed hash-wrapper design:
+
+| Topic | Markdown Report | Lean 4 Module(s) | Companion PDF |
+|---|---|---|---|
+| **Comparative Mode, Speed, & Hardware Energy (`BLAKE3` vs. `SHA-256` vs. `SHA-3`)** — Merkle–Damgård length extension, `HMAC` fix, `BLAKE3` flags/counters, Merkle/Bao depth, dual-hash combiners, 7-machine throughput & RAPL `J/GB` | [`BIG_THREE_SAFETY_REPORT.md`](BIG_THREE_SAFETY_REPORT.md) | [`proofs/BigThreeSafety.lean`](proofs/BigThreeSafety.lean) | [`THE_BIG_THREE_SAFETY_AND_SPEED.pdf`](https://devonjonte.github.io/blincs-paper/THE_BIG_THREE_SAFETY_AND_SPEED.pdf) |
+| **Baseline Structural-Cover Board (`D1`–`D6`)** — two-layer structural covers for `SHA-256` (`D1→D2`), `BLAKE3` (`D3→D6`), and `SHA3-256` (`D4→D5`) checked by `./verify_all.sh --board` | [`FRONTIER.md`](FRONTIER.md) · [`DEFENSE.md`](DEFENSE.md) | [`proofs/Frontier.lean`](proofs/Frontier.lean), [`Encoding.lean`](proofs/Encoding.lean), [`Permutation.lean`](proofs/Permutation.lean) | — |
+| **Keyed Hash-Wrapper & Stateless Signature Audits (`SLH-DSA` vs. `SLINCS`)** — `Keccak` `ker(θ)` / Row-0 tweak duplication (`15`-clique & `7`-clique Pigeonhole bounds), `SHA-2` Keyed-IV, and universal 64 B prime-31 `Pack_2` (`tools/slincs_vnext_ref_audit.py`) | [`SLINCS_VNEXT_REDTEAM_REPORT.md`](SLINCS_VNEXT_REDTEAM_REPORT.md) | [`proofs/SlhDsaAttacks.lean`](proofs/SlhDsaAttacks.lean), [`proofs/UnifiedCryptanalysisTheory.lean`](proofs/UnifiedCryptanalysisTheory.lean) | [`WHEN_WEAKER_BREAKS_FIRST.pdf`](https://devonjonte.github.io/blincs-paper/WHEN_WEAKER_BREAKS_FIRST.pdf) |

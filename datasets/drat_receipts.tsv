@@ -245,12 +245,12 @@ SLINCS-vNext	slincs_mix64_2child_n160_r7_activeG_le_19_Rung2	UNSAT	s VERIFIED	0.
 SLINCS-vNext	slincs_mix64_3child_n144_r7_activeG_le_14_Rung2	UNSAT	s VERIFIED	0.09	python3 tools/mix64_blake3_auditor.py --audit-sat --drat-dir /tmp/drat
 SLINCS-vNext	slincs_mix64_3child_n160_r7_activeG_le_14_Rung2	UNSAT	s VERIFIED	0.13	python3 tools/mix64_blake3_auditor.py --audit-sat --drat-dir /tmp/drat
 SLINCS-vNext	slincs_mix64_4child_n128_r7_activeG_le_14_Rung2	UNSAT	s VERIFIED	0.14	python3 tools/mix64_blake3_auditor.py --audit-sat --drat-dir /tmp/drat
-SLINCS-vNext	slincs_mix64pp_1child_n128_r7_activeG_le_40_Rung2	UNSAT	s VERIFIED	0.10	python3 tools/mix64_blake3_auditor.py --audit-sat --variant mix64pp --drat-dir /tmp/drat
-SLINCS-vNext	slincs_mix64pp_1child_n144_r7_activeG_le_40_Rung2	UNSAT	s VERIFIED	0.21	python3 tools/mix64_blake3_auditor.py --audit-sat --variant mix64pp --drat-dir /tmp/drat
-SLINCS-vNext	slincs_mix64pp_1child_n160_r7_activeG_le_39_Rung2	UNSAT	s VERIFIED	0.29	python3 tools/mix64_blake3_auditor.py --audit-sat --variant mix64pp --drat-dir /tmp/drat
-SLINCS-vNext	slincs_mix64pp_2child_n128_r7_activeG_le_33_Rung2	UNSAT	s VERIFIED	10.17	python3 tools/mix64_blake3_auditor.py --audit-sat --variant mix64pp --drat-dir /tmp/drat
-SLINCS-vNext	slincs_mix64pp_2child_n144_r7_activeG_le_28_Rung2	UNSAT	s VERIFIED	2.40	python3 tools/mix64_blake3_auditor.py --audit-sat --variant mix64pp --drat-dir /tmp/drat
-SLINCS-vNext	slincs_mix64pp_2child_n160_r7_activeG_le_19_Rung2	UNSAT	s VERIFIED	0.25	python3 tools/mix64_blake3_auditor.py --audit-sat --variant mix64pp --drat-dir /tmp/drat
-SLINCS-vNext	slincs_mix64pp_3child_n144_r7_activeG_le_14_Rung2	UNSAT	s VERIFIED	0.09	python3 tools/mix64_blake3_auditor.py --audit-sat --variant mix64pp --drat-dir /tmp/drat
-SLINCS-vNext	slincs_mix64pp_3child_n160_r7_activeG_le_14_Rung2	UNSAT	s VERIFIED	0.16	python3 tools/mix64_blake3_auditor.py --audit-sat --variant mix64pp --drat-dir /tmp/drat
-SLINCS-vNext	slincs_mix64pp_4child_n128_r7_activeG_le_14_Rung2	UNSAT	s VERIFIED	0.23	python3 tools/mix64_blake3_auditor.py --audit-sat --variant mix64pp --drat-dir /tmp/drat
+SLINCS-vNext	slincs_mix64star_1child_n128_r7_activeG_le_42_Rung2	UNSAT	s VERIFIED	0.13	python3 tools/mix64_blake3_auditor.py --audit-sat --variant mix64star --drat-dir /tmp/drat
+SLINCS-vNext	slincs_mix64star_1child_n144_r7_activeG_le_42_Rung2	UNSAT	s VERIFIED	0.29	python3 tools/mix64_blake3_auditor.py --audit-sat --variant mix64star --drat-dir /tmp/drat
+SLINCS-vNext	slincs_mix64star_1child_n160_r7_activeG_le_42_Rung2	UNSAT	s VERIFIED	0.54	python3 tools/mix64_blake3_auditor.py --audit-sat --variant mix64star --drat-dir /tmp/drat
+SLINCS-vNext	slincs_mix64star_2child_n128_r7_activeG_le_32_Rung2	UNSAT	s VERIFIED	9.43	python3 tools/mix64_blake3_auditor.py --audit-sat --variant mix64star --drat-dir /tmp/drat
+SLINCS-vNext	slincs_mix64star_2child_n144_r7_activeG_le_27_Rung2	UNSAT	s VERIFIED	2.80	python3 tools/mix64_blake3_auditor.py --audit-sat --variant mix64star --drat-dir /tmp/drat
+SLINCS-vNext	slincs_mix64star_2child_n160_r7_activeG_le_19_Rung2	UNSAT	s VERIFIED	0.40	python3 tools/mix64_blake3_auditor.py --audit-sat --variant mix64star --drat-dir /tmp/drat
+SLINCS-vNext	slincs_mix64star_3child_n144_r7_activeG_le_14_Rung2	UNSAT	s VERIFIED	0.16	python3 tools/mix64_blake3_auditor.py --audit-sat --variant mix64star --drat-dir /tmp/drat
+SLINCS-vNext	slincs_mix64star_3child_n160_r7_activeG_le_14_Rung2	UNSAT	s VERIFIED	0.17	python3 tools/mix64_blake3_auditor.py --audit-sat --variant mix64star --drat-dir /tmp/drat
+SLINCS-vNext	slincs_mix64star_4child_n128_r7_activeG_le_14_Rung2	UNSAT	s VERIFIED	0.23	python3 tools/mix64_blake3_auditor.py --audit-sat --variant mix64star --drat-dir /tmp/drat

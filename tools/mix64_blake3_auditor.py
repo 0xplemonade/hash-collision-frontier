@@ -85,8 +85,8 @@ def mix64_inverse(blk: bytes) -> bytes:
     )
 
 
-def mix64pp_forward(blk: bytes) -> bytes:
-    """Forward byte-aligned reversed-Feistel Mix64++ (14 XORs, all 4/4 R0_Col cols hit by every byte)."""
+def mix64pp_broken_forward(blk: bytes) -> bytes:
+    """Negative control (broken variant Mix64++): has 64-bit exact fixed point (0,0,0,v||v) due to (1+y^8)."""
     assert len(blk) == 64
     c0 = int.from_bytes(blk[0:16], "little")
     c1 = int.from_bytes(blk[16:32], "little")
@@ -104,15 +104,50 @@ def mix64pp_forward(blk: bytes) -> bytes:
     )
 
 
-def mix64pp_inverse(blk: bytes) -> bytes:
-    """Exact 4-line Feistel inverse of Mix64++ on a 64-byte block."""
+def mix64star_forward(blk: bytes) -> bytes:
+    """Forward byte-aligned reversed-Feistel Mix64* (16 XORs, unit-det GL(2) Step 2, 0 fixed points)."""
+    assert len(blk) == 64
+    c0 = int.from_bytes(blk[0:16], "little")
+    c1 = int.from_bytes(blk[16:32], "little")
+    c2 = int.from_bytes(blk[32:48], "little")
+    c3 = int.from_bytes(blk[48:64], "little")
+    a2 = c2 ^ c0 ^ rotl128(c1, 32) ^ rotl128(c1, 8)
+    a3 = c3 ^ rotl128(c0, 64) ^ c1
+    a0 = (
+        c0
+        ^ rotl128(a2, 48) ^ rotl128(a2, 104) ^ rotl128(a2, 120)
+        ^ rotl128(a3, 56) ^ rotl128(a3, 88) ^ rotl128(a3, 120)
+    )
+    a1 = (
+        c1
+        ^ rotl128(a2, 32) ^ rotl128(a2, 96)
+        ^ rotl128(a3, 8) ^ rotl128(a3, 40) ^ rotl128(a3, 80)
+    )
+    return (
+        a0.to_bytes(16, "little")
+        + a1.to_bytes(16, "little")
+        + a2.to_bytes(16, "little")
+        + a3.to_bytes(16, "little")
+    )
+
+
+def mix64star_inverse(blk: bytes) -> bytes:
+    """Exact 4-line Feistel inverse of Mix64* on a 64-byte block."""
     assert len(blk) == 64
     a0 = int.from_bytes(blk[0:16], "little")
     a1 = int.from_bytes(blk[16:32], "little")
     a2 = int.from_bytes(blk[32:48], "little")
     a3 = int.from_bytes(blk[48:64], "little")
-    c0 = a0 ^ rotl128(a2, 32) ^ rotl128(a2, 96) ^ rotl128(a3, 8) ^ rotl128(a3, 72)
-    c1 = a1 ^ rotl128(a2, 8) ^ rotl128(a2, 40) ^ rotl128(a2, 72) ^ rotl128(a3, 32) ^ rotl128(a3, 96)
+    c0 = (
+        a0
+        ^ rotl128(a2, 48) ^ rotl128(a2, 104) ^ rotl128(a2, 120)
+        ^ rotl128(a3, 56) ^ rotl128(a3, 88) ^ rotl128(a3, 120)
+    )
+    c1 = (
+        a1
+        ^ rotl128(a2, 32) ^ rotl128(a2, 96)
+        ^ rotl128(a3, 8) ^ rotl128(a3, 40) ^ rotl128(a3, 80)
+    )
     c2 = a2 ^ c0 ^ rotl128(c1, 32) ^ rotl128(c1, 8)
     c3 = a3 ^ rotl128(c0, 64) ^ c1
     return (
@@ -138,9 +173,23 @@ def mix64_byte_eqs(variant: str = "mix64") -> list[set[int]]:
 
     a2 = [xor_sets(c[2][i], c[0][i], rot(c[1], 4)[i], rot(c[1], 1)[i]) for i in range(16)]
     a3 = [xor_sets(c[3][i], rot(c[0], 8)[i], c[1][i]) for i in range(16)]
-    if variant == "mix64pp":
-        a0 = [xor_sets(c[0][i], rot(a2, 4)[i], rot(a2, 12)[i], rot(a3, 1)[i], rot(a3, 9)[i]) for i in range(16)]
-        a1 = [xor_sets(c[1][i], rot(a2, 1)[i], rot(a2, 5)[i], rot(a2, 9)[i], rot(a3, 4)[i], rot(a3, 12)[i]) for i in range(16)]
+    if variant == "mix64star":
+        a0 = [
+            xor_sets(
+                c[0][i],
+                rot(a2, 6)[i], rot(a2, 13)[i], rot(a2, 15)[i],
+                rot(a3, 7)[i], rot(a3, 11)[i], rot(a3, 15)[i],
+            )
+            for i in range(16)
+        ]
+        a1 = [
+            xor_sets(
+                c[1][i],
+                rot(a2, 4)[i], rot(a2, 12)[i],
+                rot(a3, 1)[i], rot(a3, 5)[i], rot(a3, 10)[i],
+            )
+            for i in range(16)
+        ]
     else:
         a0 = [xor_sets(c[0][i], rot(a2, 4)[i], rot(a3, 1)[i]) for i in range(16)]
         a1 = [xor_sets(c[1][i], rot(a2, 1)[i], rot(a2, 5)[i], rot(a3, 4)[i]) for i in range(16)]
@@ -173,12 +222,12 @@ SHAPES = [
 ]
 
 
-SHAPES_MIX64PP = [
-    ("1child_n128", 16, 4, 0,   41),
-    ("1child_n144", 18, 5, 0,   41),
-    ("1child_n160", 20, 5, 0,   40),
-    ("2child_n128", 32, 4, 0,   34),
-    ("2child_n144", 36, 5, 32,  29),
+SHAPES_MIX64STAR = [
+    ("1child_n128", 16, 4, 0,   43),
+    ("1child_n144", 18, 5, 0,   43),
+    ("1child_n160", 20, 5, 0,   43),
+    ("2child_n128", 32, 4, 0,   33),
+    ("2child_n144", 36, 5, 32,  28),
     ("2child_n160", 40, 5, 64,  20),
     ("3child_n144", 54, 5, 176, 15),
     ("3child_n160", 60, 5, 224, 15),
@@ -188,7 +237,7 @@ SHAPES_MIX64PP = [
 
 def audit_ranks(verbose: bool = True, variant: str = "mix64") -> None:
     eqs = mix64_byte_eqs(variant)
-    shapes = SHAPES_MIX64PP if variant == "mix64pp" else SHAPES
+    shapes = SHAPES_MIX64STAR if variant == "mix64star" else SHAPES
     for name, ab, _nw, exp_ker, _exp_g in shapes:
         def mask(s: set[int]) -> int:
             return sum(1 << i for i in s if i < ab)
@@ -203,10 +252,14 @@ def audit_ranks(verbose: bool = True, variant: str = "mix64") -> None:
         if ab == 16:
             assert r_a0 == 128 and r_a1 == 128
         if verbose:
-            print(f"  [{variant:7s}] {name:12s} ({ab:2d} B): R0_Col={r_col:3d}b (ker={ker_col:3d}b) | R0_Diag={r_diag:3d}b | a0={r_a0:3d}b, a1={r_a1:3d}b")
-    if variant == "mix64pp":
+            print(f"  [{variant:9s}] {name:12s} ({ab:2d} B): R0_Col={r_col:3d}b (ker={ker_col:3d}b) | R0_Diag={r_diag:3d}b | a0={r_a0:3d}b, a1={r_a1:3d}b")
+    if variant == "mix64star":
         min_cols = min(len({j // 8 for j in range(32) if pos in eqs[j]}) for pos in range(64))
         assert min_cols == 4, f"Expected 4/4 cols on all 64 bytes, got {min_cols}"
+        # Zero fixed points on hi2child (0, 0, c2, c3) -> R0_Col = 256/256!
+        hi_mask = ((1 << 32) - 1) << 32
+        r_hi_col = gf2_rank([sum(1 << i for i in eqs[j]) & hi_mask for j in range(32)]) * 8
+        assert r_hi_col == 256, f"Expected hi2child->R0_Col rank 256, got {r_hi_col}"
 
 
 def _add_xor(cnf: sc.CNF, lits: list[int], out: int) -> None:
@@ -257,7 +310,7 @@ def build_mix64_7r_cnf(ab: int, nw_out: int, max_active_g: int, variant: str = "
 def audit_sat(drat_dir: str | None = None, variant: str = "mix64") -> None:
     if drat_dir:
         os.makedirs(drat_dir, exist_ok=True)
-    shapes = SHAPES_MIX64PP if variant == "mix64pp" else SHAPES
+    shapes = SHAPES_MIX64STAR if variant == "mix64star" else SHAPES
     cmd_sfx = f" --variant {variant}" if variant != "mix64" else ""
     for name, ab, nw, _ker, exp_g in shapes:
         t0 = time.time()
@@ -276,12 +329,16 @@ def audit_sat(drat_dir: str | None = None, variant: str = "mix64") -> None:
 
 def self_test() -> None:
     rng = random.Random(20261221)
-    # 1. Bijection & linearity check (10,000 random 64-byte blocks) for BOTH Mix64 & Mix64++
+    # 1. Bijection & linearity check (10,000 random 64-byte blocks) for BOTH Mix64' & Mix64*
     for _ in range(10000):
         x = rng.randbytes(64)
         assert mix64_inverse(mix64_forward(x)) == x
-        assert mix64pp_inverse(mix64pp_forward(x)) == x
-    for var, fwd in (("mix64", mix64_forward), ("mix64pp", mix64pp_forward)):
+        assert mix64star_inverse(mix64star_forward(x)) == x
+    # 2. Negative control: confirm Mix64++'s (0, 0, 0, v||v) exact 64-bit fixed point (Jason Hadler break)
+    fp = b"\x00" * 48 + b"\xde\xad\xbe\xef\xca\xfe\xba\xbe" * 2
+    assert mix64pp_broken_forward(fp) == fp
+    assert mix64star_forward(fp)[:32] != b"\x00" * 32
+    for var, fwd in (("mix64", mix64_forward), ("mix64star", mix64star_forward)):
         eqs = mix64_byte_eqs(var)
         for pos in range(64):
             e = bytearray(64)
@@ -291,15 +348,15 @@ def self_test() -> None:
                 exp = 0x5A if pos in eqs[j] else 0x00
                 assert out[j] == exp, f"{var} basis mismatch at in={pos}, out={j}"
         audit_ranks(verbose=False, variant=var)
-    print("tools/mix64_blake3_auditor.py: ALL SELF-TESTS PASSED (Mix64 + Mix64++: 20,000 bijections, 128/128 basis eqs, 18/18 exact GF(2) ranks, 4/4 R0_Col cols on Mix64++)!")
+    print("tools/mix64_blake3_auditor.py: ALL SELF-TESTS PASSED (Mix64' + Mix64*: 20,000 bijections, 128/128 basis eqs, 18/18 exact GF(2) ranks, 4/4 R0_Col cols, hi2child 256/256, Mix64++ fixed-point negative control confirmed)!")
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Mix64 / Mix64++ GF(2) rank & 7-round BLAKE3 SAT auditor")
+    ap = argparse.ArgumentParser(description="Mix64' / Mix64* GF(2) rank & 7-round BLAKE3 SAT auditor")
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("--audit-ranks", action="store_true")
     ap.add_argument("--audit-sat", action="store_true")
-    ap.add_argument("--variant", choices=["mix64", "mix64pp"], default="mix64")
+    ap.add_argument("--variant", choices=["mix64", "mix64star"], default="mix64")
     ap.add_argument("--drat-dir", default=None)
     args = ap.parse_args()
     if args.self_test or not (args.audit_ranks or args.audit_sat):

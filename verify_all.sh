@@ -66,6 +66,7 @@ python3 "$ROOT/tools/blake3_r4_weakness_auditor.py" --self-test
 python3 "$ROOT/tools/blake3_multiblock_chaining_auditor.py" --self-test
 python3 "$ROOT/tools/blake3_signed_naf_auditor.py" --self-test
 python3 "$ROOT/tools/blake3_signed_sat_auditor.py" --self-test
+python3 "$ROOT/tools/mix64_blake3_auditor.py" --self-test
 python3 "$ROOT/tools/slincs_vnext_ref_audit.py" --self-test
 python3 "$ROOT/tools/slh_dsa_keccak_auditor.py" --self-test
 python3 "$ROOT/tools/sha2_naf_schedule_sat.py" --self-test
@@ -102,6 +103,10 @@ if command -v g++ >/dev/null 2>&1; then
   "$TMPCPP" --hw 2 | grep -q 'killed=20000/20000'
   rm -f "$TMPCPP"
   echo "  tools/sha3_a4_kv_sweeper.cpp: CLEAN COMPILE & 1.28M hw=2 PASS!"
+  TMPXOF="$(mktemp /tmp/b3_xof64_pnb_test_XXXXXX)"
+  g++ -O3 -Wall -Wextra -std=c++20 -fopenmp "$ROOT/tools/blake3_xof64_pnb_auditor.cpp" -o "$TMPXOF"
+  "$TMPXOF" --self-test
+  rm -f "$TMPXOF"
 fi
 
 echo "=== 4. Validating JSON datasets ==="

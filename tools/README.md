@@ -78,6 +78,10 @@ For signature/MAC wrappers built on `Keccak-f[1600]`, check BOTH Round-0 degree-
 - **Door 1 (`ker(θ)`):** Count stacked attacker lanes per column (`L4..L16` in FIPS 205 `SLH-DSA-SHAKE-128s` `PRF_msg` yields 8 independent co-column pairs = `512` bits).
 - **Door 2 (`χ_0`-independence):** Build the post-$(\theta+\rho+\pi)$ adjacency conflict graph over legal variable public bits. An independent set of size $\ge 17$ breaks 5 rounds (`2^{17}` cube); a clique cover of size $k < 17$ (e.g., `15` cliques on SLINCS vNext's duplicated 58-bit row-0 tweak) yields a tiny Pigeonhole certificate proving $\alpha \le k < 17$ across all $2^{58}$ subsets in Lean~4.
 
+### F. Byte-Aligned `Mix64` All-Planes SAT Auditing (`mix64_blake3_auditor.py`) & 64-Byte XOF PNB Audit (`blake3_xof64_pnb_auditor.cpp`)
+- **`mix64_blake3_auditor.py`** verifies the 10-XOR, byte-aligned reversed-Feistel `Mix64` bijection (`10,000` round-trips, exact `GF(2)` ranks across all 9 `1/2/3/4`-child × `N ∈ {128,144,160}` shapes) and certifies 100%-sound all-planes 7-round BLAKE3 active-`G` lower bounds (`41/41/37` on 1-child, `33/28/20` on 2-child, `15/15` on 3-child, `15` on 4-child) via Kissat + `drat-trim` (`--audit-sat --drat-dir /tmp/drat`).
+- **`blake3_xof64_pnb_auditor.cpp`** (`g++ -O3 -Wall -Wextra -std=c++20 -fopenmp`) reproduces the hidden-state fiber audit of [issue #16](https://github.com/devonjonte/hash-collision-frontier/issues/16): 32-byte folded noise vs. 64-byte XOF `Δb1` peel at `1.5r` (`--self-test`), live `2.0r` key recovery recovering all `19/19` identifiable SNB bits of an unknown `sk_seed` in ~3.5 s (`--break-2r`), and `2.5r` PNB neutrality & distinguisher bounds (`--audit-2.5r`).
+
 ---
 
 ## 4. Causal-Control & Verification Checklist

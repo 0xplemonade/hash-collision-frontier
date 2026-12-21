@@ -25,8 +25,12 @@ Usage:
 
 import argparse
 import hashlib
+import os
 import struct
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from mix64_blake3_auditor import mix64_forward, mix64_inverse
 
 # ==================== 1. KAT-Verified Pure-Python BLAKE3 ====================
 _B3_IV = [
@@ -220,30 +224,73 @@ def binary_odd_carry_fold(prim: SlincsPrimitive, pk_seed: bytes, dom: int, nodes
     return cur[0]
 
 
+def kary_mix64_fold(prim: SlincsPrimitive, pk_seed: bytes, dom: int, nodes: list, n: int) -> bytes:
+    """P1 Candidate (blincs-paper #150): k = floor(64 / n)-ary folding using ONE 4-line byte-aligned Mix64 bijection."""
+    assert len(nodes) >= 1
+    k = 64 // n  # 4-ary at N=128 (n=16), 3-ary at N=144,160 (n=18,20)
+    assert k >= 2
+    cur = list(nodes)
+    lvl = 0
+    while len(cur) > 1:
+        nxt = []
+        i = 0
+        idx = 0
+        while i + k <= len(cur):
+            tw = (dom << 60) | (lvl << 24) | idx
+            blk = mix64_forward(b"".join(cur[i:i + k]).ljust(64, b"\x00"))
+            nxt.append(prim.keyed_f(pk_seed, tw, blk)[:n])
+            i += k
+            idx += 1
+        rem = len(cur) - i
+        if rem >= 2:
+            tw = (dom << 60) | (lvl << 24) | idx
+            blk = mix64_forward(b"".join(cur[i:]).ljust(64, b"\x00"))
+            nxt.append(prim.keyed_f(pk_seed, tw, blk)[:n])
+        elif rem == 1:
+            nxt.append(cur[i])
+        cur = nxt
+        lvl += 1
+    return cur[0]
+
+
 def verify_d3_option1b_call_counts():
-    """Verify exact Jason #150 d=3 [8,8,14] verification compression counts under Option 1B!
-       - FORS (16 trees, height 11): 16*(1 leaf Pack_1 + 11 path Pack_2) + 15 binary FORS_ROOT = 207
-       - 3 WOTS-MT layers (64 chains, sum=89 avg/fixed steps, 63 binary WOTS_ROOT each):
-         3*(89 Pack_1 + 63 Pack_2) = 456
-       - 3 Hypertree auth paths (h = 8 + 8 + 14 = 30 Pack_2 nodes): 30
-       - H_msg (short 64 B msg: 1 stream + 2 Double): 3
-       Total exact Verify compressions = 207 + 456 + 30 + 3 = 696!"""
-    fors_calls = 16 * (1 + 11) + (16 - 1)   # 207
-    wots_calls = 3 * (89 + (64 - 1))        # 456
-    ht_calls = 8 + 8 + 14                   # 30
-    hmsg_calls = 3                          # 3
-    total = fors_calls + wots_calls + ht_calls + hmsg_calls
-    assert total == 696, f"Expected 696, got {total}"
-    return total
+    """Verify exact d=3 [8,8,14] verification compression counts for Option 1B (binary) vs P1 Mix64 (k=4 at N=128)."""
+    # Option 1B pure binary (0x7: 15, 0xA: 3*63=189; base H_msg=3) -> 696
+    fors_bin = 16 * (1 + 11) + (16 - 1)   # 207
+    wots_bin = 3 * (89 + (64 - 1))        # 456
+    ht_calls = 8 + 8 + 14                 # 30
+    total_bin = fors_bin + wots_bin + ht_calls + 3
+    assert total_bin == 696, f"Expected 696, got {total_bin}"
+
+    # P1 Mix64 (4-ary at N=128: 0x7 = 4+1 = 5, 0xA = 3*(16+4+1) = 63; +3 Double/H_msg over 560 base -> 563)
+    fors_p1 = 16 * (1 + 11) + (4 + 1)     # 197
+    wots_p1 = 3 * (89 + (16 + 4 + 1))     # 330
+    total_p1_base = fors_p1 + wots_p1 + ht_calls + 3  # 560
+    total_p1_double = total_p1_base + 3               # 563
+    assert total_p1_base == 560 and total_p1_double == 563
+    return total_bin, total_p1_double
 
 
 # ==================== 5. Mini-SLINCS vNext End-to-End Sign/Verify + 8 Negative Controls ====================
 class MiniSlincsVNext:
     """Compact executable SLINCS vNext (k=4 FORS trees of height 2, 8-chain WOTS w=4, HT height 3)
-       exercising EVERY vNext Option-1B domain, Double, Process, Pack_1, Pack_2, and binary fold!"""
-    def __init__(self, family: str, n_bytes: int):
+       exercising EVERY vNext domain under either `binary` (Option 1B Pack) or `mix64` (P1 k-ary Mix64)!"""
+    def __init__(self, family: str, n_bytes: int, mode: str = "binary"):
+        assert mode in ("binary", "mix64")
         self.prim = SlincsPrimitive(family)
         self.n = n_bytes
+        self.mode = mode
+
+    def _pack1(self, x: bytes) -> bytes:
+        return mix64_forward(x.ljust(64, b"\x00")) if self.mode == "mix64" else pack1_block(x)
+
+    def _pack2(self, L: bytes, R: bytes) -> bytes:
+        return mix64_forward((L + R).ljust(64, b"\x00")) if self.mode == "mix64" else pack2_block(L, R)
+
+    def _fold(self, pk_seed: bytes, dom: int, nodes: list) -> bytes:
+        if self.mode == "mix64":
+            return kary_mix64_fold(self.prim, pk_seed, dom, nodes, self.n)
+        return binary_odd_carry_fold(self.prim, pk_seed, dom, nodes, self.n)
 
     def _prg(self, sk_seed: bytes, dom: int, idx: int) -> bytes:
         return self.prim.keyed_f(sk_seed, (dom << 60) | idx, b"")[:self.n]
@@ -252,30 +299,34 @@ class MiniSlincsVNext:
         cur = x
         for s in range(start, start + steps):
             tw = (0x9 << 60) | (chain_i << 16) | s
-            cur = self.prim.keyed_f(pk_seed, tw, pack1_block(cur))[:self.n]
+            cur = self.prim.keyed_f(pk_seed, tw, self._pack1(cur))[:self.n]
         return cur
 
     def keygen(self, sk_seed: bytes, pk_seed: bytes):
-        # Build 4-leaf FORS trees (2 trees x 4 leaves) + 8-chain WOTS leaf inside 8-leaf HT!
         leaves = []
         for leaf_idx in range(8):
             tips = []
             for ci in range(8):
                 sk_i = self._prg(sk_seed, 0x8, (leaf_idx << 8) | ci)
                 tips.append(self._wots_chain(pk_seed, sk_i, (leaf_idx << 4) | ci, 0, 3))
-            leaves.append(binary_odd_carry_fold(self.prim, pk_seed, 0xA, tips, self.n))
-        root = binary_odd_carry_fold(self.prim, pk_seed, 0xB, leaves, self.n)
+            leaves.append(self._fold(pk_seed, 0xA, tips))
+        root = binary_odd_carry_fold(self.prim, pk_seed, 0xB, leaves, self.n) if self.mode == "binary" else self._ht_root(pk_seed, leaves)
         return (sk_seed, pk_seed, root), (pk_seed, root)
+
+    def _ht_root(self, pk_seed: bytes, leaves: list) -> bytes:
+        lvl1 = [self.prim.keyed_f(pk_seed, (0xB << 60) | (0 << 24) | i, self._pack2(leaves[2*i], leaves[2*i+1]))[:self.n] for i in range(4)]
+        lvl2 = [self.prim.keyed_f(pk_seed, (0xB << 60) | (1 << 24) | i, self._pack2(lvl1[2*i], lvl1[2*i+1]))[:self.n] for i in range(2)]
+        return self.prim.keyed_f(pk_seed, (0xB << 60) | (2 << 24) | 0, self._pack2(lvl2[0], lvl2[1]))[:self.n]
 
     def _fors_tree_root(self, sk_seed: bytes, pk_seed: bytes, slot: int, tree_i: int):
         lvs = []
         for j in range(4):
             s = self._prg(sk_seed, 0x4, (slot << 12) | (tree_i << 4) | j)
-            lv = self.prim.keyed_f(pk_seed, (0x5 << 60) | (slot << 12) | (tree_i << 4) | j, pack1_block(s))[:self.n]
+            lv = self.prim.keyed_f(pk_seed, (0x5 << 60) | (slot << 12) | (tree_i << 4) | j, self._pack1(s))[:self.n]
             lvs.append((s, lv))
-        p0 = self.prim.keyed_f(pk_seed, (0x6 << 60) | (0 << 24) | 0, pack2_block(lvs[0][1], lvs[1][1]))[:self.n]
-        p1 = self.prim.keyed_f(pk_seed, (0x6 << 60) | (0 << 24) | 1, pack2_block(lvs[2][1], lvs[3][1]))[:self.n]
-        rt = self.prim.keyed_f(pk_seed, (0x6 << 60) | (1 << 24) | 0, pack2_block(p0, p1))[:self.n]
+        p0 = self.prim.keyed_f(pk_seed, (0x6 << 60) | (0 << 24) | 0, self._pack2(lvs[0][1], lvs[1][1]))[:self.n]
+        p1 = self.prim.keyed_f(pk_seed, (0x6 << 60) | (0 << 24) | 1, self._pack2(lvs[2][1], lvs[3][1]))[:self.n]
+        rt = self.prim.keyed_f(pk_seed, (0x6 << 60) | (1 << 24) | 0, self._pack2(p0, p1))[:self.n]
         return lvs, (p0, p1), rt
 
     def sign(self, sk, msg: bytes, opt_rand: bytes):
@@ -296,7 +347,7 @@ class MiniSlincsVNext:
             sib1 = p1 if (idx < 2) else p0
             fors_openings.append((lvs[idx][0], sib0, sib1))
             fors_roots.append(rt)
-        fors_pk = binary_odd_carry_fold(self.prim, pk_seed, 0x7, fors_roots, self.n)
+        fors_pk = self._fold(pk_seed, 0x7, fors_roots)
 
         # Sign fors_pk with WOTS at `slot`
         wots_digits = [(fors_pk[i // 4] >> (2 * (i % 4))) & 0x03 for i in range(8)]
@@ -309,9 +360,9 @@ class MiniSlincsVNext:
         ht_leaves = []
         for li in range(8):
             tips = [self._wots_chain(pk_seed, self._prg(sk_seed, 0x8, (li << 8) | ci), (li << 4) | ci, 0, 3) for ci in range(8)]
-            ht_leaves.append(binary_odd_carry_fold(self.prim, pk_seed, 0xA, tips, self.n))
-        lvl1 = [self.prim.keyed_f(pk_seed, (0xB << 60) | (0 << 24) | i, pack2_block(ht_leaves[2*i], ht_leaves[2*i+1]))[:self.n] for i in range(4)]
-        lvl2 = [self.prim.keyed_f(pk_seed, (0xB << 60) | (1 << 24) | i, pack2_block(lvl1[2*i], lvl1[2*i+1]))[:self.n] for i in range(2)]
+            ht_leaves.append(self._fold(pk_seed, 0xA, tips))
+        lvl1 = [self.prim.keyed_f(pk_seed, (0xB << 60) | (0 << 24) | i, self._pack2(ht_leaves[2*i], ht_leaves[2*i+1]))[:self.n] for i in range(4)]
+        lvl2 = [self.prim.keyed_f(pk_seed, (0xB << 60) | (1 << 24) | i, self._pack2(lvl1[2*i], lvl1[2*i+1]))[:self.n] for i in range(2)]
         auth = [ht_leaves[slot ^ 1], lvl1[(slot >> 1) ^ 1], lvl2[(slot >> 2) ^ 1]]
         return {"salt": salt, "fors": fors_openings, "wots": wots_sig, "auth": auth}
 
@@ -324,20 +375,20 @@ class MiniSlincsVNext:
         for ti in range(4):
             s_val, sib0, sib1 = sig["fors"][ti]
             idx = fors_idx[ti]
-            lv = self.prim.keyed_f(pk_seed, (0x5 << 60) | (slot << 12) | (ti << 4) | idx, pack1_block(s_val))[:self.n]
+            lv = self.prim.keyed_f(pk_seed, (0x5 << 60) | (slot << 12) | (ti << 4) | idx, self._pack1(s_val))[:self.n]
             L0, R0 = (lv, sib0) if (idx & 1) == 0 else (sib0, lv)
-            p = self.prim.keyed_f(pk_seed, (0x6 << 60) | (0 << 24) | (idx >> 1), pack2_block(L0, R0))[:self.n]
+            p = self.prim.keyed_f(pk_seed, (0x6 << 60) | (0 << 24) | (idx >> 1), self._pack2(L0, R0))[:self.n]
             L1, R1 = (p, sib1) if idx < 2 else (sib1, p)
-            rt = self.prim.keyed_f(pk_seed, (0x6 << 60) | (1 << 24) | 0, pack2_block(L1, R1))[:self.n]
+            rt = self.prim.keyed_f(pk_seed, (0x6 << 60) | (1 << 24) | 0, self._pack2(L1, R1))[:self.n]
             fors_roots.append(rt)
-        fors_pk = binary_odd_carry_fold(self.prim, pk_seed, 0x7, fors_roots, self.n)
+        fors_pk = self._fold(pk_seed, 0x7, fors_roots)
         wots_digits = [(fors_pk[i // 4] >> (2 * (i % 4))) & 0x03 for i in range(8)]
         tips = [self._wots_chain(pk_seed, sig["wots"][ci], (slot << 4) | ci, wots_digits[ci], 3 - wots_digits[ci]) for ci in range(8)]
-        cur = binary_odd_carry_fold(self.prim, pk_seed, 0xA, tips, self.n)
+        cur = self._fold(pk_seed, 0xA, tips)
         idx = slot
         for lvl, sib in enumerate(sig["auth"]):
             L, R = (cur, sib) if (idx & 1) == 0 else (sib, cur)
-            cur = self.prim.keyed_f(pk_seed, (0xB << 60) | (lvl << 24) | (idx >> 1), pack2_block(L, R))[:self.n]
+            cur = self.prim.keyed_f(pk_seed, (0xB << 60) | (lvl << 24) | (idx >> 1), self._pack2(L, R))[:self.n]
             idx >>= 1
         return cur == root
 
@@ -350,14 +401,16 @@ def flip_byte(b: bytes, i: int = 0) -> bytes:
 
 def self_test():
     verify_blake3_kat()
-    total_v = verify_d3_option1b_call_counts()
+    total_bin, total_p1 = verify_d3_option1b_call_counts()
 
-    # 1. Exhaustive Pack_1 / Pack_2 left-inverse & length_tag wrap-band tests across ALL N & families!
+    # 1. Exhaustive Pack_1 / Pack_2 / Mix64 left-inverse & length_tag wrap-band tests across ALL N & families!
     for n in (16, 18, 20):
         L = bytes((i * 37 + 11) & 0xFF for i in range(n))
         R = bytes((i * 53 + 29) & 0xFF for i in range(n))
         assert pack1_left_inverse(pack1_block(L), n) == L
         assert pack2_left_inverse(pack2_block(L, R), n) == (L, R)
+        blk = (L + R).ljust(64, b"\x00")
+        assert mix64_inverse(mix64_forward(blk)) == blk
 
     for fam in ("blake3", "sha512_256", "sha3_256"):
         p = SlincsPrimitive(fam)
@@ -365,37 +418,39 @@ def self_test():
         tags = {p.length_tag(b"A" * mlen) for mlen in (0, 1, b - 9, b - 8, b - 1, b, b + 1, 2 * b - 1, 2 * b)}
         assert len(tags) == 9, f"length_tag collision on {fam}"
 
-    # 2. Full Sign/Verify + 8 negative-control forgeries across ALL 9 (family x width) profiles!
+    # 2. Full Sign/Verify + 8 negative-control forgeries across ALL 9 (family x width) x 2 modes (binary + P1 Mix64)!
     kat_summary = []
-    for fam in ("blake3", "sha512_256", "sha3_256"):
-        for n in (16, 18, 20):
-            s = MiniSlincsVNext(fam, n)
-            sk_seed = hashlib.sha256(f"sk-{fam}-{n}".encode()).digest()
-            pk_seed = hashlib.sha256(f"pk-{fam}-{n}".encode()).digest()
-            opt_rand = hashlib.sha256(f"opt-{fam}-{n}".encode()).digest()
-            sk, pk = s.keygen(sk_seed, pk_seed)
-            msg = b"SLINCS vNext Option-1B pre-freeze cross-family test vector!"
-            sig = s.sign(sk, msg, opt_rand)
-            assert s.verify(pk, msg, sig), f"Valid sig rejected for {fam} N={8*n}"
+    for mode in ("binary", "mix64"):
+        for fam in ("blake3", "sha512_256", "sha3_256"):
+            for n in (16, 18, 20):
+                s = MiniSlincsVNext(fam, n, mode=mode)
+                sk_seed = hashlib.sha256(f"sk-{fam}-{n}".encode()).digest()
+                pk_seed = hashlib.sha256(f"pk-{fam}-{n}".encode()).digest()
+                opt_rand = hashlib.sha256(f"opt-{fam}-{n}".encode()).digest()
+                sk, pk = s.keygen(sk_seed, pk_seed)
+                msg = b"SLINCS vNext pre-freeze cross-family test vector!"
+                sig = s.sign(sk, msg, opt_rand)
+                assert s.verify(pk, msg, sig), f"Valid sig rejected for {mode}/{fam} N={8*n}"
 
-            # 8 planted negative controls — EVERY ONE MUST FAIL!
-            assert not s.verify(pk, msg + b"\x00", sig)                                # 1. length splice
-            assert not s.verify(pk, flip_byte(msg, 0), sig)                            # 2. message bit flip
-            assert not s.verify(pk, msg, {**sig, "salt": flip_byte(sig["salt"])})      # 3. salt bit flip
-            f_bad = list(sig["fors"]); f_bad[0] = (flip_byte(f_bad[0][0]), f_bad[0][1], f_bad[0][2])
-            assert not s.verify(pk, msg, {**sig, "fors": f_bad})                       # 4. FORS secret flip
-            f_bad2 = list(sig["fors"]); f_bad2[1] = (f_bad2[1][0], flip_byte(f_bad2[1][1]), f_bad2[1][2])
-            assert not s.verify(pk, msg, {**sig, "fors": f_bad2})                      # 5. FORS auth sibling flip
-            w_bad = list(sig["wots"]); w_bad[3] = flip_byte(w_bad[3])
-            assert not s.verify(pk, msg, {**sig, "wots": w_bad})                       # 6. WOTS chain flip
-            a_bad = list(sig["auth"]); a_bad[2] = flip_byte(a_bad[2])
-            assert not s.verify(pk, msg, {**sig, "auth": a_bad})                       # 7. HT auth path flip
-            assert not s.verify((pk[0], flip_byte(pk[1])), msg, sig)                   # 8. cross-key / root flip
-            kat_summary.append((fam, 8 * n, pk[1].hex()[:16], sig["salt"].hex()[:16]))
+                # 8 planted negative controls — EVERY ONE MUST FAIL!
+                assert not s.verify(pk, msg + b"\x00", sig)                                # 1. length splice
+                assert not s.verify(pk, flip_byte(msg, 0), sig)                            # 2. message bit flip
+                assert not s.verify(pk, msg, {**sig, "salt": flip_byte(sig["salt"])})      # 3. salt bit flip
+                f_bad = list(sig["fors"]); f_bad[0] = (flip_byte(f_bad[0][0]), f_bad[0][1], f_bad[0][2])
+                assert not s.verify(pk, msg, {**sig, "fors": f_bad})                       # 4. FORS secret flip
+                f_bad2 = list(sig["fors"]); f_bad2[1] = (f_bad2[1][0], flip_byte(f_bad2[1][1]), f_bad2[1][2])
+                assert not s.verify(pk, msg, {**sig, "fors": f_bad2})                      # 5. FORS auth sibling flip
+                w_bad = list(sig["wots"]); w_bad[3] = flip_byte(w_bad[3])
+                assert not s.verify(pk, msg, {**sig, "wots": w_bad})                       # 6. WOTS chain flip
+                a_bad = list(sig["auth"]); a_bad[2] = flip_byte(a_bad[2])
+                assert not s.verify(pk, msg, {**sig, "auth": a_bad})                       # 7. HT auth path flip
+                assert not s.verify((pk[0], flip_byte(pk[1])), msg, sig)                   # 8. cross-key / root flip
+                if mode == "mix64":
+                    kat_summary.append((fam, 8 * n, pk[1].hex()[:16], sig["salt"].hex()[:16]))
 
-    print(f"[self-test] slincs_vnext_ref_audit.py OK (BLAKE3 KAT + exact d=3 verify={total_v} + 9/9 profiles x 8/8 negative controls PASS!)")
+    print(f"[self-test] slincs_vnext_ref_audit.py OK (BLAKE3 KAT + exact d=3 verify: binary={total_bin}, P1 Mix64={total_p1} + 18/18 profiles x 8/8 negative controls PASS!)")
     for fam, N, root_h, salt_h in kat_summary:
-        print(f"  KAT {fam:10s} N={N:3d}: root={root_h}.. salt={salt_h}..")
+        print(f"  KAT [Mix64] {fam:10s} N={N:3d}: root={root_h}.. salt={salt_h}..")
 
 
 def main():

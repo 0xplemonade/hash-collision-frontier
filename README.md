@@ -1,6 +1,6 @@
 # `hash-collision-frontier`
 
-Machine-checked proofs (**Lean 4.34.1**, zero external dependencies / zero `mathlib`), **246 independently checked `drat-trim` SAT/UNSAT certificates**, and reproducible **Python / C / C++20 OpenMP** cryptanalysis tools for reduced-round collision attacks and impossibility barriers on **`BLAKE3` / `BLAKE2`**, **`SHA-256` / `SHA-512`**, and **`SHA-3` / `Keccak`** (`SHA3-256`, `SHAKE128`, `TurboSHAKE128`, `MiniSHAKE128`).
+Machine-checked proofs (**Lean 4.34.1**, zero external dependencies / zero `mathlib`), **255 independently checked `drat-trim` SAT/UNSAT certificates**, and reproducible **Python / C / C++20 OpenMP** cryptanalysis tools for reduced-round collision attacks and impossibility barriers on **`BLAKE3` / `BLAKE2`**, **`SHA-256` / `SHA-512`**, and **`SHA-3` / `Keccak`** (`SHA3-256`, `SHAKE128`, `TurboSHAKE128`, `MiniSHAKE128`).
 
 ---
 
@@ -61,7 +61,7 @@ Following our candid postmortem of `@omergoldz`'s 3-round `BLAKE3` break ([`POST
 |---|---|
 | **[`proofs/README.md`](proofs/README.md)** | Categorized index of all **28 Lean 4.34.1 modules** (core theory, per-family proofs, and **15 community modules** contributed by `@0xplemonade` across PRs `#3`–`#14`, plus [`docs/Q2B_R39_OPEN_PROBLEM.md`](docs/Q2B_R39_OPEN_PROBLEM.md)). |
 | **[`tools/README.md`](tools/README.md)** | One-table **Tool Chooser** + cryptanalytic recipes (`_sat_core.py`, ARX/SHA-2/Keccak SAT certifiers, reverse decoupled solvers, bilinear connectors, OpenMP sweepers). |
-| **[`datasets/drat_receipts.tsv`](datasets/drat_receipts.tsv)** & `datasets/*.json` | **246 independently checked `drat-trim` `s VERIFIED` certificates** with exact reproducible commands, plus machine-readable bound/witness JSON archives. |
+| **[`datasets/drat_receipts.tsv`](datasets/drat_receipts.tsv)** & `datasets/*.json` | **255 independently checked `drat-trim` `s VERIFIED` certificates** with exact reproducible commands, plus machine-readable bound/witness JSON archives. |
 
 ### Companion Applications *(Separate Landing Page)*
 Mode-level comparisons (`BLAKE3` vs. `SHA-256` vs. `SHA-3`), the baseline structural-cover board (`D1`–`D6`), and keyed hash-wrapper audits are kept separately in **[`COMPANION_APPLICATIONS.md`](COMPANION_APPLICATIONS.md)** so the main path above stays focused on reduced-round hash cryptanalysis.
